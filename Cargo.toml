@@ -3,6 +3,7 @@ name = "mica-runtime"
 version = "0.3.1"
 rust-version = "1.89"
 edition = "2021"
+license = "Apache-2.0"
 publish = false
 description = "Typed, resumable CI workflows for agents"
 

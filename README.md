@@ -276,4 +276,6 @@ Start with [the replay example](examples/replay.py) and the [contributor guide](
 
 [Third-party notices](THIRD_PARTY_NOTICES.txt) cover the Cargo dependency sources and bundled SQLite. Regenerate them with [the notice script](scripts/notices.py) after updating dependencies.
 
-**License status** · An open-source license for Mica is pending. The notices above cover their respective third-party components.
+## License
+
+Copyright 2026 Mica contributors. Mica is licensed under the [Apache License, Version 2.0](LICENSE). The dependencies listed in the third-party notices retain their own terms.

@@ -56,7 +56,7 @@ Start with a failing example or a measurement. Name the data that must survive, 
 sh scripts/verify.sh source
 ```
 
-The project is reviewing licensing and contribution terms. For now, please share synthetic reproductions or design feedback and keep patches local. Avoid posting security-sensitive details publicly.
+Please submit only material you have the right to share. Unless you explicitly state otherwise, contributions intentionally submitted for inclusion in Mica are governed by Section 5 of the [Apache License 2.0](LICENSE). Avoid posting security-sensitive details publicly.
 
 ## 参与开发
 
@@ -69,4 +69,4 @@ The project is reviewing licensing and contribution terms. For now, please share
 - 使用合成样例，记录环境、命令、预期值和实际值。不要公开真实日志、模型提示词、凭据、机器路径或任务数据库。
 - 修改脚本、调度或恢复行为时，覆盖正常值、边界值和越界失败，并确认已有结论仍可读取。CLI 与 MCP 的行为应保持一致。
 - 运行 `sh scripts/verify.sh source`，说明失败或跳过的项目。性能比较要写清输入、线程数、测量范围和每轮结果，保留原来的对照数据。
-- 命令或行为有变动时同步更新两种语言的 README。许可和贡献条款尚未确定。目前欢迎分享合成复现样例和设计反馈，请先将补丁保留在本地。
+- 命令或行为有变动时同步更新两种语言的 README。仅提交有权分享的材料。除非你明确另行声明，为合入 Mica 而主动提交的贡献按 [Apache License 2.0](LICENSE) 第 5 条处理。

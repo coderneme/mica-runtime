@@ -276,4 +276,6 @@ mica_demo status
 
 [第三方声明](THIRD_PARTY_NOTICES.txt)列出了构建所用的 Cargo 依赖和内置 SQLite。变更依赖后，可运行[生成脚本](scripts/notices.py)更新声明。
 
-**许可状态** · Mica 的开源许可尚未生效。上述第三方声明适用于各自的组件。
+## 许可证
+
+Copyright 2026 Mica contributors. Mica 采用 [Apache License 2.0](LICENSE)。第三方组件保留各自的许可条款。
