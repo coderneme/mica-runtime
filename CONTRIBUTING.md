@@ -1,0 +1,66 @@
+# Working on Mica
+
+[English README](README.md) · [中文说明](README.zh-CN.md) · [中文贡献指南](#参与开发)
+
+## Find a failure the summary misses
+
+The [eleven-row fixture](examples/rare-failure.jsonl) contains five failures that repeat and one slow failure that occurs once. Imagine your question is *Which failed test consumed the most time?* The default top five omit the answer.
+
+From the root of a source checkout, run the following on Unix.
+
+```sh
+cargo build --release --locked --bin mica
+CASE_HOME=$(mktemp -d)
+mica_case() { ./target/release/mica --home "$CASE_HOME" "$@"; }
+mica_case init
+cp examples/rare-failure.jsonl "$CASE_HOME/inputs/"
+mica_case submit frequency rare-failure.jsonl
+mica_case submit duration rare-failure.jsonl --script examples/summary.mica
+```
+
+| Field | `frequency` | `duration` |
+| --- | --- | --- |
+| Matching rows / distinct groups | 11 / 6 | 11 / 6 |
+| First signature | `cache-timeout` | `schema-migration` |
+| Total for the first signature | 413 ms | 8,000 ms |
+| Includes `schema-migration` | No | Yes |
+| State | `waiting` | `done` |
+
+All five repeating groups have the same count, so the first column uses the signature as its tie-breaker. The second script changes the ranking and skips the external wait. Neither report establishes **causality**. To explore the information lost in aggregation, try a fixture where both rankings omit a signal. State the question, the evidence needed to answer it and how many extra bytes it would cost to retain that evidence.
+
+## Where to start
+
+| Change | Read first | A useful check |
+| --- | --- | --- |
+| Language or type checking | [plan.rs](src/plan.rs) | Reject a row stream crossing an external wait. |
+| Aggregation | [stream.rs](src/stream.rs) | Cover ties, very long names and a group just outside the cutoff. |
+| Recovery | [store.rs](src/store.rs) | Prove an old or conflicting answer cannot overwrite a committed one. |
+| Storage | [storage.rs](src/storage.rs) | Check a rejected write, a retry, and the previous answer after restart. |
+| Worker limits | [slots.rs](src/slots.rs) | Show the fifth scan waits and a killed worker releases its slot. |
+| MCP | [protocol.rs](src/protocol.rs) | Exercise stdio with [a real client](examples/replay.py). |
+| Command line | [main.rs](src/main.rs) | Check JSON, exit codes and partial batch retries. |
+
+## Make a change reproducible
+
+1. Use the smallest synthetic fixture that exposes the behavior. Include OS, architecture, Rust version, command, expected output and actual output. Strip private paths, real logs, credentials, model prompts and databases.
+2. Add a focused test. Keep CLI and MCP behavior consistent. When adding a limit, include a case at the boundary and a failure just beyond it. Check that committed answers still survive.
+3. Run the suite with Rust, Cargo, rustfmt, Clippy, a C compiler and Python 3.10+. A blocked socket probe appears as a skip locally. The [Linux runner](scripts/cloud.sh) requires it to pass.
+4. For a performance change, keep inputs and thread counts comparable, rerun [both controls](examples/control.rs), report individual rounds and explain which processes are measured. Keep the original baseline intact.
+5. Update both READMEs when a command or guarantee changes. A report of a skipped or failed check is useful evidence.
+
+```sh
+sh scripts/verify.sh source
+```
+
+The project is reviewing licensing and contribution terms. For now, please share synthetic reproductions or design feedback and keep patches local. Avoid posting security-sensitive details publicly.
+
+## 参与开发
+
+先跑上面的两条 `submit` 命令。样例中五种故障各出现两次，另有一个 `schema-migration` 只出现一次，却耗时 8,000 毫秒。按频次取前五名会遗漏它，按累计耗时排序则会把它排在第一位。两种统计都不足以直接认定故障根因。
+
+一个值得尝试的问题是，能否构造一份更小的输入，让两种排序都漏掉同一条重要线索。请写明需要回答的问题、缺失的证据，以及保留它要增加多少字节。
+
+- 使用合成样例，记录环境、命令、预期值和实际值。不要公开真实日志、模型提示词、凭据、机器路径或任务数据库。
+- 修改脚本、调度或恢复行为时，覆盖正常值、边界值和越界失败，并确认已有结论仍可读取。CLI 与 MCP 的行为应保持一致。
+- 运行 `sh scripts/verify.sh source`，说明失败或跳过的项目。性能比较要写清输入、线程数、测量范围和每轮结果，保留原来的对照数据。
+- 命令或行为有变动时同步更新两种语言的 README。许可和贡献条款尚未确定。目前欢迎分享合成复现样例和设计反馈，请先将补丁保留在本地。

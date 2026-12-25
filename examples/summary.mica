@@ -1,0 +1,4 @@
+rows = ci.read(run)
+failures = ci.failed(rows)
+slow = ci.by_time(failures, 3)
+return report(run, slow)

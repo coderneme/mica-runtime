@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="checkout" tests="4" failures="1" errors="1" skipped="1">
+    <testcase classname="Cart" name="quantity" time="0.12"/>
+    <testcase classname="Cart" name="stock" time="0.325"><failure message="mismatch">sample stack trace</failure></testcase>
+    <testcase classname="Cart" name="stock" time="0.741"><error message="timeout"/></testcase>
+    <testcase classname="Cart" name="legacy" time="0"><skipped/></testcase>
+  </testsuite>
+</testsuites>

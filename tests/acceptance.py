@@ -1,0 +1,174 @@
+"""Offline end-to-end checks against the real CLI, socket and stdio MCP transport."""
+import concurrent.futures
+import json
+import os
+from pathlib import Path
+import shutil
+import socket
+import subprocess as sp
+import sys
+import tempfile
+import time
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+EXE = Path(os.environ.get("MICA_BIN", ROOT / "target/release/mica")).resolve()
+EXAMPLE = ROOT / "examples/ci.jsonl"
+
+
+sys.path.insert(0, str(ROOT / "examples"))
+from replay import MCP, frame
+
+
+class Acceptance(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(dir="/tmp")
+        self.addCleanup(self.tmp.cleanup)
+        self.home = Path(self.tmp.name)
+        self.args = [EXE, "--home", self.home]
+        self.cli("init")
+        self.inputs = self.home / "inputs"
+        self.fixture = self.inputs / "ci.jsonl"
+        shutil.copyfile(EXAMPLE, self.fixture)
+
+    def cli(self, *args, code=0):
+        p = sp.run([*self.args, *args], capture_output=True, timeout=15)
+        self.assertEqual(p.returncode, code, p.stderr.decode())
+        return json.loads(p.stdout or p.stderr)
+
+    def test_paths_size_and_types(self):
+        (self.inputs / "link.jsonl").symlink_to(self.fixture)
+        (self.inputs / "invalid.jsonl").write_text("bad JSON\n")
+        (self.inputs / "big.jsonl").write_bytes(b"x" * 16385)
+        (self.inputs / "empty.jsonl").write_bytes(b"")
+        for name in ("../ci.jsonl", "/tmp/a.jsonl", "link.jsonl", "big.jsonl",
+                     "empty.jsonl", "invalid.jsonl", "not.txt"):
+            self.assertIn("error", self.cli("submit", "demo", name, code=1))
+        self.assertEqual(self.cli("status")["waiting"], 0)
+
+    def test_sync_and_no_failures(self):
+        result = self.cli("submit", "s", "ci.jsonl", "--script", ROOT / "examples/summary.mica")
+        self.assertEqual(result["state"], "done")
+        self.assertEqual(result["summary"]["top"][0]["signature"], "db-unavailable")
+        self.fixture.write_text('{"status":"passed","signature":"unit","duration_ms":1}\n')
+        self.assertEqual(self.cli("submit", "passed", "ci.jsonl")["state"], "done")
+
+    def test_replay_mutation_cancel(self):
+        task = self.cli("submit", "id", "ci.jsonl")
+        self.assertFalse(self.cli("submit", "id", "ci.jsonl")["created"])
+        self.fixture.write_bytes(self.fixture.read_bytes() * 2)
+        self.cli("submit", "id", "ci.jsonl", code=1)
+        self.cli("resolve", "id", "wrong-request", "ok", code=1)
+        self.cli("resolve", "id", task["request"], "x"*4097, code=1)
+        self.assertTrue(self.cli("cancel", "id", task["request"])["committed"])
+        self.assertFalse(self.cli("cancel", "id", task["request"])["committed"])
+        self.cli("resolve", "id", task["request"], "too late", code=1)
+
+    def test_atomic_race(self):
+        task = self.cli("submit", "race", "ci.jsonl")
+        def resolve(_):
+            return self.cli("resolve", "race", task["request"], "same")["committed"]
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+            self.assertEqual(sum(pool.map(resolve, range(8))), 1)
+        self.cli("resolve", "race", task["request"], "changed", code=1)
+        self.assertEqual(self.cli("show", "race")["answer"], "same")
+
+    def test_batch_partial_and_retry(self):
+        path = self.home / "manifest.json"
+        jobs = [{"id": "a", "input": "ci.jsonl"}, {"id": "b", "input": "missing.jsonl"}]
+        path.write_text(json.dumps(jobs))
+        self.cli("batch", path, "--workers", "5", code=1)
+        self.assertEqual(self.cli("batch", path, code=2)["errors"], 1)
+        shutil.copyfile(self.fixture, self.inputs / "missing.jsonl")
+        self.assertEqual(self.cli("batch", path)["created"], 1)
+        path.write_text(json.dumps([jobs[0],jobs[0]]))
+        self.cli("batch", path, code=1)
+
+    def test_mcp_tools_and_invalid_source(self):
+        session = MCP(self.args)
+        try:
+            self.assertEqual(len(session.rpc("tools/list", {})["tools"]), 6)
+            with self.assertRaises(ValueError):
+                session.tool("submit", id="a", input="ci.jsonl", script="x = ci.read(run)\ny = await llm.analyze(x)")
+            with self.assertRaises(ValueError):
+                session.tool("status", extra="forbidden")
+            task = session.tool("submit", id="a", input="ci.jsonl")
+            self.assertEqual(task["summary"]["matched"], 4)
+            self.assertEqual(session.tool("pending")["items"][0]["id"], "a")
+            self.assertTrue(session.tool("cancel", id="a", request=task["request"])["committed"])
+        finally:
+            session.close()
+
+    def test_100_across_forced_restart(self):
+        path = self.home / "batch.json"
+        path.write_text(json.dumps([{"id": f"t{i:03}", "input": "ci.jsonl"} for i in range(100)]))
+        result = self.cli("batch", path)
+        self.assertEqual((result["created"],result["worker_limit"]), (100,4))
+        self.assertEqual(len(self.cli("pending", "--after", "t049")["items"]), 50)
+        self.fixture.unlink()  # recovery must not need the original input
+        session = MCP(self.args)
+        try:
+            for item in result["items"][:37]:
+                self.assertTrue(session.tool("resolve", id=item["id"], request=item["request"], answer="ok")["committed"])
+        finally:
+            session.close(crash=True)
+        session = MCP(self.args)
+        try:
+            self.assertEqual(session.tool("status")["waiting"], 63)
+            for item in result["items"]:
+                committed=session.tool("resolve", id=item["id"], request=item["request"], answer="ok")["committed"]
+                self.assertEqual(committed, item["id"] >= "t037")
+            self.assertEqual(session.tool("status")["done"], 100)
+            self.assertEqual(session.tool("pending")["items"], [])
+        finally:
+            session.close()
+
+    def test_junit_import(self):
+        cmd = [sys.executable, ROOT/"scripts/import_junit.py", "--home", self.home]
+        data = (ROOT/"examples/junit.xml").read_bytes()
+        first = sp.run(cmd+["fresh.jsonl"], input=data, capture_output=True, check=True)
+        self.assertEqual(json.loads(first.stdout)["rows"], 4)
+        self.assertNotIn("stack trace", (self.inputs/"fresh.jsonl").read_text())
+        summary = self.cli("submit", "from-xml", "fresh.jsonl")["summary"]
+        self.assertEqual(summary["top"], [{"signature":"Cart::stock","count":2,"duration_ms":1066}])
+        for name, source in [("fresh.jsonl", data), ("../no.jsonl", data),
+                             ("bad.jsonl", b"<testsuite><testcase>"), ("bad.jsonl", b"<!DOCTYPE a><a/>")]:
+            self.assertNotEqual(sp.run(cmd+[name], input=source, capture_output=True).returncode, 0)
+        self.assertFalse((self.inputs/"bad.jsonl").exists())
+
+    def test_socket_restart(self):
+        # Distinguish a host that disallows binding UNIX sockets from a runtime failure.
+        try:
+            with socket.socket(socket.AF_UNIX) as probe:
+                probe.bind(str(self.home / "probe.sock"))
+        except PermissionError as exc:
+            if os.environ.get("MICA_REQUIRE_SOCKET") == "1":
+                raise
+            self.skipTest(f"host disallows Unix socket bind: {exc}")
+        sock = self.home / "mica.sock"
+        for _ in range(2):
+            p=sp.Popen([*self.args, "daemon"], stderr=sp.PIPE)
+            try:
+                with socket.socket(socket.AF_UNIX) as c:
+                    c.settimeout(3)
+                    for _ in range(150):
+                        if p.poll() is not None:
+                            self.fail(p.stderr.read().decode())
+                        try:
+                            c.connect(str(sock))
+                            break
+                        except (FileNotFoundError, ConnectionRefusedError):
+                            time.sleep(.02)
+                    c.sendall(frame("ping", {}, 23))
+                    with c.makefile("rb") as f:
+                        self.assertEqual(json.loads(f.readline())["id"],23)
+                    self.assertEqual(sock.stat().st_mode & 0o777,0o600)
+            finally:
+                if p.poll() is None:
+                    p.terminate()
+                p.wait(timeout=4)
+                p.stderr.close()
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

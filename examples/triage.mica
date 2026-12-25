@@ -1,0 +1,6 @@
+# The host supplies a run handle. Rows cannot survive the wait.
+rows = ci.read(run)
+failed = ci.failed(rows)
+evidence = ci.top(failed, 5)
+decision = await llm.analyze(evidence)
+return report(run, evidence, decision)

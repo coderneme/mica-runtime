@@ -1,0 +1,5 @@
+Submit    100 jobs  /  4 scan slots
+Stop      37 committed  /  SIGKILL
+Restart   37 preserved  /  63 waiting
+Replay    100 replies  /  63 new commits  /  0 duplicate commits
+Finish    100 done  /  0 waiting

@@ -1,0 +1,28 @@
+{
+  "platform": "darwin",
+  "arch": "arm64",
+  "old": "mica 0.2.0",
+  "new": "mica 0.3.0",
+  "binary_sha256": "72138a4c22f74388496cebe22389928808c6aff8b62c411f978aaefec50ecf0b",
+  "previous_sha256": "0261f6094d90f467fcb5fd2961343b3cecd455a9faaf17292aa522587c1e7c44",
+  "previous_format_integrity": [
+    2,
+    "ok"
+  ],
+  "current_format_integrity": [
+    3,
+    "ok"
+  ],
+  "states": [
+    "waiting",
+    "done",
+    "cancelled",
+    "waiting"
+  ],
+  "requests_reused": 4,
+  "all_fields_preserved": true,
+  "existing_reply_deduplicated": true,
+  "deadline_preserved": true,
+  "prune_refused_unknown_digest": true,
+  "older_binary_refused": true
+}

@@ -1,0 +1,32 @@
+{
+  "platform": "Darwin",
+  "arch": "arm64",
+  "old": "mica 0.1.0",
+  "new": "mica 0.2.0",
+  "before_format_integrity": [
+    1,
+    "ok"
+  ],
+  "after_format_integrity": [
+    2,
+    "ok"
+  ],
+  "states_preserved": [
+    "waiting",
+    "done",
+    "cancelled"
+  ],
+  "all_v1_fields_preserved": true,
+  "original_requests_reused": 3,
+  "final": {
+    "cancelled": 1,
+    "db_bytes": 24576,
+    "done": 2,
+    "expired": 0,
+    "max_waiting_summary_bytes": 0,
+    "scan_capacity": 4,
+    "version": "0.2.0",
+    "waiting": 0,
+    "waiting_summary_bytes": 0
+  }
+}

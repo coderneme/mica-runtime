@@ -1,0 +1,89 @@
+"""Keep the public walkthrough and its two translations tied to measured behavior."""
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess as sp
+import sys
+import tempfile
+import unittest
+import xml.etree.ElementTree as ET
+
+ROOT = Path(__file__).resolve().parents[1]
+BIN = Path(os.environ.get("MICA_BIN", ROOT / "target/release/mica")).resolve()
+DOCUMENTS = ("README.md", "README.zh-CN.md", "CONTRIBUTING.md")
+FENCE = chr(96) * 3
+
+
+def read(name):
+    return (ROOT / name).read_text(encoding="utf-8")
+
+
+class Walkthrough(unittest.TestCase):
+    def test_local_links_and_json(self):
+        for name in DOCUMENTS:
+            doc = read(name)
+            # Only parse the local inline links and simple headings used here.
+            for target in re.findall(r'\]\(([^)]+)\)', doc):
+                path, _, anchor = target.partition("#")
+                if "://" in path:
+                    continue
+                if path:
+                    self.assertTrue((ROOT / path).is_file(), (name, path))
+                if anchor:
+                    headings = re.findall(r"^#+ (.+)$", read(path or name), re.M)
+                    slugs = {h.lower().replace(" ", "-") for h in headings}
+                    self.assertIn(anchor, slugs, name)
+            for block in re.findall(FENCE + "json\n(.*?)\n" + FENCE, doc, re.S):
+                json.loads(block)
+
+    def test_recorded_benchmark_and_script(self):
+        data = json.loads(read("evidence/benchmark.json"))
+        source = "\n".join(line for line in read("examples/triage.mica").splitlines()
+                           if not line.startswith("#"))
+        for name in DOCUMENTS[:2]:
+            doc = read(name)
+            self.assertIn(source, doc)
+            for mode in data["medians"].values():
+                self.assertIn(f'{mode["peak_rss_mib"]:.3f} MiB', doc)
+                self.assertIn(f'{mode["wall_ms"]:.2f} ms', doc)
+            self.assertIn(f'{data["input_bytes_per_round"]:,}', doc)
+
+    def test_replay_and_diagram(self):
+        log = sp.check_output([sys.executable, ROOT / "examples/replay.py"],
+                              text=True, timeout=45)
+        self.assertEqual(log, read("evidence/replay.txt"))
+        for name in DOCUMENTS[:2]:
+            self.assertIn(log, read(name))
+        chart = ET.parse(ROOT / "docs/assets/restart.svg")
+        cells = chart.find(".//*[@id='jobs-at-restart']")
+        self.assertEqual(len(cells.findall("{*}rect")), 37)
+        self.assertEqual(len(cells.findall("{*}circle")), 63)
+        self.assertEqual(len(cells), 100)
+
+    def test_rare_failure(self):
+        with tempfile.TemporaryDirectory() as name:
+            home = Path(name)
+            args = [BIN, "--home", home]
+            sp.check_output([*args, "init"])
+            fixture = "rare-failure.jsonl"
+            shutil.copyfile(ROOT / "examples" / fixture, home / "inputs" / fixture)
+            def submit(job, *extra):
+                result = sp.check_output([*args, "submit", job, fixture, *extra])
+                return json.loads(result)
+            by_count = submit("frequency")
+            by_time = submit("duration", "--script", ROOT / "examples/summary.mica")
+            for output in [by_count, by_time]:
+                summary = output["summary"]
+                self.assertEqual((summary["matched"], summary["groups"]), (11, 6))
+            self.assertEqual((by_count["state"], by_time["state"]), ("waiting", "done"))
+            frequent = by_count["summary"]["top"]
+            self.assertEqual(frequent[0], {"signature": "cache-timeout", "count": 2, "duration_ms": 413})
+            self.assertNotIn("schema-migration", [v["signature"] for v in frequent])
+            self.assertEqual(by_time["summary"]["top"][0],
+                             {"signature": "schema-migration", "count": 1, "duration_ms": 8000})
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

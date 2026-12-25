@@ -1,0 +1,11 @@
+{"status":"failed","signature":"cache-timeout","duration_ms":215}
+{"status":"failed","signature":"snapshot-mismatch","duration_ms":76}
+{"status":"failed","signature":"queue-retry","duration_ms":120}
+{"status":"failed","signature":"fixture-missing","duration_ms":11}
+{"status":"failed","signature":"worker-busy","duration_ms":92}
+{"status":"failed","signature":"schema-migration","duration_ms":8000}
+{"status":"failed","signature":"cache-timeout","duration_ms":198}
+{"status":"failed","signature":"snapshot-mismatch","duration_ms":80}
+{"status":"failed","signature":"queue-retry","duration_ms":110}
+{"status":"failed","signature":"fixture-missing","duration_ms":13}
+{"status":"failed","signature":"worker-busy","duration_ms":65}

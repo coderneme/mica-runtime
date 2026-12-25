@@ -1,0 +1,373 @@
+//! The row is also the outbox. Only a validated summary survives the scan.
+//! No execution lock, input file, or model connection is held during a wait.
+use crate::{plan, slots, storage, stream};
+use anyhow::{bail, ensure, Context, Result};
+use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::{
+    fs,
+    os::unix::fs::DirBuilderExt,
+    path::{Path, PathBuf},
+    time::Duration,
+};
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Job {
+    pub id: String,
+    pub input: String,
+}
+pub struct Store {
+    pub home: PathBuf,
+    db: Connection,
+    wait: Duration,
+}
+struct Submission {
+    job: Job,
+    key: String,
+    summary: String,
+    input_digest: String,
+    waiting: bool,
+    ttl: Option<u64>,
+}
+fn validate_ttl(ttl: Option<u64>) -> Result<()> {
+    if let Some(t) = ttl {
+        ensure!((1..=604800).contains(&t), "ttl_seconds must be 1..604800");
+    }
+    Ok(())
+}
+fn prepare(
+    home: &Path,
+    job: Job,
+    source: &str,
+    plan: &plan::Plan,
+    ttl: Option<u64>,
+) -> Result<Submission> {
+    ensure!(stream::valid_id(&job.id), "invalid job id");
+    let scan = stream::analyze(home, &job.input, plan)?;
+    let mut h = Sha256::new();
+    for s in ["mica/v1", &job.id, &job.input, &scan.digest, source] {
+        h.update((s.len() as u64).to_be_bytes());
+        h.update(s.as_bytes());
+    }
+    // Preserve v1 keys for all submissions without a deadline.
+    if let Some(t) = ttl {
+        h.update(b"ttl-v1");
+        h.update(t.to_be_bytes());
+    }
+    let key = format!("{:x}", h.finalize());
+    let waiting = plan.wait && scan.summary.matched > 0;
+    let summary = serde_json::to_string(&scan.summary)?;
+    ensure!(summary.len() <= 8192, "summary over 8 KiB");
+    Ok(Submission {
+        job,
+        key,
+        input_digest: scan.digest,
+        summary,
+        waiting,
+        ttl,
+    })
+}
+
+impl Store {
+    pub fn init(home: &Path, wait: Duration) -> Result<Self> {
+        ensure!(!home.as_os_str().is_empty(), "empty home");
+        fs::DirBuilder::new()
+            .mode(0o700)
+            .recursive(true)
+            .create(home)?;
+        ensure!(
+            home.symlink_metadata()?.is_dir(),
+            "home must be a real directory"
+        );
+        fs::DirBuilder::new()
+            .mode(0o700)
+            .recursive(true)
+            .create(home.join("inputs"))?;
+        ensure!(
+            home.join("inputs").symlink_metadata()?.is_dir(),
+            "inputs must be a directory"
+        );
+        let dbname = home.join("jobs.sqlite");
+        if let Ok(m) = dbname.symlink_metadata() {
+            ensure!(
+                m.is_file() && std::os::unix::fs::MetadataExt::nlink(&m) == 1,
+                "invalid database file"
+            )
+        }
+        let mut db = Connection::open(dbname)?;
+        db.busy_timeout(Duration::from_secs(5))?;
+        db.execute_batch(
+            "PRAGMA cache_size=-1024; PRAGMA synchronous=FULL;
+             PRAGMA temp_store=MEMORY; PRAGMA max_page_count=8192;",
+        )?;
+        let version: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        ensure!((0..=3).contains(&version), "incompatible database version");
+        if version < 3 {
+            // Serialize migration and re-read inside the lock in case a peer won.
+            let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let locked: i64 = tx.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+            ensure!((0..=3).contains(&locked), "incompatible database version");
+            if locked == 0 {
+                tx.execute_batch(
+                    "CREATE TABLE jobs(
+                    id TEXT PRIMARY KEY, input TEXT NOT NULL, request TEXT UNIQUE NOT NULL,
+                    state TEXT NOT NULL CHECK(state IN ('waiting','done','cancelled')),
+                    summary TEXT NOT NULL, answer TEXT,
+                    created INTEGER NOT NULL DEFAULT (unixepoch()),
+                    modified INTEGER NOT NULL DEFAULT (unixepoch()));
+                    CREATE INDEX states ON jobs(state,id);",
+                )?;
+            }
+            if locked < 2 {
+                tx.execute_batch("ALTER TABLE jobs ADD COLUMN expires_ms INTEGER;
+                    ALTER TABLE jobs ADD COLUMN expired INTEGER NOT NULL DEFAULT 0;
+                    CREATE INDEX deadlines ON jobs(expires_ms) WHERE state='waiting' AND expires_ms IS NOT NULL;
+                    CREATE VIEW visible_jobs AS SELECT *, CASE WHEN expired=1 THEN 'expired'
+                        ELSE state END AS phase FROM jobs;
+                    PRAGMA user_version=2;")?;
+            }
+            if locked < 3 {
+                storage::migrate(&tx)?;
+            }
+            tx.commit()?;
+        }
+        Ok(Self {
+            home: home.to_owned(),
+            db,
+            wait,
+        })
+    }
+
+    // No timer or process is required during a wait. Persist terminal expiry
+    // on the first observation; an expired task cannot revive on clock rollback.
+    fn observe_expiry(&self) -> Result<()> {
+        let due: bool = self.db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM jobs WHERE state='waiting' AND expires_ms <=
+             CAST(unixepoch('subsec') * 1000 AS INTEGER))",
+            [],
+            |r| r.get(0),
+        )?;
+        if due {
+            let tx =
+                rusqlite::Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
+            Self::prepare_write(&tx)?;
+            tx.commit()?;
+        }
+        Ok(())
+    }
+    fn prepare_write(db: &Connection) -> Result<()> {
+        storage::enforce(db)?;
+        db.execute("UPDATE jobs SET state='cancelled', expired=1, modified=unixepoch()
+                WHERE state='waiting' AND expires_ms <= CAST(unixepoch('subsec') * 1000 AS INTEGER)",[])?;
+        Ok(())
+    }
+    fn persist(&mut self, s: Submission) -> Result<Value> {
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        Self::prepare_write(&tx)?;
+        let current: Option<(String, String)> = tx
+            .query_row(
+                "SELECT request,phase FROM visible_jobs WHERE id=?1",
+                [&s.job.id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        if let Some((key, state)) = current {
+            ensure!(
+                key == s.key,
+                "job already exists with different input or program"
+            );
+            tx.commit()?;
+            return Ok(json!({"id":s.job.id,"created":false,"state":state,"request":key}));
+        }
+        let count: i64 = tx.query_row("SELECT count(*) FROM jobs", [], |r| r.get(0))?;
+        ensure!(
+            count < 10000,
+            "job limit reached; archive this home before creating a new one"
+        );
+        let state = if s.waiting { "waiting" } else { "done" };
+        tx.execute(
+            "INSERT INTO jobs(id,input,request,state,summary,expires_ms,input_digest)
+             VALUES(?1,?2,?3,?4,?5,CAST(unixepoch('subsec') * 1000 AS INTEGER)+?6,?7)",
+            params![
+                s.job.id,
+                s.job.input,
+                s.key,
+                state,
+                s.summary,
+                s.ttl.filter(|_| s.waiting).map(|t| t as i64 * 1000),
+                s.input_digest
+            ],
+        )?;
+        tx.commit()?;
+        Ok(json!({"id":s.job.id,"created":true,"state":state,"request":s.key}))
+    }
+    pub fn submit(&mut self, job: Job, source: &str, ttl: Option<u64>) -> Result<Value> {
+        validate_ttl(ttl)?;
+        let p = plan::compile(source)?;
+        let _inputs = storage::admit(&self.home, &self.db)?;
+        let sub = {
+            let _grant = slots::acquire(&self.home, 1, self.wait)?;
+            prepare(&self.home, job, source, &p, ttl)?
+        };
+        let receipt = self.persist(sub)?;
+        let mut item = self.show(receipt["id"].as_str().context("missing id")?)?;
+        item["created"] = receipt["created"].clone();
+        Ok(item)
+    }
+    pub fn batch(
+        &mut self,
+        jobs: Vec<Job>,
+        source: &str,
+        workers: usize,
+        ttl: Option<u64>,
+    ) -> Result<Value> {
+        validate_ttl(ttl)?;
+        ensure!((1..=4).contains(&workers), "workers must be 1..4");
+        ensure!((1..=1000).contains(&jobs.len()), "expected 1..1000 jobs");
+        let mut seen = std::collections::HashSet::new();
+        for j in &jobs {
+            ensure!(
+                stream::valid_id(&j.id) && seen.insert(&j.id),
+                "invalid or duplicate job id in batch"
+            );
+        }
+        let p = plan::compile(source)?;
+        let _inputs = storage::admit(&self.home, &self.db)?;
+        let mut items = vec![];
+        let mut errors = 0;
+        let mut created = 0;
+        let grants = slots::acquire(&self.home, workers.min(jobs.len()), self.wait)?;
+        let slots = grants.len();
+        // Worker lifetimes cover the entire batch. At most one bounded queue
+        // of ready summaries can build up while the writer fsyncs.
+        let home = self.home.clone();
+        let (send, recv) = std::sync::mpsc::sync_channel(slots);
+        std::thread::scope(|scope| {
+            for (lane, grant) in grants.into_iter().enumerate() {
+                let (tx, plan, path, jobs) = (send.clone(), &p, home.as_path(), &jobs);
+                scope.spawn(move || {
+                    let _grant = grant;
+                    for idx in (lane..jobs.len()).step_by(slots) {
+                        let result = prepare(path, jobs[idx].clone(), source, plan, ttl);
+                        if tx.send((idx, result)).is_err() {
+                            break;
+                        }
+                    }
+                });
+            }
+            drop(send);
+            items.resize(jobs.len(), Value::Null);
+            for (idx, result) in recv {
+                match result.and_then(|s| self.persist(s)) {
+                    Ok(r) => {
+                        created += usize::from(r["created"] == true);
+                        items[idx] = r;
+                    }
+                    Err(e) => {
+                        errors += 1;
+                        items[idx] = json!({"id":jobs[idx].id,"error":format!("{e:#}")});
+                    }
+                }
+            }
+        });
+        Ok(json!({"created":created,"errors":errors,"worker_limit":slots,"items":items}))
+    }
+    pub fn show(&self, id: &str) -> Result<Value> {
+        self.observe_expiry()?;
+        let (input, key, state, summary, answer, expires) =
+            self.db
+                .query_row(
+                    "SELECT input,request,phase,summary,answer,expires_ms FROM visible_jobs WHERE id=?1",
+                    [id],
+                    |r| Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,
+                        r.get::<_,String>(3)?,r.get::<_,Option<String>>(4)?,r.get::<_,Option<i64>>(5)?)),
+                )
+                .optional()?
+                .context("job not found")?;
+        let summary: Value = serde_json::from_str(&summary)?;
+        Ok(
+            json!({"id":id,"input":input,"request":key,"state":state,"summary":summary,"answer":answer,"expires_at_ms":expires}),
+        )
+    }
+    pub fn pending(&self, after: &str, limit: usize) -> Result<Value> {
+        ensure!((1..=100).contains(&limit), "limit must be 1..100");
+        self.observe_expiry()?;
+        let mut st = self.db.prepare(
+            "SELECT id,request FROM jobs WHERE state='waiting' AND id>?1 ORDER BY id LIMIT ?2",
+        )?;
+        let items = st
+            .query_map(params![after, limit as i64], |r| {
+                Ok(json!({"id":r.get::<_,String>(0)?,"request":r.get::<_,String>(1)?}))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(json!({"items":items}))
+    }
+    pub fn settle(&mut self, id: &str, request: &str, answer: Option<&str>) -> Result<Value> {
+        if let Some(a) = answer {
+            ensure!(
+                !a.trim().is_empty() && a.len() <= 4096,
+                "answer must be 1..4096 bytes"
+            )
+        }
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        Self::prepare_write(&tx)?;
+        let (key, state, previous): (String, String, Option<String>) = tx
+            .query_row(
+                "SELECT request,phase,answer FROM visible_jobs WHERE id=?1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()?
+            .context("job not found")?;
+        ensure!(key == request, "request does not match this job");
+        if state == "expired" {
+            tx.commit()?;
+            bail!("reply deadline expired");
+        }
+        let target = if answer.is_some() {
+            "done"
+        } else {
+            "cancelled"
+        };
+        let changed = match state.as_str() {
+            "waiting" => {
+                let n=tx.execute("UPDATE jobs SET state=?1,answer=?2,modified=unixepoch() WHERE id=?3 AND state='waiting' AND request=?4",
+                    params![target,answer,id,key])?;
+                ensure!(n == 1, "job changed before commit");
+                tx.commit()?;
+                true
+            }
+            s if s == target && previous.as_deref() == answer => false,
+            _ => bail!("conflicting reply or terminal state"),
+        };
+        Ok(json!({"id":id,"state":target,"committed":changed}))
+    }
+    pub fn quota(&mut self, inputs: Option<u64>, pages: Option<u64>) -> Result<Value> {
+        storage::configure(&self.home, &mut self.db, inputs, pages)
+    }
+    pub fn prune(&self, input: &str, apply: Option<&str>) -> Result<Value> {
+        self.observe_expiry()?;
+        storage::prune(&self.home, &self.db, input, apply)
+    }
+    pub fn status(&self) -> Result<Value> {
+        self.observe_expiry()?;
+        let (waiting,done,cancelled,expired,bytes,largest):(i64,i64,i64,i64,i64,i64)=self.db.query_row(
+            "SELECT count(*) FILTER (WHERE phase='waiting'),count(*) FILTER (WHERE phase='done'),
+             count(*) FILTER (WHERE phase='cancelled'),count(*) FILTER (WHERE phase='expired'),
+             coalesce(sum(length(CAST(summary AS BLOB))) FILTER (WHERE phase='waiting'),0),
+             coalesce(max(length(CAST(summary AS BLOB))) FILTER (WHERE phase='waiting'),0) FROM visible_jobs",[],
+             |r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?)))?;
+        let usage = storage::usage(&self.home, &self.db)?;
+        Ok(
+            json!({"waiting":waiting,"done":done,"expired":expired,"scan_capacity":slots::CAPACITY,"cancelled":cancelled,"waiting_summary_bytes":bytes,
+            "max_waiting_summary_bytes":largest,"db_bytes":usage["db_bytes"],"storage":usage,"version":env!("CARGO_PKG_VERSION")}),
+        )
+    }
+}

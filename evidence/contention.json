@@ -1,0 +1,97 @@
+{
+  "clients": 8,
+  "tasks": 100,
+  "platform": "darwin",
+  "arch": "arm64",
+  "binary_sha256": "72138a4c22f74388496cebe22389928808c6aff8b62c411f978aaefec50ecf0b",
+  "rows_per_task": 4096,
+  "input_bytes": 24530999,
+  "validated_summaries": 100,
+  "sum_of_client_peak_rss_mib": 33.843,
+  "batch_wall_ms": 77.32,
+  "scope": "Conservative sum of per-client peak RSS, not a sampled simultaneous peak. Excludes test driver.",
+  "status": {
+    "cancelled": 0,
+    "db_bytes": 98304,
+    "done": 0,
+    "expired": 0,
+    "max_waiting_summary_bytes": 368,
+    "scan_capacity": 4,
+    "storage": {
+      "db_bytes": 98304,
+      "db_free_pages": 0,
+      "db_limit_bytes": 33554432,
+      "db_limit_pages": 8192,
+      "db_page_bytes": 4096,
+      "db_pages": 24,
+      "input_bytes": 24530999,
+      "input_files": 100,
+      "input_limit_bytes": 268435456,
+      "input_over_budget": false,
+      "other_input_entries": 0,
+      "sidecar_bytes": 0,
+      "tracked_bytes": 24629303
+    },
+    "version": "0.3.0",
+    "waiting": 100,
+    "waiting_summary_bytes": 36730
+  },
+  "client_runs": [
+    {
+      "client": 0,
+      "created": 13,
+      "workers_granted": 4,
+      "peak_rss_mib": 4.25,
+      "wall_ms": 24.03
+    },
+    {
+      "client": 1,
+      "created": 13,
+      "workers_granted": 1,
+      "peak_rss_mib": 4.109,
+      "wall_ms": 70.39
+    },
+    {
+      "client": 2,
+      "created": 13,
+      "workers_granted": 4,
+      "peak_rss_mib": 4.312,
+      "wall_ms": 55.41
+    },
+    {
+      "client": 3,
+      "created": 13,
+      "workers_granted": 4,
+      "peak_rss_mib": 4.281,
+      "wall_ms": 36.48
+    },
+    {
+      "client": 4,
+      "created": 12,
+      "workers_granted": 4,
+      "peak_rss_mib": 4.25,
+      "wall_ms": 29.43
+    },
+    {
+      "client": 5,
+      "created": 12,
+      "workers_granted": 4,
+      "peak_rss_mib": 4.281,
+      "wall_ms": 42.33
+    },
+    {
+      "client": 6,
+      "created": 12,
+      "workers_granted": 2,
+      "peak_rss_mib": 4.094,
+      "wall_ms": 27.99
+    },
+    {
+      "client": 7,
+      "created": 12,
+      "workers_granted": 4,
+      "peak_rss_mib": 4.266,
+      "wall_ms": 17.06
+    }
+  ]
+}

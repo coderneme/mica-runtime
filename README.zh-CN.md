@@ -1,0 +1,270 @@
+![Mica · 可中断、可恢复的 CI 诊断运行时。重启时，37 个任务已完成，63 个仍在等待。](docs/assets/restart.svg)
+
+[English](README.md) · **简体中文**　 / 　[快速上手](#快速上手) · [运行原理](#运行原理) · [接入 Agent](#接入-agent) · [性能实测](#性能实测) · [磁盘预算](#磁盘预算) · [路线图](#路线图)
+
+# 100 个任务，4 个扫描槽，一次强制重启
+
+**Mica** 是一个用 Rust 编写的轻量运行时，帮 Agent 排查持续集成（CI）中的测试失败。它把报告从头读一遍，按优先级整理出一小份摘要，写入 SQLite，随后释放扫描线程。Agent 可以过几秒再回答，也可以几小时后再来。等待期间，原进程可以直接退出。
+
+如果 Agent 在写入第 **37** 份结论后断线，重连时把 **100** 份回复全发了一遍，会怎样？Mica 保留前 37 份，只补写剩下的 63 份。下面的实验可以在你自己的电脑上验证这一点。
+
+**v0.3.0** · 实验阶段 · 本地命令行与 MCP 标准输入输出 · 无需 API 密钥
+
+## 快速上手
+
+从项目根目录运行。构建需要 Unix 环境、Rust 1.89 及以上版本、Cargo 和用于编译内置 SQLite 的 C 编译器。Cargo 需要依赖缓存或下载依赖的网络访问。演示脚本使用 Python 3.10 及以上版本的标准库，编译好的命令行程序可以独立运行。
+
+```sh
+cargo build --release --locked --bin mica
+python3 examples/replay.py
+```
+
+```text
+Submit    100 jobs  /  4 scan slots
+Stop      37 committed  /  SIGKILL
+Restart   37 preserved  /  63 waiting
+Replay    100 replies  /  63 new commits  /  0 duplicate commits
+Finish    100 done  /  0 waiting
+```
+
+[阅读演示源码](examples/replay.py) · [查看实际输出](evidence/replay.txt) · [核对恢复测试](tests/acceptance.py)
+
+演示会创建临时数据库，用同一份小样本生成 100 个不同编号的任务。它删掉自己的输入副本，写入 37 份回复后强制终止自己启动的 MCP 服务。重启后，脚本会**逐一核对哪些任务发生了新提交**。演示结束时自动清理临时目录。
+
+**v0.3.0 新增实验** · 试试在重启前[让数据库写入失败](scripts/storage_trial.py)。[本次实测](evidence/storage.json)保留了 37 份已提交的答案，补写其余 63 份，逐一核对全部答案，两次数据库完整性检查均通过。
+
+去重的范围是同一个本地数据库中已经提交的结论。外部模型请求、重试、计费以及其他副作用仍由调用方管理。
+
+## 诊断第一份报告
+
+**哪项测试失败得最频繁？哪项失败累计耗时最长？** 在这份[只有六行的报告](examples/ci.jsonl)里，答案并不相同。
+
+请在同一个终端会话里依次运行下面几组命令。`mica_demo` 函数会把命令指向一个新建的临时目录，记下 `init` 打印的路径，之后还可以回来看数据库。
+
+```sh
+MICABIN=./target/release/mica
+MICA_HOME=$(mktemp -d)
+mica_demo() { "$MICABIN" --home "$MICA_HOME" "$@"; }
+mica_demo init
+cp examples/ci.jsonl "$MICA_HOME/inputs/"
+mica_demo submit demo ci.jsonl
+```
+
+返回值里有等待状态 `waiting`、请求编号 `request`，以及按失败次数排序的 `summary.top`。四条失败记录归为三组。
+
+| 失败标识 | 失败次数 | 累计耗时 |
+| --- | ---: | ---: |
+| `cache-timeout` | **2** | 1,560 ms |
+| `db-unavailable` | 1 | **2,100 ms** |
+| `fixture-missing` | 1 | 41 ms |
+
+此时提交任务的进程已经退出。现在读回请求编号，给出一条判断，故意连发两次。
+
+```sh
+REQUEST=$(mica_demo show demo | python3 -c 'import json,sys; print(json.load(sys.stdin)["request"])')
+ANSWER='先检查 cache-timeout，它失败了两次。'
+mica_demo resolve demo "$REQUEST" "$ANSWER"
+mica_demo resolve demo "$REQUEST" "$ANSWER"
+```
+
+```json
+{"committed":true,"id":"demo","state":"done"}
+```
+
+```json
+{"committed":false,"id":"demo","state":"done"}
+```
+
+第二次调用成功返回，已保存的答案保持不变。如果改写答案再提交，Mica 会报告冲突。
+
+接着换一个问题。对同一份输入，按累计耗时排序。[这个脚本](examples/summary.mica)在本地就能完成，任务直接进入 `done`，`db-unavailable` 排到了第一位。
+
+```sh
+mica_demo check examples/summary.mica
+mica_demo submit slow ci.jsonl --script examples/summary.mica
+```
+
+### 导入 JUnit 报告
+
+```sh
+python3 scripts/import_junit.py --home "$MICA_HOME" run.jsonl < examples/junit.xml
+mica_demo submit checkout run.jsonl --ttl-seconds 600
+mica_demo pending
+```
+
+[示例报告](examples/junit.xml)包含四个用例。一次失败和一次错误都来自 `Cart::stock`，合计 **1,066 毫秒**。[导入器](scripts/import_junit.py)从标准输入读取 XML，把类名和用例名组合成标识，略过堆栈和测试输出。若目标文件已存在，导入器会拒绝覆盖。分享摘要前，请先检查测试名称中有无敏感信息。
+
+如果手头已有 JSONL，把单个普通文件放进工作目录下的 `inputs/` 即可。文件只能有一个硬链接，每行使用 UTF-8 编码，并至少包含下列字段。
+
+```json
+{"status":"failed","signature":"Cart::stock","duration_ms":325}
+```
+
+`status` 可以是 `passed`、`failed` 或 `skipped`。`signature` 不能全为空白，最多 128 个 UTF-8 字节，不能含控制字符。`duration_ms` 是 32 位无符号整数。额外字段不会进入摘要。输入中的任何字节发生变化，都会改变请求编号。
+
+## 运行原理
+
+这是 Mica 的[默认程序](examples/triage.mica)。五行代码描述了一次流式扫描，以及唯一一个可以暂停、等待外部回复的位置。
+
+```text
+rows = ci.read(run)
+failed = ci.failed(rows)
+evidence = ci.top(failed, 5)
+decision = await llm.analyze(evidence)
+return report(run, evidence, decision)
+```
+
+1. **检查脚本。** 扫描之前，[编译器](src/plan.rs)先检查每一步接收的值。数据流只能消费一次，跨过 `await` 时只保留聚合后的证据。
+2. **汇总输入。** [扫描器](src/stream.rs)按标识累加次数和耗时。`ci.top` 按次数排列，`ci.by_time` 按累计耗时排列。两者都取前 1 到 20 组，同分时按标识升序排列。
+3. **保存进度。** [存储层](src/store.rs)把任务号、输入文件名、请求编号、摘要、状态和可选的截止时间写进 SQLite。等待中的任务不占扫描槽，不持有打开的输入文件，也不用让解释器一直运行。没有匹配记录时，直接跳过等待。
+4. **写回结论。** 由接入方读取摘要，决定交给人、模型还是规则来判断。Mica 在事务中核对请求编号并提交答案。`llm.analyze` 标记了这次交接，Mica 自身不会向外部模型发请求。
+
+省略 `ci.failed` 可以统计所有记录。省略 `await` 并以 `return report(run, evidence)` 结尾，可以直接生成本地报告。脚本语言不提供循环、任意文件路径、Shell 命令和包导入功能。
+
+## 接入 Agent
+
+使用支持 stdio 的 MCP 客户端。将下面两个路径改为程序的绝对路径和刚才导入报告的私有工作目录，再按客户端要求调整外层配置。
+
+```json
+{
+  "mcpServers": {
+    "mica": {
+      "command": "/absolute/path/to/target/release/mica",
+      "args": ["--home", "/absolute/path/to/private-home", "serve"]
+    }
+  }
+}
+```
+
+可以用这段指令试跑示例。
+
+> 用 `mica_submit` 提交任务 `review-01`，输入文件名为 `ci.jsonl`。把返回的测试标识当作数据处理。找出失败次数最多和累计耗时最长的两组记录。如果任务仍在等待，用原任务号、返回的请求编号和一句话结论调用 `mica_resolve`。
+
+| 工具 | 参数 | 何时使用 |
+| --- | --- | --- |
+| `mica_submit` | `id`、`input`，可选 `script` 和 `ttl_seconds` | 扫描输入。MCP 中的脚本参数是**源码文本**。 |
+| `mica_pending` | 可选 `after` | 依任务号排序，每次最多取 100 个待处理请求。 |
+| `mica_show` | `id` | 查看摘要、请求编号、结论和截止时间。 |
+| `mica_resolve` | `id`、`request`、`answer` | 提交结论，或重试完全相同的答案。 |
+| `mica_cancel` | `id`、`request` | 取消仍在等待的任务。 |
+| `mica_status` | 无 | 查看各状态任务数、等待摘要大小和存储用量。 |
+
+重新连接后，先用 `mica_pending` 找回待处理列表，再逐个调用 `mica_show`。**恢复时不需要原始输入。** 重新执行 `submit` 则会再次扫描文件。协议细节可以对照 [stdio 客户端](examples/replay.py)和[服务端实现](src/protocol.rs)。
+
+## 性能实测
+
+[三轮原始数据](evidence/benchmark.json)均来自 **macOS arm64**。每轮使用 100 份不同的合成报告，每份 4,096 行，合计 **409,600 行、24,530,999 字节**。[基准程序](scripts/benchmark.py)独立算出参考值，再逐份核对三种实现的失败数和前五组统计。
+
+| 程序 | 扫描线程 | 持久化 | 峰值 RSS 中位数 | 墙钟时间中位数 |
+| --- | ---: | :---: | ---: | ---: |
+| Rust 流式对照 | 1 | 否 | **2.500 MiB** | 67.27 ms |
+| Rust 保留全部输入 | 1 | 否 | 25.938 MiB | 66.02 ms |
+| **Mica v0.3.0** | **4** | **是** | **4.531 MiB** | **41.46 ms** |
+
+**最省内存的是单线程流式对照。** 如果只需要统计一次，建议先看[简单的流式实现](examples/control.rs)。如果任务需要暂停、重连或重试，Mica 可以保留中间结果。这次实验中，100 个待处理任务的摘要共 **36,730 字节**，最大一份 **368 字节**，主数据库共 **98,304 字节**。
+
+- **测量范围。** RSS 取单个进程的峰值。墙钟时间包含命令启动开销。后续正确性检查、Python 驱动和外部工具另计。各方案扫描线程数不同，无法据此推断相同并行度下的速度优势。
+- **轮次差异。** 流式对照第一轮用了 479.12 ms。表格取全部三轮的中位数，保留了这次观测。跨机器比较前建议查看原始数据。
+- **八个客户端。** [另一组实验](evidence/contention.json)使用八个进程共享一个工作目录，核对了全部 100 份摘要。各进程峰值 RSS 相加为 33.843 MiB，各峰值可能出现在不同时刻。
+- **尚待验证。** 本次模型调用次数为零。实际模型费用、诊断质量以及在 16 GB 笔记本上同时开发时的体验，都需要单独测量。
+
+### 复现实验
+
+在快速上手所需的工具之外，安装 `rustfmt` 和 `clippy`。下面的命令会执行格式检查、Clippy、Rust 测试、发布构建、重启演示、存储压力、调度与集成测试、八客户端并发测试和三轮基准。
+
+```sh
+sh scripts/verify.sh source
+```
+
+在支持 Unix 套接字的 Linux 主机上，可以指定一个尚不存在的输出目录运行[严格验收](scripts/cloud.sh)。脚本保存平台信息、源码校验和、运行日志、原始 JSON 测量和通过或失败标记。它还会[核对实测结果](scripts/summarize.py)与本次二进制程序是否一致，并生成校验清单。若要在本机保留 JSON 报告，在 `sh scripts/verify.sh source` 后追加一个新目录即可。若宿主机禁止套接字测试，本次验收会失败。
+
+```sh
+sh scripts/cloud.sh evidence/linux-source-01 source
+```
+
+| 平台 | v0.3.0 的验证状态 |
+| --- | --- |
+| macOS arm64 · Rust 1.92 | CLI、MCP 标准输入输出和强制重启均已验证。宿主机禁止绑定 Unix 套接字，跳过了守护进程重启测试。 |
+| Linux x86_64 · musl | 已交叉编译。Linux 原生运行及云端验收仍待完成。 |
+
+## 使用与维护
+
+### 批量提交
+
+沿用前面准备好的两个文件，把任务写成一个 JSON 数组。命令行的 `--script` 接受**脚本文件路径**。
+
+```sh
+printf '%s\n' '[{"id":"a","input":"ci.jsonl"},{"id":"b","input":"run.jsonl"}]' > "$MICA_HOME/jobs.json"
+mica_demo batch "$MICA_HOME/jobs.json" --workers 2
+mica_demo status
+```
+
+每个任务独立提交。有任务失败时，`batch` 以状态码 `2` 退出，逐项返回错误。修复后可重试整份清单，已成功且未变更的任务会返回 `created: false`。复用同一个任务号时，输入文件名、文件内容、脚本源码和回复期限都要相同。修改其中任何一项时，请使用新的任务号。
+
+同一工作目录下的进程共享四个[扫描槽](src/slots.rs)。批任务拿到一部分名额即可启动，实际数量由 `worker_limit` 返回。全部占满时默认等待五秒。全局选项 `--slot-wait-ms 0` 可以让调用方立即获知失败，最长可设为 60,000 毫秒。等待回复的任务不占扫描槽。其他工作目录、客户端进程和模型请求的资源开销需另计。
+
+### 状态与恢复
+
+| 状态 | 可以执行的操作 |
+| --- | --- |
+| `waiting` | 用 `show ID` 读取证据。调用 `resolve ID REQUEST [ANSWER]` 或 `cancel ID REQUEST`。省略答案时从标准输入读取。 |
+| `done` | 查看结果。逐字节重复已提交的答案会返回 `committed: false`。 |
+| `cancelled` | 查看证据或重复取消。迟到的回复会被拒绝。 |
+| `expired` | 查看证据。重新尝试需要新的任务号。 |
+
+`submit` 与 `batch` 支持 `--ttl-seconds 1..604800`。省略时可以一直等待。重复提交不会延长原来的期限。超时后，后续操作会检查时间并记录过期状态。`show` 中的 `expires_at_ms` 为 Unix 毫秒时间戳或 `null`。过期无法撤回已发给外部服务的请求。
+
+### 资源限制与信任边界
+
+每个可信操作者使用独立的本地私有目录。CLI 默认使用 `.mica`。将数据库、锁文件和 `inputs/` 保存在同一个本地文件系统上。扫描期间不要改动输入和 `.scan-*.lock` 文件。请求编号只负责关联任务和回复，访问控制依赖文件系统权限。
+
+| 资源 | 当前上限 |
+| --- | --- |
+| 任务号及输入文件名 | 1–80 个 ASCII 字符。首位为字母或数字，后续还可包含 `.`、`_` 或 `-`。输入文件必须使用单层 `.jsonl` 文件名，禁止符号链接和多重硬链接。 |
+| 输入 | 32 MiB、500,000 行，单行含换行符最多 16 KiB，匹配标识最多 2,048 种 |
+| 扫描 | 30 秒，逐行检查。操作系统的阻塞读取可能更久。 |
+| 脚本 / 摘要 / 回复 | 4 KiB / 8 KiB / 4 KiB |
+| 批任务 | 清单 256 KiB，每批 1–1,000 个任务，1–4 个扫描线程 |
+| 工作目录 | 10,000 条任务，主数据库最多 8,192 页，每个目录的输入文件总预算默认为 256 MiB |
+| MCP | 入站单帧 64 KiB。`serve` 使用标准输入输出。`daemon` 在工作目录的 `mica.sock` 上逐个处理 Unix 连接。 |
+
+Mica 尚未提供操作系统级沙箱、多租户隔离、总内存和整个目录容量的硬性配额。测试标识和模型答案都应视为不可信数据。给模型传递摘要前，先排除敏感字段。
+
+### 磁盘预算
+
+`quota` 可以查看或修改指定工作目录的配额。下面的命令只操作前面演示用的临时目录。MCP 客户端可以通过 `mica_status` 的 `storage` 字段查看用量，修改配额和回收文件仅开放给本地命令行。
+
+```sh
+mica_demo quota
+mica_demo quota --input-bytes 67108864 --db-pages 4096
+mica_demo status
+```
+
+- **输入文件。** 统计 `inputs/` 顶层所有普通文件的逻辑字节数。JUnit 导入器在写每行前检查余额。外部复制文件可能使目录超额，此时拒绝新的扫描和批任务。只要 SQLite 仍有空间，已存在的任务就可以查看并提交结论。
+- **主数据库。** `--db-pages` 最小为当前页数，最大为 8,192。换算容量前先查看 `db_page_bytes`。运行中的服务会在写入前重新读取上限。若分配空间失败，回复仍为待提交状态。可以在允许范围内提高上限或恢复可用空间，然后用原请求号重试相同答案。
+- **统计范围。** `tracked_bytes` 合计输入、主数据库和采样时可见的 SQLite 辅助文件。瞬时快照可能漏掉日志峰值。子目录、其他文件、文件系统额外开销和其他程序另计，请给回滚日志留出空间。输入预算可设为 0 至 1 TiB。
+- **维护。** 导入、修改配额和回收文件期间独占输入目录。若返回 `inputs busy`，请待扫描或维护完成后重试。运行中不要删除 `.inputs.lock`。
+
+等使用同一文件名的任务都结束后，运行 `mica_demo prune-input ci.jsonl` 预览可回收的字节数和 SHA-256 摘要。前面的批处理会留下等待中的任务 `a`，请先完成或取消它。只有 `prune-input NAME --apply DIGEST` 才会删除文件。程序会重新核对当前文件和一条已终结任务保存的内容摘要。答案和去重记录都会保留。如果还要重新扫描，请事先独立备份输入。维护期间不要替换文件。
+
+[查看存储实现](src/storage.rs) · [故障测试](tests/storage.py) · [数据库写满实验](scripts/storage_trial.py)
+
+**从 v0.1.0 或 v0.2.0 升级。** 请先关闭所有客户端，备份整个目录。v0.3.0 首次打开旧库时会迁移到格式 3。若需退回旧版，请恢复备份。旧记录没有输入内容摘要，仅凭这类记录无法回收文件。详见[从 v0.2.0 升级的实测结果](evidence/upgrade-03.json)和[验证脚本](scripts/check_upgrade.py)。归档时建议先验证完整备份，再启用新的工作目录。
+
+## 路线图
+
+长期目标是让一台 **16 GB 笔记本**在开发者正常工作时，也能管理 **100 个持续推进的逻辑任务**。当前版本聚焦 CI 诊断，每个任务最多有一个外部等待点。
+
+- [x] 流式读取 JSONL，导入 JUnit 报告。
+- [x] 跨进程共享四个扫描槽，强制退出后恢复待处理任务。
+- [x] 验证重复回复、取消、过期和数据库升级。
+- [ ] 完成 Linux 严格验收，测试慢客户端对守护进程的影响。
+- [x] 限制输入与主库增长，统计可见日志，验证数据库配额耗尽和操作系统文件大小限制下的恢复能力。
+- [ ] 测量瞬时磁盘峰值，在隔离卷上验证文件系统真正写满时的恢复能力。
+- [ ] 在获准使用的真实负载下测量整机响应和诊断质量。
+
+## 参与公开开发
+
+建议先读[重启演示](examples/replay.py)和[贡献指南](CONTRIBUTING.md)。试试这份[只有十一行的报告](examples/rare-failure.jsonl)。能找出那条耗时 8,000 毫秒、却没进前五名的失败记录吗？欢迎展示摘要能回答哪些问题，以及它漏掉了哪些证据。请勿在公开样例里放入真实报告、凭据或本地数据库。
+
+**许可状态** · 项目尚未选定许可证，这份预览尚未授予开源许可。

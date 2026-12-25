@@ -1,0 +1,6 @@
+{"status":"passed","signature":"unit","duration_ms":7}
+{"status":"failed","signature":"cache-timeout","duration_ms":850}
+{"status":"failed","signature":"fixture-missing","duration_ms":41}
+{"status":"failed","signature":"cache-timeout","duration_ms":710}
+{"status":"failed","signature":"db-unavailable","duration_ms":2100}
+{"status":"skipped","signature":"e2e","duration_ms":0}
