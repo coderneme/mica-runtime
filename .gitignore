@@ -1,0 +1,12 @@
+target/
+.mica/
+__pycache__/
+*.pyc
+.DS_Store
+bin/
+*.sqlite
+*.sqlite-*
+*.sock
+.env
+.env.*
+evidence/linux-*/
