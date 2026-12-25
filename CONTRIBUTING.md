@@ -28,6 +28,10 @@ mica_case submit duration rare-failure.jsonl --script examples/summary.mica
 
 All five repeating groups have the same count, so the first column uses the signature as its tie-breaker. The second script changes the ranking and skips the external wait. Neither report establishes **causality**. To explore the information lost in aggregation, try a fixture where both rankings omit a signal. State the question, the evidence needed to answer it and how many extra bytes it would cost to retain that evidence.
 
+## How we decide what to change
+
+Start with a failing example or a measurement. Name the data that must survive, who owns it and the point at which it may be released. Look for a simpler representation that makes an invalid state impossible. Keep existing jobs readable and explain any compatibility change. Compare with the simplest working baseline and include the case where the change stops helping.
+
 ## Where to start
 
 | Change | Read first | A useful check |
@@ -55,6 +59,8 @@ sh scripts/verify.sh source
 The project is reviewing licensing and contribution terms. For now, please share synthetic reproductions or design feedback and keep patches local. Avoid posting security-sensitive details publicly.
 
 ## 参与开发
+
+先用失败样例或测量说明问题。明确哪些数据必须保留、由谁持有、何时可以释放。优先选能消除非法状态的数据结构。保护现有任务和接口，说明兼容性变化。与最简单的可行方案比较，并写清优化在什么情况下失效。
 
 先跑上面的两条 `submit` 命令。样例中五种故障各出现两次，另有一个 `schema-migration` 只出现一次，却耗时 8,000 毫秒。按频次取前五名会遗漏它，按累计耗时排序则会把它排在第一位。两种统计都不足以直接认定故障根因。
 

@@ -1,5 +1,6 @@
 """Offline end-to-end checks against the real CLI, socket and stdio MCP transport."""
 import concurrent.futures
+from contextlib import ExitStack
 import json
 import os
 from pathlib import Path
@@ -159,10 +160,25 @@ class Acceptance(unittest.TestCase):
                             break
                         except (FileNotFoundError, ConnectionRefusedError):
                             time.sleep(.02)
-                    c.sendall(frame("ping", {}, 23))
-                    with c.makefile("rb") as f:
-                        self.assertEqual(json.loads(f.readline())["id"],23)
                     self.assertEqual(sock.stat().st_mode & 0o777,0o600)
+                    # Three held frames must leave a worker for the fourth peer.
+                    c.sendall(b"{")
+                    with ExitStack() as stack:
+                        for _ in range(2):
+                            slow = stack.enter_context(socket.socket(socket.AF_UNIX))
+                            slow.settimeout(3)
+                            slow.connect(str(sock))
+                            slow.sendall(b"{")
+                        with socket.socket(socket.AF_UNIX) as ready:
+                            ready.settimeout(3)
+                            ready.connect(str(sock))
+                            ready.sendall(frame("ping", {}, 23))
+                            with ready.makefile("rb") as f:
+                                self.assertEqual(json.loads(f.readline())["id"], 23)
+                        # An idle peer can still finish its original request.
+                        c.sendall(frame("ping", {}, 24)[1:])
+                        with c.makefile("rb") as f:
+                            self.assertEqual(json.loads(f.readline())["id"], 24)
             finally:
                 if p.poll() is None:
                     p.terminate()

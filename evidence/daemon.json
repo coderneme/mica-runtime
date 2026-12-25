@@ -1,0 +1,37 @@
+{
+  "platform": "Darwin",
+  "arch": "arm64",
+  "scope": "UnixStream::pair in a debug test build. No filesystem listener, network, model or external client.",
+  "ready_clients": 1,
+  "stalled_clients": 3,
+  "timeout_ms": 2000,
+  "before": {
+    "implementation": "Single session loop extracted from v0.3.0",
+    "completed": false,
+    "elapsed_ms": 2001.12,
+    "error": "WouldBlock"
+  },
+  "after": {
+    "implementation": "Four session workers including the calling thread",
+    "completed": 15,
+    "samples_us": [
+      636,
+      618,
+      638,
+      585,
+      615,
+      563,
+      586,
+      587,
+      553,
+      604,
+      530,
+      601,
+      578,
+      548,
+      579
+    ],
+    "median_us": 586,
+    "maximum_us": 638
+  }
+}

@@ -2,8 +2,8 @@
   "platform": "darwin",
   "arch": "arm64",
   "old": "mica 0.2.0",
-  "new": "mica 0.3.0",
-  "binary_sha256": "72138a4c22f74388496cebe22389928808c6aff8b62c411f978aaefec50ecf0b",
+  "new": "mica 0.3.1",
+  "binary_sha256": "8c2dabdb419bf3272487f6ada49d06df86e1a299e5f74f3782094f075e6c786a",
   "previous_sha256": "0261f6094d90f467fcb5fd2961343b3cecd455a9faaf17292aa522587c1e7c44",
   "previous_format_integrity": [
     2,

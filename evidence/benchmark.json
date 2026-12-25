@@ -6,37 +6,37 @@
     "rows": 4096,
     "rounds": 3
   },
-  "binary_sha256": "72138a4c22f74388496cebe22389928808c6aff8b62c411f978aaefec50ecf0b",
+  "binary_sha256": "8c2dabdb419bf3272487f6ada49d06df86e1a299e5f74f3782094f075e6c786a",
   "input_bytes_per_round": 24530999,
   "validated_summaries_per_mode": 300,
   "model_calls": 0,
   "medians": {
     "stream": {
-      "peak_rss_mib": 2.5,
-      "wall_ms": 67.27
+      "peak_rss_mib": 2.516,
+      "wall_ms": 65.57
     },
     "retain": {
-      "peak_rss_mib": 25.938,
-      "wall_ms": 66.02
+      "peak_rss_mib": 25.922,
+      "wall_ms": 64.18
     },
     "mica": {
-      "peak_rss_mib": 4.531,
-      "wall_ms": 41.46
+      "peak_rss_mib": 4.562,
+      "wall_ms": 43.11
     }
   },
   "rounds": [
     {
       "stream": {
-        "peak_rss_mib": 2.5,
-        "wall_ms": 479.12
+        "peak_rss_mib": 2.531,
+        "wall_ms": 754.13
       },
       "retain": {
-        "peak_rss_mib": 26.0,
-        "wall_ms": 69.15
+        "peak_rss_mib": 25.922,
+        "wall_ms": 64.72
       },
       "mica": {
-        "peak_rss_mib": 4.484,
-        "wall_ms": 41.46,
+        "peak_rss_mib": 4.562,
+        "wall_ms": 43.11,
         "cancelled": 0,
         "db_bytes": 98304,
         "done": 0,
@@ -58,7 +58,7 @@
           "sidecar_bytes": 0,
           "tracked_bytes": 24629303
         },
-        "version": "0.3.0",
+        "version": "0.3.1",
         "waiting": 100,
         "waiting_summary_bytes": 36730
       }
@@ -66,11 +66,11 @@
     {
       "retain": {
         "peak_rss_mib": 25.938,
-        "wall_ms": 65.91
+        "wall_ms": 63.19
       },
       "mica": {
-        "peak_rss_mib": 4.531,
-        "wall_ms": 41.08,
+        "peak_rss_mib": 4.547,
+        "wall_ms": 38.12,
         "cancelled": 0,
         "db_bytes": 98304,
         "done": 0,
@@ -92,19 +92,19 @@
           "sidecar_bytes": 0,
           "tracked_bytes": 24629303
         },
-        "version": "0.3.0",
+        "version": "0.3.1",
         "waiting": 100,
         "waiting_summary_bytes": 36730
       },
       "stream": {
         "peak_rss_mib": 2.516,
-        "wall_ms": 64.54
+        "wall_ms": 65.57
       }
     },
     {
       "mica": {
-        "peak_rss_mib": 4.531,
-        "wall_ms": 42.83,
+        "peak_rss_mib": 4.578,
+        "wall_ms": 46.7,
         "cancelled": 0,
         "db_bytes": 98304,
         "done": 0,
@@ -126,17 +126,17 @@
           "sidecar_bytes": 0,
           "tracked_bytes": 24629303
         },
-        "version": "0.3.0",
+        "version": "0.3.1",
         "waiting": 100,
         "waiting_summary_bytes": 36730
       },
       "stream": {
-        "peak_rss_mib": 2.5,
-        "wall_ms": 67.27
+        "peak_rss_mib": 2.469,
+        "wall_ms": 63.13
       },
       "retain": {
-        "peak_rss_mib": 25.938,
-        "wall_ms": 66.02
+        "peak_rss_mib": 25.922,
+        "wall_ms": 64.18
       }
     }
   ]

@@ -3,12 +3,12 @@
   "tasks": 100,
   "platform": "darwin",
   "arch": "arm64",
-  "binary_sha256": "72138a4c22f74388496cebe22389928808c6aff8b62c411f978aaefec50ecf0b",
+  "binary_sha256": "8c2dabdb419bf3272487f6ada49d06df86e1a299e5f74f3782094f075e6c786a",
   "rows_per_task": 4096,
   "input_bytes": 24530999,
   "validated_summaries": 100,
-  "sum_of_client_peak_rss_mib": 33.843,
-  "batch_wall_ms": 77.32,
+  "sum_of_client_peak_rss_mib": 34.156,
+  "batch_wall_ms": 89.38,
   "scope": "Conservative sum of per-client peak RSS, not a sampled simultaneous peak. Excludes test driver.",
   "status": {
     "cancelled": 0,
@@ -32,7 +32,7 @@
       "sidecar_bytes": 0,
       "tracked_bytes": 24629303
     },
-    "version": "0.3.0",
+    "version": "0.3.1",
     "waiting": 100,
     "waiting_summary_bytes": 36730
   },
@@ -40,58 +40,58 @@
     {
       "client": 0,
       "created": 13,
-      "workers_granted": 4,
-      "peak_rss_mib": 4.25,
-      "wall_ms": 24.03
+      "workers_granted": 1,
+      "peak_rss_mib": 4.188,
+      "wall_ms": 79.7
     },
     {
       "client": 1,
       "created": 13,
-      "workers_granted": 1,
-      "peak_rss_mib": 4.109,
-      "wall_ms": 70.39
+      "workers_granted": 3,
+      "peak_rss_mib": 4.281,
+      "wall_ms": 51.71
     },
     {
       "client": 2,
       "created": 13,
       "workers_granted": 4,
-      "peak_rss_mib": 4.312,
-      "wall_ms": 55.41
+      "peak_rss_mib": 4.281,
+      "wall_ms": 16.96
     },
     {
       "client": 3,
       "created": 13,
       "workers_granted": 4,
-      "peak_rss_mib": 4.281,
-      "wall_ms": 36.48
+      "peak_rss_mib": 4.328,
+      "wall_ms": 41.63
     },
     {
       "client": 4,
       "created": 12,
       "workers_granted": 4,
-      "peak_rss_mib": 4.25,
-      "wall_ms": 29.43
+      "peak_rss_mib": 4.266,
+      "wall_ms": 17.52
     },
     {
       "client": 5,
       "created": 12,
-      "workers_granted": 4,
-      "peak_rss_mib": 4.281,
-      "wall_ms": 42.33
+      "workers_granted": 3,
+      "peak_rss_mib": 4.297,
+      "wall_ms": 60.01
     },
     {
       "client": 6,
       "created": 12,
-      "workers_granted": 2,
-      "peak_rss_mib": 4.094,
-      "wall_ms": 27.99
+      "workers_granted": 4,
+      "peak_rss_mib": 4.281,
+      "wall_ms": 33.29
     },
     {
       "client": 7,
       "created": 12,
-      "workers_granted": 4,
-      "peak_rss_mib": 4.266,
-      "wall_ms": 17.06
+      "workers_granted": 3,
+      "peak_rss_mib": 4.234,
+      "wall_ms": 26.74
     }
   ]
 }

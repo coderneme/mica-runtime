@@ -1,10 +1,11 @@
-"""Verify a v0.2.0 home can be opened in v0.3.0. Only creates synthetic local jobs."""
+"""Verify a v0.2.0 home can be opened in the current build. Only creates synthetic local jobs."""
 from contextlib import closing
 import argparse
 import hashlib
 import json
 from pathlib import Path
 import platform
+import re
 import shutil
 import sqlite3
 import subprocess as sp
@@ -28,7 +29,8 @@ def compare(old, new, home):
             return [db.execute("PRAGMA user_version").fetchone()[0], good[0][0]]
 
     before_bin, after_bin = [sp.check_output([b, "--version"], text=True).strip() for b in (old,new)]
-    assert (before_bin,after_bin) == ("mica 0.2.0","mica 0.3.0")
+    version = re.search(r'^version = "([0-9.]+)"$', (ROOT / "Cargo.toml").read_text(), re.M)[1]
+    assert before_bin == "mica 0.2.0" and after_bin == f"mica {version}"
     run(old,"init")
     shutil.copyfile(ROOT/"examples/ci.jsonl", home/"inputs/ci.jsonl")
     ids = ("live","done","cancelled","timed")

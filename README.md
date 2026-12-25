@@ -8,7 +8,7 @@
 
 What happens if the agent loses its connection after reply **37** and retries **all 100**? Mica keeps the first 37 answers and commits the remaining 63. You can run that experiment on your own machine.
 
-**v0.3.0** · Experimental · Local CLI and MCP over stdio · No API key required
+**v0.3.1** · Experimental · Local CLI and MCP over stdio · No API key required
 
 ## Quickstart
 
@@ -31,7 +31,7 @@ Finish    100 done  /  0 waiting
 
 The demo creates a temporary database and 100 job IDs from one tiny fixture. It removes its copy of the input, kills its own MCP server after 37 successful replies, starts a new server and checks **which IDs** commit on replay. It cleans up its temporary directory on exit.
 
-**New in v0.3.0** · [Force a database write to fail](scripts/storage_trial.py) just before the restart. The [recorded run](evidence/storage.json) recovered the 37 committed answers, retried the remaining 63 and verified every answer. Both database integrity checks passed.
+**Try a second failure** · [Force a database write to fail](scripts/storage_trial.py) just before the restart. The [recorded run](evidence/storage.json) recovered the 37 committed answers, retried the remaining 63 and verified every answer. Both database integrity checks passed.
 
 The guarantee covers committed answers in one local database. Your caller still owns model requests, retries, billing and any side effects outside Mica.
 
@@ -151,21 +151,27 @@ Try this instruction with the sample data.
 
 On reconnect, call `mica_pending`, then `mica_show` for each ID. **Recovery needs no original input.** Calling `submit` again does scan the file. See the [stdio client](examples/replay.py) and [server implementation](src/protocol.rs) for the wire format.
 
+### What if a client goes quiet?
+
+A local daemon handles up to four sessions at a time. The calling thread and three more workers accept connections from the same Unix listener. Each has its own database connection. When all four are occupied, later clients wait in the OS queue. A 30-second socket read timeout limits idle reads. There is no deadline for an entire session.
+
+In the [regression test](src/protocol.rs), three clients stop in the middle of a message. A fourth sends a ping. The old serial loop missed the two-second deadline. With four workers, [15 local runs](evidence/daemon.json) all received replies. These measurements used in-process Unix socket pairs. The [Linux acceptance test](tests/acceptance.py) separately exercises a real listener and restart.
+
 ## Benchmarks
 
 The [three recorded rounds](evidence/benchmark.json) ran on **macOS arm64**. Each round used 100 different synthetic reports with 4,096 rows each, **409,600 rows** and **24,530,999 bytes** in total. The [benchmark](scripts/benchmark.py) checked failure counts and the top five groups against an independent calculation for every report in every mode.
 
 | Program | Scan threads | Durable state | Median peak RSS | Median wall time |
 | --- | ---: | :---: | ---: | ---: |
-| Rust streaming control | 1 | No | **2.500 MiB** | 67.27 ms |
-| Rust retaining all inputs | 1 | No | 25.938 MiB | 66.02 ms |
-| **Mica v0.3.0** | **4** | **Yes** | **4.531 MiB** | **41.46 ms** |
+| Rust streaming control | 1 | No | **2.516 MiB** | 65.57 ms |
+| Rust retaining all inputs | 1 | No | 25.922 MiB | 64.18 ms |
+| **Mica v0.3.1** | **4** | **Yes** | **4.562 MiB** | **43.11 ms** |
 
 **The streaming control uses the least memory.** For a one-off count, start with a [simple stream](examples/control.rs). Mica earns its place when a caller needs to leave work pending, reconnect or retry replies. With 100 jobs waiting, the summaries totalled **36,730 bytes**. The largest was **368 bytes** and the main database was **98,304 bytes**.
 
 - **Measurement scope.** RSS is the high-water mark of one process. Wall time covers that command, including startup. The subsequent correctness checks, Python driver and external tools are outside the measurement. Thread counts differ, so these numbers cannot isolate an implementation speedup.
-- **Run-to-run variation.** The first streaming run took 479.12 ms. The table reports the median of all three, including that run. See the raw rounds before comparing machines.
-- **Eight clients.** A [separate test](evidence/contention.json) checked 100 summaries across eight processes sharing one home. Their individual peak RSS values sum to 33.843 MiB. The peaks could occur at different times.
+- **Run-to-run variation.** The first streaming run took 754.13 ms. The table reports the median of all three, including that run. See the raw rounds before comparing machines.
+- **Eight clients.** A [separate test](evidence/contention.json) checked 100 summaries across eight processes sharing one home. Their individual peak RSS values sum to 34.156 MiB. The peaks could occur at different times.
 - **Open questions.** The benchmark made zero model calls. It leaves model costs, diagnosis quality and interactive performance on a 16 GB laptop unmeasured.
 
 ### Reproduce the measurements
@@ -182,7 +188,7 @@ For a Linux machine with Unix socket support, choose a fresh output directory. T
 sh scripts/cloud.sh evidence/linux-source-01 source
 ```
 
-| Platform | Evidence available for v0.3.0 |
+| Platform | Evidence available for v0.3.1 |
 | --- | --- |
 | macOS arm64 · Rust 1.92 | CLI and stdio verified, including forced restart. The host denied Unix socket binding, so the daemon restart test was skipped. |
 | Linux x86_64 · musl | Cross-compiled. Native Linux and cloud verification are pending. |
@@ -226,7 +232,7 @@ Use one private local directory per trusted operator. The CLI defaults to `.mica
 | Program / summary / answer | 4 KiB / 8 KiB / 4 KiB |
 | Batch | 1–1,000 jobs in a 256 KiB manifest, 1–4 scan workers |
 | Home | 10,000 job records, up to 8,192 main database pages. Input budget defaults to 256 MiB per home. |
-| MCP | 64 KiB per incoming frame. `serve` uses stdio. `daemon` handles one Unix connection at a time on `HOME/mica.sock`. |
+| MCP | 64 KiB per incoming frame. `serve` uses stdio. `daemon` handles up to four sessions on `mica.sock` in the configured home. |
 
 Mica has no OS sandbox, tenant isolation or hard limit on total memory or directory size. Treat all signatures and model answers as untrusted data. Avoid sending private fields to a model.
 
@@ -249,7 +255,7 @@ To preview reclamation, run `mica_demo prune-input ci.jsonl` after every job usi
 
 [Inspect the storage code](src/storage.rs) · [Run the failure tests](tests/storage.py) · [Replay a full database](scripts/storage_trial.py)
 
-**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. The first v0.3.0 open migrates the database to format 3. An older binary requires restoring the backup. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
+**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. The first v0.3.x open migrates the database to format 3. Restoring the backup is required to return to an earlier database format. v0.3.0 and v0.3.1 use the same format. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
 
 ## Roadmap
 
@@ -258,7 +264,8 @@ The longer-term goal is to keep **100 logical agent jobs** moving on a **16 GB d
 - [x] Stream JSONL and import JUnit reports.
 - [x] Share four scan slots and recover pending decisions after a killed process.
 - [x] Test duplicate replies, cancellation, deadlines and a database upgrade.
-- [ ] Run strict Linux verification and test the daemon with slow clients.
+- [x] Keep a fourth peer responsive while three clients hold partial messages.
+- [ ] Run strict Linux verification with a filesystem listener and restart.
 - [x] Budget input and database growth, count visible journals and recover from SQLite and OS file-size limits.
 - [ ] Measure transient storage peaks and test actual filesystem exhaustion on an isolated volume.
 - [ ] Measure whole-machine responsiveness and diagnosis quality on authorized workloads.
@@ -267,4 +274,6 @@ The longer-term goal is to keep **100 logical agent jobs** moving on a **16 GB d
 
 Start with [the replay example](examples/replay.py) and the [contributor guide](CONTRIBUTING.md). Try the [eleven-row report](examples/rare-failure.jsonl). Can you find the 8,000 ms failure that disappears from the top five? Show which question the summary could answer and which evidence it lost. Leave real reports, credentials and local databases out of shared examples.
 
-**License status** · A license has yet to be selected. This preview makes no open-source license grant.
+[Third-party notices](THIRD_PARTY_NOTICES.txt) cover the Cargo dependency sources and bundled SQLite. Regenerate them with [the notice script](scripts/notices.py) after updating dependencies.
+
+**License status** · An open-source license for Mica is pending. The notices above cover their respective third-party components.

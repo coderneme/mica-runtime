@@ -141,6 +141,10 @@ impl Store {
         })
     }
 
+    pub fn peer(&self) -> Result<Self> {
+        Self::init(&self.home, self.wait)
+    }
+
     // No timer or process is required during a wait. Persist terminal expiry
     // on the first observation; an expired task cannot revive on clock rollback.
     fn observe_expiry(&self) -> Result<()> {

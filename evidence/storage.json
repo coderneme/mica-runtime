@@ -1,8 +1,8 @@
 {
-  "version": "0.3.0",
+  "version": "0.3.1",
   "platform": "darwin",
   "arch": "arm64",
-  "binary_sha256": "72138a4c22f74388496cebe22389928808c6aff8b62c411f978aaefec50ecf0b",
+  "binary_sha256": "8c2dabdb419bf3272487f6ada49d06df86e1a299e5f74f3782094f075e6c786a",
   "scope": "SQLite page limit in a temporary home, with host disk space available",
   "jobs": 100,
   "workers": 4,

@@ -21,6 +21,7 @@ case "$mode" in
     cargo fmt --all --check
     cargo clippy --locked --all-targets -- -D warnings
     cargo test --locked
+    python3 scripts/notices.py | cmp - THIRD_PARTY_NOTICES.txt
     cargo build --locked --release --bin mica --example control
     MICA_BIN="$PWD/target/release/mica"
     MICA_CONTROL="$PWD/target/release/examples/control"

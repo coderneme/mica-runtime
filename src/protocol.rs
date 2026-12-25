@@ -7,7 +7,10 @@ use crate::{
 use anyhow::{bail, ensure, Context, Result};
 use serde_json::{json, Value};
 use std::io::{BufRead, Read, Write};
-use std::os::unix::{fs::PermissionsExt, net::UnixListener};
+use std::os::unix::{
+    fs::PermissionsExt,
+    net::{UnixListener, UnixStream},
+};
 use std::{fs, time::Duration};
 const MAX_FRAME: u64 = 65536;
 const VERSION: &str = "2025-11-25";
@@ -174,7 +177,6 @@ pub fn serve(store: &mut Store, mut reader: impl BufRead, mut writer: impl Write
 
 pub fn daemon(store: &mut Store) -> Result<()> {
     use std::os::unix::fs::FileTypeExt;
-    use std::os::unix::net::UnixStream;
     let path = store.home.join("mica.sock");
     if let Ok(m) = fs::symlink_metadata(&path) {
         ensure!(
@@ -189,15 +191,113 @@ pub fn daemon(store: &mut Store) -> Result<()> {
     let listener = UnixListener::bind(&path)?;
     fs::set_permissions(&path, fs::Permissions::from_mode(0o600))?;
     eprintln!("Mica MCP socket listening at {}", path.display());
-    // Serial sessions are intentional for the single-operator daemon.
-    for incoming in listener.incoming() {
-        let Ok(mut stream) = incoming else { continue };
-        stream.set_read_timeout(Some(Duration::from_secs(30)))?;
-        stream.set_write_timeout(Some(Duration::from_secs(10)))?;
-        let input = std::io::BufReader::new(stream.try_clone()?);
-        if let Err(e) = serve(store, input, &mut stream) {
-            eprintln!("client disconnected: {e}")
+    serve_sessions(store, || listener.incoming())
+}
+
+fn serve_sessions<I>(store: &mut Store, incoming: impl Fn() -> I + Sync) -> Result<()>
+where
+    I: Iterator<Item = std::io::Result<UnixStream>>,
+{
+    // Share the kernel accept queue. A session owns exactly one store and
+    // one worker until disconnect. No per-client thread or application queue.
+    let mut peers = (1..crate::slots::CAPACITY)
+        .map(|_| store.peer())
+        .collect::<Result<Vec<_>>>()?;
+    let run = |db: &mut Store| {
+        for connection in incoming() {
+            match connection {
+                Ok(stream) => {
+                    if let Err(error) = session(db, stream) {
+                        eprintln!("client disconnected: {error}");
+                    }
+                }
+                Err(error) => {
+                    eprintln!("accept failed: {error}");
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+            }
         }
-    }
+    };
+    std::thread::scope(|scope| {
+        for peer in &mut peers {
+            scope.spawn(|| run(peer));
+        }
+        run(store);
+    });
     Ok(())
+}
+
+fn session(store: &mut Store, stream: UnixStream) -> Result<()> {
+    stream.set_read_timeout(Some(Duration::from_secs(30)))?;
+    stream.set_write_timeout(Some(Duration::from_secs(10)))?;
+    serve(store, std::io::BufReader::new(&stream), &stream)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{
+        collections::VecDeque,
+        sync::{
+            atomic::{AtomicUsize, Ordering},
+            Mutex,
+        },
+        thread,
+        time::Instant,
+    };
+
+    #[test]
+    fn slow_client_does_not_block_other_sessions() -> Result<()> {
+        let home = std::env::temp_dir().join(format!("mica-sessions-{}", std::process::id()));
+        fs::create_dir(&home)?;
+        let result = exercise(&home);
+        fs::remove_dir_all(&home)?;
+        result
+    }
+
+    fn exercise(home: &std::path::Path) -> Result<()> {
+        let mut store = Store::init(home, Duration::ZERO)?;
+        let mut queue = VecDeque::new();
+        let mut partial = Vec::new();
+        // Hold three real peers open in the middle of a frame.
+        for _ in 0..3 {
+            let (server, mut client) = UnixStream::pair()?;
+            client.write_all(b"{")?;
+            queue.push_back(server);
+            partial.push(client);
+        }
+        let (server, mut client) = UnixStream::pair()?;
+        queue.push_back(server);
+        let queue = Mutex::new(queue);
+        let workers = AtomicUsize::new(0);
+        thread::scope(|scope| -> Result<()> {
+            let worker = scope.spawn(|| {
+                serve_sessions(&mut store, || {
+                    workers.fetch_add(1, Ordering::Relaxed);
+                    std::iter::from_fn(|| queue.lock().unwrap().pop_front().map(Ok))
+                })
+            });
+            client.set_read_timeout(Some(Duration::from_secs(2)))?;
+            let start = Instant::now();
+            client.write_all(b"{\"jsonrpc\":\"2.0\",\"method\":\"ping\",\"id\":31}\n")?;
+            let mut line = String::new();
+            let reply = std::io::BufReader::new(&client).read_line(&mut line);
+            eprintln!("fourth_reply_us={}", start.elapsed().as_micros());
+            drop(partial);
+            drop(client);
+            let served = worker.join().unwrap();
+            reply.context("fourth session could not progress")?;
+            served?;
+            ensure!(
+                workers.load(Ordering::Relaxed) == 4,
+                "expected four session workers"
+            );
+            let msg: Value = serde_json::from_str(&line)?;
+            ensure!(
+                msg["id"] == 31 && msg["result"] == json!({}),
+                "unexpected ping reply"
+            );
+            Ok(())
+        })
+    }
 }
