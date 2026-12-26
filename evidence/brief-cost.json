@@ -1,0 +1,97 @@
+{
+  "driver": "examples/brief_cost.py",
+  "model_calls": 0,
+  "generation_tokens": null,
+  "first_try_accuracy": null,
+  "original_guide_bytes": 620,
+  "short_guide_bytes": 330,
+  "tasks": [
+    {
+      "id": "file-size",
+      "checks": [
+        "original",
+        "extended",
+        "boundary",
+        "limit",
+        "tie",
+        "below"
+      ],
+      "question_bytes": 94,
+      "input_bytes": 303,
+      "result_bytes": 76,
+      "original_handout_bytes": 1222,
+      "exchanges": {
+        "mica": {
+          "header": 553,
+          "answer": 65,
+          "fresh": 1091,
+          "follow_up": 538
+        },
+        "python": {
+          "header": 266,
+          "answer": 240,
+          "fresh": 979,
+          "follow_up": 713
+        },
+        "jq": {
+          "header": 231,
+          "answer": 131,
+          "fresh": 835,
+          "follow_up": 604
+        },
+        "function": {
+          "header": 349,
+          "answer": 27,
+          "fresh": 849,
+          "follow_up": 500
+        }
+      },
+      "repair": {
+        "first": "jsonl.at_least(.bytes, 1024)\njsonl.sum_by(.extension, .byte, 3)\n",
+        "first_bytes": 64,
+        "stderr_bytes": 81,
+        "feedback": "invalid\n",
+        "correction_bytes": 65
+      }
+    },
+    {
+      "id": "tool-units",
+      "checks": [
+        "original",
+        "extended",
+        "tie",
+        "below"
+      ],
+      "question_bytes": 84,
+      "input_bytes": 490,
+      "result_bytes": 73,
+      "original_handout_bytes": 1399,
+      "exchanges": {
+        "mica": {
+          "header": 553,
+          "answer": 57,
+          "fresh": 1257,
+          "follow_up": 704
+        },
+        "python": {
+          "header": 266,
+          "answer": 232,
+          "fresh": 1145,
+          "follow_up": 879
+        },
+        "jq": {
+          "header": 231,
+          "answer": 118,
+          "fresh": 996,
+          "follow_up": 765
+        },
+        "function": {
+          "header": 349,
+          "answer": 19,
+          "fresh": 1015,
+          "follow_up": 666
+        }
+      }
+    }
+  ]
+}

@@ -4,7 +4,7 @@
 
 给 Mica 一份逐行排列的 JSON 数据和几行脚本。它先检查类型，再读一遍输入，输出一份简短的答案。任务需要等人或模型判断时，可以保存进度，释放执行槽。
 
-**v0.22.0** · 实验阶段 · 本地 CLI 和 MCP 标准输入输出 · 无需 API 密钥
+**v0.23.0** · 实验阶段 · [Rust 进程内调用](#在-rust-进程内运行) · 本地 CLI 和 MCP 标准输入输出 · 无需 API 密钥
 
 **哪类文件最占空间？** [构建清单](examples/files.jsonl)里，JavaScript 文件数量最多。用[两行 Mica](examples/size-short.mica) 先选出至少 1 KiB 的文件，再按扩展名累计字节数，取前三名。
 
@@ -179,6 +179,73 @@ python3 examples/select_rows.py --compare
 | 调用 · 2,048 | 9.398 | 13.784 | 15.605 | 34.484 | 7.370 |
 
 [复现程序](examples/select_rows.py)和[逐次记录](evidence/select-cost.json)使用 macOS arm64、Mica 0.22.0、jq 1.7.1 和 Python 3.14.4。较大输入是把原文件重复 256 次。最大的输出只有 45,056 字节。已有 Python 进程在四组中都最快。原始小文件上，先收集再输出的 jq 也略快于 Mica。样本很少，不能据此估算 Agent 编写、修正、模型费用或真实工具执行的节省。记录中的峰值内存仅覆盖子进程。
+
+### 在 Rust 进程内运行
+
+常驻 Rust 程序可以[编译一次脚本](src/lib.rs)，随后传入不同的数据。把 `mica-runtime = { path = "../mica-runtime" }` 加到宿主 Cargo.toml 的 `[dependencies]` 下，路径改为本地源码目录。
+
+```rust
+use mica_runtime::Program;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let program = Program::compile(
+        "jsonl.at_least(.bytes, 1024)\njsonl.select(.path: text, .bytes: int)"
+    )?;
+    let input = br#"{"bytes":4096,"path":"app.js","extension":"js"}"#;
+    let rows = program.run(&input[..])?;
+    assert_eq!(rows, b"{\"path\":\"app.js\",\"bytes\":4096}\n");
+    Ok(())
+}
+```
+
+每次调用都使用独立的输入、计数器和输出。一次失败后，仍可复用同一个程序。摘要末尾带换行，逐行筛选返回 JSONL，无匹配时返回零字节。宿主提供有限输入并控制并发。库沿用扫描器的限制，执行时不需要 CLI 工作目录、共享扫描槽或任务数据库。带 `await` 的脚本仍需持久化任务。当前接口面向 Rust，尚无 Python 绑定。
+
+**计算本身需要多久？** 从内存中的 JSONL 字节开始，到编码后的逐行结果就绪为止。[Rust 宿主](examples/embedded.rs)和 [Python 宿主](examples/embedded.py)分别在各自进程内计时。下表为 macOS arm64 上四轮的中位数，单位为微秒，使用 Python 3.14.4 和 Rust 发布构建。
+
+| 输入行数 | 每次编译并运行 | 复用 Mica | Python | 直接写 Rust |
+| --- | ---: | ---: | ---: | ---: |
+| 文件 · 6 | 4.94 | 4.73 | 19.75 | 1.98 |
+| 文件 · 1,536 | 769.48 | 732.19 | 4,104.33 | 366.96 |
+| 调用 · 8 | 6.23 | 6.42 | 20.52 | 2.40 |
+| 调用 · 2,048 | 1,025.19 | 1,025.65 | 5,064.90 | 450.37 |
+
+[原始数据](evidence/embedded.json)保留了小清单首次编译并运行约 120 微秒的读数。复用程序并非每次都更快。固定规则下，直接写 Rust 类型化循环最快。嵌入 Mica 的好处是更换脚本时无需重新构建宿主。Mica 还会检查输入限制并计算摘要指纹。直接函数只实现这两项任务。在这些有效输入上，四种方法与 CLI 及独立预期逐字节一致。
+
+```sh
+cargo build --release --locked --bin mica
+cargo build --release --locked --example embedded
+python3 examples/embedded.py
+```
+
+这里不含启动进程、磁盘读写、跨语言调用、宿主核对和编写脚本的时间。较大输入把原文件重复 256 次。若每次要启动新命令，请看包含接收方核对的[逐行交付对照](#下游需要逐行清单时)。
+
+### 脚本更短，整次交接也更短吗？
+
+**第一次问文件大小时，Mica 脚本只有 65 字节，整次交接却有 1,091 字节。** 同题的 jq 脚本有 131 字节，整次交接是 835 字节。这里假定答题者熟悉 jq 和 Python，需要先看 Mica 语法。试试[不含答案的精简题面](examples/brief.py)。
+
+```sh
+python3 examples/brief.py file-size
+python3 examples/brief.py --follow-up tool-units
+python3 examples/brief.py --tool jq file-size
+python3 examples/brief.py --tool python file-size
+```
+
+第一份题面给出语法、输出约定和原始清单。第二条命令假定指令仍在上下文里，只发送新的问题和工具日志。开新会话时去掉 `--follow-up`。精简版保留原来五个调用，把语法说明从 620 字节缩到 330 字节。[原始题面](examples/question.py)及其[校验值](evidence/answer-limits.json)保持不变。
+
+两题都要求按总量降序返回前三名，同分按键名升序。每份说明含同一份结果约定。第一次问文件大小还要发送题目与格式标记 94 字节、原始清单 303 字节，宿主回传核对后的紧凑数组 76 字节。工具日志题的三项依次为 84、490 和 73 字节。
+
+| 方案 | 说明 | 清单回答 | 日志回答 | 仅清单首次 | 两题独立 | 两题复用说明 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Mica | 553 | 65 | 57 | 1,091 | 2,348 | 1,795 |
+| jq | 231 | 131 | 118 | 835 | 1,831 | 1,600 |
+| Python | 266 | 240 | 232 | 979 | 2,124 | 1,858 |
+| 已有函数 | 349 | 27 | 19 | 849 | 1,864 | 1,515 |
+
+[逐项记录](evidence/brief-cost.json)按 UTF-8 字节计。已有的 [Python 函数](examples/sum_three.py)只需收到 `["extension","bytes",1024]` 和换行，前提是宿主已经提供这项功能。复用说明时，Mica 两次合计比独立编写 Python 少 63 字节，比 jq 多 195 字节。这里仅统计新发送的文本。实际模型可能重复读取历史或按不同价格计费。
+
+**一次错误就足以改变比较。** 把第二行的 `.bytes` 写成 `.byte`，Mica 报错且标准输出为空。手写错答 64 字节，宿主按评分规则只回传 `invalid` 和换行共 8 字节，修正后的 65 字节已含在表内。第一次交接从 1,091 增至 1,163 字节。81 字节的诊断保留在宿主。若另一题一次写对，两题复用合计 1,867 字节。
+
+运行 `python3 examples/brief_cost.py` 可用本地 jq 复现[这份对照](examples/brief_cost.py)。四种固定手写方案分别在清单的六份输入和日志的四份输入上通过[独立答案](examples/tasks.py)核对，包含并列和空结果。只统计原始输入上的交接。jq 的 `-s` 会载入整个小样例。比较限于类型正确的小整数输入。没有模型调用，未测首答率、生成 Token、时间或费用。
 
 ### 核对自己写的脚本
 
@@ -389,6 +456,21 @@ mica_files run examples/files.mica --manifest "$FILES_HOME/list.json"
 结果中 `input_scans` 为 1，`items` 有两项，每项都包含 `id`、`input` 和 `summary`。Mica 占用一个扫描槽，按文件名对 `inputs/` 下的输入去重，每份只读一遍。输出顺序与清单一致。任一文件扫描失败时，标准输出为空。编号仅在本次调用中有效，和已有任务重名也不影响它的状态。
 
 也可以只准备工作目录和其中的 `inputs/` 目录。命令会创建锁文件，检查输入文件总大小。已有格式 3 的数据库时，只读打开它来查询限额。没有数据库时采用默认值 256 MiB，不会建库。脚本含 `await` 或需要日后重新读取结果时，请用 `batch`。
+
+### 什么时候值得保存一次决定
+
+构建清单中只要有单个 JavaScript 文件达到 8 KiB，就需要一次例外审核。原始清单里只有 `app.js.map` 达标，扩展名是 `map`，所以直接通过。把 `app.js` 从 4 KiB 增至 8 KiB，才需要问宿主。即时判断只需两行。
+
+```text
+jsonl.at_least(.bytes, 8192)
+jsonl.count_value(.extension, "js")
+```
+
+[等待脚本](examples/review.mica)使用相同条件。宿主持有输入，Mica 记录摘要和请求编号。每条命令正常退出。后续进程通过 `pending --details` 找回请求。[本地模拟接收方](examples/review.py)对相同的大文件清单分别给出拆分和放行两个决定，使用独立任务。每次首次 `resolve` 都提交成功，原样重放时 `committed` 为 `false`，最后用 `show` 读回决定。期间没有调用模型或执行构建操作。
+
+**决定已经有了，就直接用函数。** 拆分案例里，进程内 Python 函数、单次 Mica 命令分别用 0.036 和 6.566 毫秒。需要跨进程恢复时，提交、找回、回复、重放和读取共五次命令，中位数 35.512 毫秒，包含重复回复的开销。重放命令单独计时为 6.181 毫秒，任务库保留 28,672 字节。只保证这条回复不会在本地重复提交。外部动作仍由宿主去重。
+
+运行 `python3 examples/review.py` 可核对结果，附加 `--measure` 可复现[四轮计时](evidence/review.json)。输入已准备好，未加入人工等待时间。峰值内存只统计子进程。
 
 ### 重启后接着收回复
 
@@ -1114,7 +1196,7 @@ MICA
 
 [对照代码](src/stream/scan_cost.rs)单独统计解析时已拥有独立字符串的行数。每份样例的名称要么全部借用，要么全部独立持有。借用的名称在首次建组时复制一次。独立持有的名称可以直接交给分组表。表中据此推算的数量只计名称，无法推算分配器调用次数或进程峰值内存。
 
-运行 `cargo test --release --offline --locked --bin mica -- --exact --test-threads=1 --nocapture stream::scan_cost::signatures` 即可测量本版。对照基线为 `9f88c19`。在旧版本的临时副本中按原路径放入 `src/stream/scan_cost.rs`，并在 `src/stream.rs` 末尾分两行追加 `#[cfg(test)]` 和 `mod scan_cost;`，再执行相同命令。
+运行 `cargo test --release --offline --locked --lib -- --exact --test-threads=1 --nocapture stream::scan_cost::signatures` 即可测量本版。对照基线为 `9f88c19`。在旧版本的临时副本中按原路径放入 `src/stream/scan_cost.rs`，并在 `src/stream.rs` 末尾分两行追加 `#[cfg(test)]` 和 `mod scan_cost;`。历史版本使用原命令 `cargo test --release --offline --locked --bin mica -- --exact --test-threads=1 --nocapture stream::scan_cost::signatures`。
 
 **v0.7.1 · 分页读回 100 个等待任务。** [读取逻辑](src/store.rs)逐条把任务编码到即将返回的页面里，直接用缓冲区长度判断数组是否超过 24 KiB。每条任务编码后就能释放解析时占用的内存。放不下的记录会连同前面的逗号一起撤回，下一页从上次交付的最后一个任务号之后继续。
 
@@ -1209,7 +1291,7 @@ sh scripts/verify.sh source
 
 保存专项验收报告时，本地脚本的参数为 `--extended source NEW_REPORT_DIR`，[Linux 严格验收脚本](scripts/cloud.sh)的参数为 `--extended NEW_REPORT_DIR source`。两者都要求显式选择专项模式并指定新目录。Linux 验收要求宿主机支持 Unix 套接字，会保留平台信息和校验清单，并[核对测量结果](scripts/summarize.py)与本次程序是否一致。日常检查通过时，专项结果仍须单独列出。
 
-| 平台 | v0.22.0 的验证状态 |
+| 平台 | v0.23.0 的验证状态 |
 | --- | --- |
 | macOS arm64 · Rust 1.92 | 已验证 CLI、MCP 标准输入输出和正常重启。本版未重跑专项验收。 |
 | Linux x86_64 · musl | Linux 原生运行及云端验收仍待完成。 |
@@ -1293,7 +1375,7 @@ mica_demo status
 
 [查看存储实现](src/storage.rs) · [故障测试](tests/storage.py) · [数据库写满实验](scripts/storage_trial.py)
 
-**从 v0.1.0 或 v0.2.0 升级。** 请先关闭所有客户端，备份整个目录。v0.22.0 的持久化命令首次打开旧库时会迁移到格式 3。若需退回旧格式，请恢复备份。从 v0.3.0 到 v0.22.0 都使用格式 3。已保存的摘要保留原有字段。若需更换排序，请保留或找回输入文件，并用新任务号提交。旧记录没有输入内容摘要，仅凭这类记录无法回收文件。详见[从 v0.2.0 升到 v0.3.1 的实测结果](evidence/upgrade-03.json)和[验证脚本](scripts/check_upgrade.py)。归档时建议先验证完整备份，再启用新的工作目录。
+**从 v0.1.0 或 v0.2.0 升级。** 请先关闭所有客户端，备份整个目录。v0.23.0 的持久化命令首次打开旧库时会迁移到格式 3。若需退回旧格式，请恢复备份。从 v0.3.0 到 v0.23.0 都使用格式 3。已保存的摘要保留原有字段。若需更换排序，请保留或找回输入文件，并用新任务号提交。旧记录没有输入内容摘要，仅凭这类记录无法回收文件。详见[从 v0.2.0 升到 v0.3.1 的实测结果](evidence/upgrade-03.json)和[验证脚本](scripts/check_upgrade.py)。归档时建议先验证完整备份，再启用新的工作目录。
 
 ## 路线图
 

@@ -1,0 +1,5 @@
+rows = jsonl.read(run)
+large = jsonl.at_least(rows, .bytes, 8192)
+hits = jsonl.count_value(large, .extension, "js")
+reply = await llm.analyze(hits)
+return report(run, hits, reply)

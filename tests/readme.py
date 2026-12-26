@@ -279,6 +279,112 @@ class Walkthrough(unittest.TestCase):
                 self.assertIn(f'{median(s["wall_ms"] for s in runs):.3f} ms', doc)
                 self.assertIn(f'{median(s[rss] for s in runs):.3f} MiB', doc)
 
+    def test_embedded(self):
+        from hashlib import sha256
+        from handoff import cases, line
+        from select_rows import SCRIPTS
+
+        data = json.loads(read("evidence/embedded.json"))
+        self.assertEqual(data["model_calls"], 0)
+        self.assertEqual([(r["input"], r["copies"]) for r in data["results"]],
+                         [(k, n) for k in SCRIPTS for n in (1, 256)])
+        for row in data["results"]:
+            _, raw, expected = next(cases(row["input"]))
+            want = b"".join(line(r) for r in expected) * row["copies"]
+            self.assertEqual(len(raw) * row["copies"], row["input_bytes"])
+            self.assertEqual((len(want), sha256(want).hexdigest()), (row["output_bytes"], row["output_sha256"]))
+            values = []
+            for mode in ("compile_run", "reuse", "python", "direct"):
+                samples = row["ns"][mode]
+                self.assertEqual(len(samples), 4)
+                self.assertGreater(min(samples), 0)
+                self.assertEqual(row["median_us"][mode], median(samples) / 1000)
+                values.append(f"{median(samples) / 1000:,.2f}")
+            for name in DOCUMENTS[:2]:
+                doc = read(name)
+                self.assertIn("| " + " | ".join(values) + " |", doc)
+                self.assertIn("python3 examples/embedded.py", doc)
+                self.assertIn("use mica_runtime::Program;", doc)
+
+    def test_review(self):
+        from review import decide, review
+
+        saved = json.loads(read("evidence/review.json"))
+        self.assertEqual((saved["model_calls"], saved["external_actions"]), (0, 0))
+        with self.assertRaises(ValueError):
+            decide(1, None)
+        decisions = [(0, "done", "clear"), (1, "waiting", "split"), (1, "waiting", "allow")]
+        for expected, actual, recorded in zip(decisions, review(), saved["cases"], strict=True):
+            self.assertFalse(actual["rounds"])
+            row = actual["outcome"]
+            # File sizes vary with SQLite builds.
+            self.assertGreater(row["stored_bytes"]["jobs.sqlite"], 0)
+            for key in ("input", "hits", "submitted", "final", "stdout_bytes"):
+                self.assertEqual(row[key], recorded["outcome"][key])
+            self.assertEqual((row["hits"], row["submitted"], row["final"]), expected)
+            self.assertEqual(list(row["stdout_bytes"])[1:], ["submit", "pending", "resolve", "replay", "show"]
+                             if row["hits"] else ["submit"])
+            self.assertEqual(len(recorded["rounds"]), 4)
+            if row["final"] == "split":
+                for name in DOCUMENTS[:2]:
+                    doc = read(name)
+                    for field in ("function_ms", "run_ms", "stored_ms", "retry_child_ms"):
+                        self.assertIn(f'{median(r[field] for r in recorded["rounds"]):.3f}', doc)
+                    self.assertIn(f'{recorded["outcome"]["stored_bytes"]["jobs.sqlite"]:,}', doc)
+
+    def test_brief(self):
+        from brief import GUIDE, TOOLS, body, header
+        from brief_cost import HELPER, receive, report, scripts
+        from question import load_questions
+
+        _, questions = load_questions()
+        cmd = [sys.executable, ROOT / "examples/brief.py"]
+        saved = json.loads(read("evidence/brief-cost.json"))
+        self.assertEqual(saved["model_calls"], 0)
+        self.assertIsNone(saved["generation_tokens"])
+        self.assertIsNone(saved["first_try_accuracy"])
+        self.assertLess(len(GUIDE.encode()), saved["original_guide_bytes"])
+        names = set(re.findall(r"jsonl\.([a-z_]+)\(", GUIDE))
+        used = {op for row in json.loads(read("evidence/short-queries.json"))["results"]
+                for op in re.findall(r"jsonl\.([a-z_]+)\(", row["script"])}
+        self.assertEqual(names, used)
+        first, second = saved["tasks"]
+        self.assertEqual([len(r["checks"]) for r in (first, second)], [6, 4])
+        for row in saved["tasks"]:
+            task = row["id"]
+            question, path = questions[task]
+            payload = body(question, path.read_bytes())
+            self.assertEqual(sp.check_output([*cmd, "--follow-up", task]), payload)
+            self.assertEqual(row["question_bytes"] + row["input_bytes"], len(payload))
+            self.assertEqual(sp.check_output([*cmd, task]), header(TOOLS["mica"]) + payload)
+            for tool, intro in dict(TOOLS, function=HELPER).items():
+                if tool != "function":
+                    self.assertEqual(sp.check_output([*cmd, "--tool", tool, task]), header(intro) + payload)
+                result = row["exchanges"][tool]
+                self.assertEqual(result["header"], len(header(intro)))
+                self.assertEqual(result["answer"], len(scripts(task)[tool].encode()))
+                self.assertEqual(result["follow_up"], len(payload) + result["answer"] + row["result_bytes"])
+                self.assertEqual(result["fresh"], result["header"] + result["follow_up"])
+        for name in DOCUMENTS[:2]:
+            doc = read(name)
+            self.assertIn("python3 examples/brief.py --follow-up tool-units", doc)
+            self.assertIn("python3 examples/brief_cost.py", doc)
+            for tool, a in first["exchanges"].items():
+                b = second["exchanges"][tool]
+                cells = [a["header"], a["answer"], b["answer"], a["fresh"],
+                         a["fresh"] + b["fresh"], a["fresh"] + b["follow_up"]]
+                self.assertIn("| " + " | ".join(f"{n:,}" for n in cells) + " |", doc)
+            err = first["repair"]
+            extra = err["first_bytes"] + len(err["feedback"].encode())
+            self.assertIn(f'{first["exchanges"]["mica"]["fresh"] + extra:,}', doc)
+        with self.assertRaises(ValueError):
+            receive(b'[{"key":"a","sum":true}]', [dict(key="a", sum=1)])
+        # Daily checks have no jq dependency. The optional replay also checks jq.
+        for row in saved["tasks"]:
+            row["exchanges"].pop("jq")
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(report(Path(tmp)), saved)
+
     def test_questions(self):
         from question import GUIDE
 

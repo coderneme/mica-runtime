@@ -1,0 +1,169 @@
+{
+  "driver": "examples/review.py",
+  "model_calls": 0,
+  "external_actions": 0,
+  "cases": [
+    {
+      "outcome": {
+        "input": "files.jsonl",
+        "hits": 0,
+        "submitted": "done",
+        "final": "clear",
+        "stdout_bytes": {
+          "run": 142,
+          "submit": 331
+        },
+        "stored_bytes": {
+          "jobs.sqlite": 28672
+        }
+      },
+      "rounds": [
+        {
+          "function_ms": 0.0536,
+          "run_ms": 7.5439,
+          "stored_ms": 8.2067,
+          "retry_child_ms": null,
+          "run_mib": 2.531,
+          "stored_max_mib": 4.25
+        },
+        {
+          "function_ms": 0.0357,
+          "run_ms": 6.4468,
+          "stored_ms": 7.005,
+          "retry_child_ms": null,
+          "run_mib": 2.531,
+          "stored_max_mib": 4.25
+        },
+        {
+          "function_ms": 0.035,
+          "run_ms": 5.8811,
+          "stored_ms": 7.6283,
+          "retry_child_ms": null,
+          "run_mib": 2.531,
+          "stored_max_mib": 4.234
+        },
+        {
+          "function_ms": 0.0345,
+          "run_ms": 5.9305,
+          "stored_ms": 7.202,
+          "retry_child_ms": null,
+          "run_mib": 2.531,
+          "stored_max_mib": 4.266
+        }
+      ]
+    },
+    {
+      "outcome": {
+        "input": "files-grown.jsonl",
+        "hits": 1,
+        "submitted": "waiting",
+        "final": "split",
+        "stdout_bytes": {
+          "run": 164,
+          "submit": 362,
+          "pending": 377,
+          "resolve": 47,
+          "replay": 48,
+          "show": 347
+        },
+        "stored_bytes": {
+          "jobs.sqlite": 28672
+        }
+      },
+      "rounds": [
+        {
+          "function_ms": 0.0375,
+          "run_ms": 6.9261,
+          "stored_ms": 35.9639,
+          "retry_child_ms": 6.065,
+          "run_mib": 2.562,
+          "stored_max_mib": 4.312
+        },
+        {
+          "function_ms": 0.051,
+          "run_ms": 7.0034,
+          "stored_ms": 35.4213,
+          "retry_child_ms": 6.124,
+          "run_mib": 2.547,
+          "stored_max_mib": 4.297
+        },
+        {
+          "function_ms": 0.0338,
+          "run_ms": 5.8064,
+          "stored_ms": 35.602,
+          "retry_child_ms": 7.187,
+          "run_mib": 2.547,
+          "stored_max_mib": 4.297
+        },
+        {
+          "function_ms": 0.0334,
+          "run_ms": 6.2067,
+          "stored_ms": 33.5498,
+          "retry_child_ms": 6.237,
+          "run_mib": 2.547,
+          "stored_max_mib": 4.281
+        }
+      ]
+    },
+    {
+      "outcome": {
+        "input": "files-grown.jsonl",
+        "hits": 1,
+        "submitted": "waiting",
+        "final": "allow",
+        "stdout_bytes": {
+          "run": 164,
+          "submit": 362,
+          "pending": 377,
+          "resolve": 47,
+          "replay": 48,
+          "show": 347
+        },
+        "stored_bytes": {
+          "jobs.sqlite": 28672
+        }
+      },
+      "rounds": [
+        {
+          "function_ms": 0.0367,
+          "run_ms": 5.8211,
+          "stored_ms": 31.7979,
+          "retry_child_ms": 5.768,
+          "run_mib": 2.547,
+          "stored_max_mib": 4.281
+        },
+        {
+          "function_ms": 0.0398,
+          "run_ms": 6.3384,
+          "stored_ms": 30.7548,
+          "retry_child_ms": 5.636,
+          "run_mib": 2.547,
+          "stored_max_mib": 4.266
+        },
+        {
+          "function_ms": 0.0294,
+          "run_ms": 5.7892,
+          "stored_ms": 32.5647,
+          "retry_child_ms": 5.971,
+          "run_mib": 2.547,
+          "stored_max_mib": 4.266
+        },
+        {
+          "function_ms": 0.0348,
+          "run_ms": 5.9832,
+          "stored_ms": 31.0575,
+          "retry_child_ms": 5.666,
+          "run_mib": 2.562,
+          "stored_max_mib": 4.297
+        }
+      ]
+    }
+  ],
+  "platform": [
+    "Darwin",
+    "arm64"
+  ],
+  "python": "3.14.4",
+  "mica": "mica 0.23.0",
+  "scope": "Prepared inputs. Fixed order. Elapsed milliseconds include result checks. Stored includes a duplicate reply and final read when waiting. No human delay. retry_child_ms is the duplicate command alone. RSS is per child, excluding the host."
+}

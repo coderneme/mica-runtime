@@ -1,11 +1,10 @@
-mod plan;
 mod protocol;
 mod slots;
 mod storage;
 mod store;
-mod stream;
 use anyhow::{ensure, Context, Result};
 use clap::{Args, Parser, Subcommand};
+use mica_runtime::cli::{plan, stream};
 use serde_json::{json, Value};
 use std::{
     fs,

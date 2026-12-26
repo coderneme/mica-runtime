@@ -4,7 +4,7 @@
 
 Give Mica a stream of JSON objects and a few lines of typed code. It checks the script, reads the input once and prints a compact answer. A job that needs a later decision can save its progress and release its worker.
 
-**v0.22.0** · Experimental · Rust · Local CLI and MCP over stdio · No API key required
+**v0.23.0** · Experimental · [Rust library](#run-inside-a-rust-process) · Local CLI and MCP over stdio · No API key required
 
 **Which file type takes up the most space?** JavaScript has the most files in this [build inventory](examples/files.jsonl). These [two lines](examples/size-short.mica) keep files of at least 1 KiB, add the bytes by extension and return the top three.
 
@@ -179,6 +179,73 @@ The last three commands use local jq. In the [original comparison](evidence/hand
 | Events · 2,048 | 9.398 | 13.784 | 15.605 | 34.484 | 7.370 |
 
 The [driver](examples/select_rows.py) and [individual measurements](evidence/select-cost.json) use macOS arm64, Mica 0.22.0, jq 1.7.1 and Python 3.14.4. Larger inputs repeat each file 256 times. The largest output is just 45,056 bytes. A warm Python function won all four comparisons. On the original tiny files staged jq was also slightly faster than Mica. Four rounds cannot establish agent authoring time, correction costs, model savings or real tool performance. Peak RSS covers only the child.
+
+### Run inside a Rust process
+
+A long-running Rust application can [compile a script once](src/lib.rs) and call it on successive inputs. Add `mica-runtime = { path = "../mica-runtime" }` under `[dependencies]` in the host's Cargo.toml, adjusting the path to your checkout.
+
+```rust
+use mica_runtime::Program;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let program = Program::compile(
+        "jsonl.at_least(.bytes, 1024)\njsonl.select(.path: text, .bytes: int)"
+    )?;
+    let input = br#"{"bytes":4096,"path":"app.js","extension":"js"}"#;
+    let rows = program.run(&input[..])?;
+    assert_eq!(rows, b"{\"path\":\"app.js\",\"bytes\":4096}\n");
+    Ok(())
+}
+```
+
+Each call has its own input reader, counters and output. A failed call returns an error and leaves the program reusable. A report includes its trailing newline. A selection returns JSONL, including zero bytes for no matches. Supply finite input and bound concurrency in the host. The library keeps the scanner limits and uses no CLI home, shared scan slots or job database. Scripts with `await` need a stored job. The current interface is for Rust. It has no Python binding.
+
+**How much time goes into the work itself?** Start with JSONL bytes in memory. Stop when the encoded rows are ready. The [Rust host](examples/embedded.rs) and [Python host](examples/embedded.py) each time calls inside their own process. Median microseconds over four rounds on macOS arm64, with Python 3.14.4 and a release build.
+
+| Rows | Compile + run | Reuse Mica | Python | Direct Rust |
+| --- | ---: | ---: | ---: | ---: |
+| Files · 6 | 4.94 | 4.73 | 19.75 | 1.98 |
+| Files · 1,536 | 769.48 | 732.19 | 4,104.33 | 366.96 |
+| Events · 8 | 6.23 | 6.42 | 20.52 | 2.40 |
+| Events · 2,048 | 1,025.19 | 1,025.65 | 5,064.90 | 450.37 |
+
+The [raw times](evidence/embedded.json) include a 120 µs first compile and run on six files. Reusing a program did not consistently win over compiling on each call. For a fixed task a typed Rust loop was quickest. Embedding lets the host change the script without rebuilding that loop. Mica also validates the stream and computes its digest. The direct functions implement only the fixture task. All methods produced the same bytes as the CLI and the expected rows on these valid inputs.
+
+```sh
+cargo build --release --locked --bin mica
+cargo build --release --locked --example embedded
+python3 examples/embedded.py
+```
+
+These intervals exclude process startup, file I/O, calls across languages, the caller's checks and writing the script. The larger inputs repeat the originals 256 times. For a different measurement that starts a new command and includes the receiver, see [ordered delivery](#when-the-next-step-needs-individual-rows).
+
+### Does a shorter script mean less text overall?
+
+**For the file question, Mica needs 65 bytes of code and 1,091 bytes for the full exchange.** The jq answer takes 131 bytes and the full exchange takes 835. We assume the writer knows jq and Python and needs a Mica syntax guide. Try the [shorter handout](examples/brief.py) without an answer key.
+
+```sh
+python3 examples/brief.py file-size
+python3 examples/brief.py --follow-up tool-units
+python3 examples/brief.py --tool jq file-size
+python3 examples/brief.py --tool python file-size
+```
+
+The first command prints the instructions, result format and original inventory. The second assumes the instructions are still available and sends only the new question and tool log. Drop `--follow-up` for a fresh conversation. The new guide keeps all five calls in 330 bytes, down from 620. The [original exercises](examples/question.py) and [their hashes](evidence/answer-limits.json) stay unchanged.
+
+Both questions ask for the three largest sums, breaking ties by ascending key. Each header includes the same output contract. Add 94 bytes for the file question and framing, 303 for the inventory and 76 for the compact verified array sent back by the host. The tool question adds 84, 490 and 73 bytes respectively.
+
+| Method | Header | File answer | Tool answer | Files alone | Two fresh | Two shared |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Mica | 553 | 65 | 57 | 1,091 | 2,348 | 1,795 |
+| jq | 231 | 131 | 118 | 835 | 1,831 | 1,600 |
+| Python | 266 | 240 | 232 | 979 | 2,124 | 1,858 |
+| Existing function | 349 | 27 | 19 | 849 | 1,864 | 1,515 |
+
+The [breakdown](evidence/brief-cost.json) counts UTF-8 bytes. For an existing [Python function](examples/sum_three.py), the file answer can be just `["extension","bytes",1024]` and a newline. The host must already provide that function. Reusing instructions across the two questions puts Mica 63 bytes below writing two Python scripts and 195 above jq. Only newly transmitted text counts here. A model provider may process history again or price it differently.
+
+**One error can change the comparison.** Type `.byte` instead of `.bytes` on line two. Mica rejects the row with empty stdout. The hand-written mistake takes 64 bytes. Following the scoring rule, the host sends just the category `invalid` and a newline, another 8 bytes. The table already includes the corrected 65 bytes. The first exchange grows from 1,091 to 1,163 bytes. The host keeps the 81-byte diagnostic locally. If the next answer succeeds immediately, the shared total becomes 1,867 bytes.
+
+Run `python3 examples/brief_cost.py` with local jq to [reproduce the comparison](examples/brief_cost.py). All four fixed hand-written methods matched the [independent answers](examples/tasks.py) on six inventory inputs and four tool inputs, including ties and empty results. Only the original inputs count toward exchange sizes. The jq `-s` option loads each small fixture in memory. These cases use valid records with small integers. No model calls, first-try accuracy, generation tokens, elapsed time or cost measurements.
 
 ### Check your own answer
 
@@ -389,6 +456,21 @@ mica_files run examples/files.mica --manifest "$FILES_HOME/list.json"
 Expect `input_scans: 1` and two entries in `items`, each with its own `id`, `input` and `summary`. Mica takes one scan slot, reads each distinct filename in `inputs/` once and returns results in list order. A failed scan produces no output on stdout. IDs belong to this call only. Reusing a stored ID has no effect on that job.
 
 You can start with just a home and its `inputs/` directory. The command creates lock files and checks the total size of the inputs. It reads the limit from an existing format 3 database in read-only mode or uses 256 MiB when no database exists. It never creates a database. Use `batch` for scripts with `await` or when you need to reopen the results later.
+
+### When to keep a decision
+
+A build needs an exception review if any single JavaScript file reaches 8 KiB. Only `app.js.map` meets the size cutoff in the original inventory. Its extension is `map`, so the build clears the check. Grow `app.js` from 4 KiB to 8 KiB and the host gets a question. For an immediate decision use two lines.
+
+```text
+jsonl.at_least(.bytes, 8192)
+jsonl.count_value(.extension, "js")
+```
+
+The [waiting script](examples/review.mica) checks the same condition. The host owns the input. Mica saves the summary and request ID. Each command exits normally. A later process finds the request with `pending --details`. The [local reviewer](examples/review.py) chooses to split or allow the same large file in two independent jobs. Each first `resolve` commits. Replaying the same reply returns `committed: false`. Finally `show` reads back the decision. No model or build action runs.
+
+**If you already have the answer, call a function.** For the split case, a Python function and a single Mica command took 0.036 and 6.566 ms respectively. With recovery, five commands to submit, rediscover, resolve, replay and read took a median 35.512 ms including the retry. The repeated reply command alone took 6.181 ms. The database retained 28,672 bytes. The guarantee covers one local reply commit. The host still owns deduplication of external actions.
+
+Run `python3 examples/review.py` to check the outcomes. Add `--measure` for the [four rounds](evidence/review.json). Inputs were prepared in advance. No human delay is included. RSS covers child processes only.
 
 ### Pick up a reply after a restart
 
@@ -1114,7 +1196,7 @@ Run `python3 examples/resubmit.py` with `MICA_BIN` pointing to each release bina
 
 The [test](src/stream/scan_cost.rs) counts names owned at parse time in a separate pass. Each fixture either borrows every name or owns every name. Borrowed names require one additional copy per group. Owned names move into the table directly. These inferred counts cover name strings only. Allocator calls and peak memory require separate measurements.
 
-Run `cargo test --release --offline --locked --bin mica -- --exact --test-threads=1 --nocapture stream::scan_cost::signatures` to measure this build. For the baseline, copy `src/stream/scan_cost.rs` to the same path in a scratch checkout of `9f88c19`. Append `#[cfg(test)]` and `mod scan_cost;` on separate lines to `src/stream.rs`, then run the same command.
+Run `cargo test --release --offline --locked --lib -- --exact --test-threads=1 --nocapture stream::scan_cost::signatures` to measure this build. For the baseline, copy `src/stream/scan_cost.rs` to the same path in a scratch checkout of `9f88c19`. Append `#[cfg(test)]` and `mod scan_cost;` on separate lines to `src/stream.rs`. The original command on that revision was `cargo test --release --offline --locked --bin mica -- --exact --test-threads=1 --nocapture stream::scan_cost::signatures`.
 
 **v0.7.1 · Recover 100 jobs without holding a page of parsed records.** The [reader](src/store.rs) now encodes each job directly into the outgoing page and uses the buffer length to enforce the 24 KiB array limit. It can release the parsed job immediately. If an item would overflow the page, the reader removes it along with its comma and resumes from the last delivered ID on the next call.
 
@@ -1209,7 +1291,7 @@ sh scripts/verify.sh source
 
 For extended measurement reports, the local runner takes `--extended source NEW_REPORT_DIR`. The [strict Linux runner](scripts/cloud.sh) takes `--extended NEW_REPORT_DIR source`. Both require the explicit flag before a report directory. The Linux runner requires Unix socket support, records the host and checksums, and [checks the measurements](scripts/summarize.py) against the executable. A daily pass provides no evidence for these trials.
 
-| Platform | Evidence available for v0.22.0 |
+| Platform | Evidence available for v0.23.0 |
 | --- | --- |
 | macOS arm64 · Rust 1.92 | Daily CLI, stdio and clean restart verified. Extended checks have not been repeated for this version. |
 | Linux x86_64 · musl | Native Linux and cloud verification are pending. |
@@ -1293,7 +1375,7 @@ To preview reclamation, run `mica_demo prune-input ci.jsonl` after every job usi
 
 [Inspect the storage code](src/storage.rs) · [Run the failure tests](tests/storage.py) · [Replay a full database](scripts/storage_trial.py)
 
-**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with a stored job command in v0.22.0 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.22.0 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
+**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with a stored job command in v0.23.0 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.23.0 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
 
 ## Roadmap
 

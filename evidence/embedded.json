@@ -1,0 +1,170 @@
+{
+  "driver": "examples/embedded.py",
+  "platform": [
+    "Darwin",
+    "arm64"
+  ],
+  "python": "3.14.4",
+  "version": "mica 0.23.0",
+  "example_sha256": "9b73e3ac6f0c3a617205716b37be228be6c6c42a94dfe0d19253f26c4a2ee9f7",
+  "model_calls": 0,
+  "scope": "Resident input bytes to encoded JSONL, four runs each. Rust rotates compile plus run, reused program and a typed function. Python calls the existing function separately. No disk, startup, subprocess transfer or host checks in the intervals.",
+  "results": [
+    {
+      "copies": 1,
+      "input": "files",
+      "ns": {
+        "compile_run": [
+          119667,
+          4917,
+          4458,
+          4959
+        ],
+        "direct": [
+          2833,
+          2000,
+          1750,
+          1958
+        ],
+        "reuse": [
+          5167,
+          4291,
+          5500,
+          3833
+        ],
+        "python": [
+          124541,
+          21125,
+          18375,
+          18041
+        ]
+      },
+      "input_bytes": 303,
+      "output_bytes": 132,
+      "output_sha256": "d15116010dfee5c8e371599becadc87dfd38d9792b81030bc983d67fc7cb58cd",
+      "median_us": {
+        "compile_run": 4.938,
+        "direct": 1.979,
+        "reuse": 4.729,
+        "python": 19.75
+      }
+    },
+    {
+      "copies": 256,
+      "input": "files",
+      "ns": {
+        "compile_run": [
+          824167,
+          809458,
+          729500,
+          718291
+        ],
+        "direct": [
+          354083,
+          437917,
+          379833,
+          331875
+        ],
+        "reuse": [
+          728042,
+          742000,
+          736333,
+          716250
+        ],
+        "python": [
+          4309291,
+          4198166,
+          4010500,
+          3859625
+        ]
+      },
+      "input_bytes": 77568,
+      "output_bytes": 33792,
+      "output_sha256": "4a9d4a345392a18ea69a3fb3b5a10d46f5c978a4c324234a0107958de610f892",
+      "median_us": {
+        "compile_run": 769.479,
+        "direct": 366.958,
+        "reuse": 732.1875,
+        "python": 4104.333
+      }
+    },
+    {
+      "copies": 1,
+      "input": "usage",
+      "ns": {
+        "compile_run": [
+          11584,
+          6542,
+          5917,
+          5917
+        ],
+        "direct": [
+          3084,
+          2416,
+          2292,
+          2375
+        ],
+        "reuse": [
+          5834,
+          7000,
+          5417,
+          8084
+        ],
+        "python": [
+          116417,
+          21375,
+          19666,
+          19667
+        ]
+      },
+      "input_bytes": 490,
+      "output_bytes": 176,
+      "output_sha256": "b2f0935270fec57cac46e08c97c30dd949490521c0edf7446d6a7767dfa6c8db",
+      "median_us": {
+        "compile_run": 6.2295,
+        "direct": 2.3955,
+        "reuse": 6.417,
+        "python": 20.521
+      }
+    },
+    {
+      "copies": 256,
+      "input": "usage",
+      "ns": {
+        "compile_run": [
+          1104333,
+          1073417,
+          975792,
+          976958
+        ],
+        "direct": [
+          463041,
+          468083,
+          437708,
+          419417
+        ],
+        "reuse": [
+          1072708,
+          1154291,
+          973708,
+          978583
+        ],
+        "python": [
+          5075792,
+          5112834,
+          5054000,
+          5016958
+        ]
+      },
+      "input_bytes": 125440,
+      "output_bytes": 45056,
+      "output_sha256": "2ebac7cd41e4ad6e3647df84311639910fdb575abf17f783f4a90c1f190cdfc4",
+      "median_us": {
+        "compile_run": 1025.1875,
+        "direct": 450.3745,
+        "reuse": 1025.6455,
+        "python": 5064.896
+      }
+    }
+  ]
+}
