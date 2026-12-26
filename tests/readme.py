@@ -240,6 +240,31 @@ class Walkthrough(unittest.TestCase):
         self.assertEqual(len(cells.findall("{*}circle")), 63)
         self.assertEqual(len(cells), 100)
 
+    def test_recorded_many(self):
+        data = json.loads(read("evidence/many.json"))
+        self.assertEqual(data["order"], ["separate", "manifest", "python", "batch"])
+        self.assertEqual(data["rows_per_input"], 9)
+        docs = [read(name) for name in DOCUMENTS[:2]]
+        for doc in docs:
+            self.assertIn('run examples/files.mica --manifest "$FILES_HOME/list.json"', doc)
+            self.assertIn(f'python3 {data["driver"]}', doc)
+        for mode in data["order"]:
+            cells = []
+            for n in (1, 10, 100):
+                case = data["cases"][str(n)]
+                self.assertEqual(case["verified"], n)
+                runs = case["runs"][mode]
+                self.assertEqual(len(runs), 4)
+                for r in runs:
+                    self.assertEqual(r["db_bytes"] > 0, mode == "batch")
+                    if mode == "batch":
+                        self.assertEqual(r["wall_ms"], round(r["save_ms"] + r["read_ms"], 3))
+                cells.append(f'{median(r["wall_ms"] for r in runs):.3f} ms')
+                if n == 100:
+                    cells.append(f'{median(r["peak_rss_mib"] for r in runs):.3f} MiB')
+            for doc in docs:
+                self.assertIn("| " + " | ".join(cells) + " |", doc)
+
     def test_recorded_once(self):
         data = json.loads(read("evidence/once.json"))
         self.assertEqual(data["order"], ["run", "python", "submit", "initialized"])

@@ -6,7 +6,7 @@
 
 **Mica** runs typed scripts over JSON Lines. Read a stream once, print a small result or save it for later. If a decision needs a person or a model, the process can exit while the job waits. A later process can pick up the reply.
 
-**v0.12.0** · Experimental · Rust · Local CLI and MCP over stdio · No API key required
+**v0.13.0** · Experimental · Rust · Local CLI and MCP over stdio · No API key required
 
 Which file extensions account for the most build outputs of at least 1 KiB? This is the entire [program](examples/files.mica).
 
@@ -31,7 +31,7 @@ FILES_HOME=$(mktemp -d)
 
 The command prints one JSON object with `rows: 6`, `matched: 4` and three entries in `top`. Use **`mica run SCRIPT < input.jsonl`** when the caller only needs stdout. Errors go to stderr and a bad row produces no partial summary.
 
-The caller supplies a finite stream. Mica keeps the same row, byte, time, group and summary limits as a stored scan. The home (default `.mica`) coordinates four scan slots. A new home gets four empty lock files. `run` leaves no input copy, job or database and never opens a pre-existing job store. A producer that stalls can hold a slot because the deadline is checked between reads. Finish the input before calling when the producer might wait.
+The caller supplies a finite stream. Mica keeps the same row, byte, time, group and summary limits as a stored scan. The home (default `.mica`) coordinates four scan slots. A new home gets four empty lock files. When reading stdin, `run` leaves no input copy, job or database and never opens a pre-existing job store. A producer that stalls can hold a slot because the deadline is checked between reads. Finish the input before calling when the producer might wait.
 
 **Want to keep the result?** Continue in the same shell. `submit` gives the job an ID and saves its summary in SQLite. Use it for any script with `await`. The CLI rejects `await` in `run` before reading stdin, even if the filter would match nothing.
 
@@ -49,6 +49,19 @@ Look for `"state":"done"` and `summary.top`. The [reader](src/stream/records.rs)
 * `jsonl.at_least` is optional. It compares a signed 64-bit integer to an inclusive lower bound. `jsonl.count_by` uses a different, nonblank text field (up to 128 UTF-8 bytes, no control characters). Pick 1–20 groups. Ties go to the lexically smaller key.
 * The [checker](src/plan.rs) rejects incompatible field uses before scanning. Each selected field must occur exactly once with the right type on **every** row, including filtered rows. The scanner reports the first invalid row.
 * For a second example, use `.duration_ms`, `7` and `.status` on [ci.jsonl](examples/ci.jsonl). The [same three operations](tests/acceptance.py) count four failures and one pass.
+
+### One script, several files
+
+To return several results at once, use the same JSON list as `batch`. Here two callers want a count of the same file. Continue in the shell above.
+
+```sh
+printf '%s\n' '[{"id":"one","input":"files.jsonl"},{"id":"two","input":"files.jsonl"}]' > "$FILES_HOME/list.json"
+mica_files run examples/files.mica --manifest "$FILES_HOME/list.json"
+```
+
+Expect `input_scans: 1` and two entries in `items`, each with its own `id`, `input` and `summary`. Mica takes one scan slot, reads each distinct filename in `inputs/` once and returns results in list order. A failed scan produces no output on stdout. IDs belong to this call only. Reusing a stored ID has no effect on that job.
+
+You can start with just a home and its `inputs/` directory. The command creates lock files and checks the total size of the inputs. It reads the limit from an existing format 3 database in read-only mode or uses 256 MiB when no database exists. It never creates a database. Use `batch` for scripts with `await` or when you need to reopen the results later.
 
 ### Pick up a reply after a restart
 
@@ -352,6 +365,21 @@ In the v0.3.1 [regression test](src/protocol.rs), three clients stop in the midd
 
 ## Benchmarks
 
+### When does sharing a process pay off?
+
+The same [four lines](examples/files.mica) process 1, 10 or 100 different build inventories, nine rows each. Each file has a different winner. The [driver](examples/many.py) changes the order of the inputs and checks every result against a separate Python count.
+
+| v0.13.0 · macOS arm64 | 1 file | 10 files | 100 files | Peak RSS at 100 |
+| --- | ---: | ---: | ---: | ---: |
+| `run` once per file | 6.144 ms | 46.205 ms | 505.791 ms | 2.492 MiB |
+| `run --manifest` | 5.823 ms | 5.251 ms | 8.273 ms | 2.851 MiB |
+| Python 3.14.4 `-S -B` | 24.341 ms | 22.333 ms | 27.537 ms | 14.601 MiB |
+| `batch` then read back | 13.377 ms | 15.056 ms | 45.885 ms | 4.524 MiB |
+
+**One file is a close call.** The two `run` ranges overlap. At 100 files, one launch saved about half a second over 100 launches. Python also uses one process and returns an ordered list. Mica's manifest includes IDs and names too. Only `batch` saves jobs. Its 100 results occupied a 77,824-byte main database. Its time includes saving with one worker and reading all summaries over stdio in a second MCP process.
+
+[Four rounds](evidence/many.json) rotate the order. Each cell is a median. Within a round we sum sequential process lifetimes through stdout and normal exit and take the largest individual peak RSS. Input preparation, the caller and verification are excluded. These small inputs emphasize startup. No model was called. Reproduce with `python3 examples/many.py` after the release build.
+
 ### One script, one answer
 
 For a single build inventory, [Mica](examples/files.mica) and [Python](examples/count_files.py) read the same data on stdin and write the same 196 bytes to stdout. Both start a fresh process. The two `submit` cases read a prepared copy under `inputs/` and return the same summary inside a job record. Their main database occupies 28,672 bytes after exit. `run` leaves four zero-byte scan locks. File sizes exclude filesystem metadata.
@@ -623,7 +651,7 @@ sh scripts/verify.sh source
 
 For extended measurement reports, the local runner takes `--extended source NEW_REPORT_DIR`. The [strict Linux runner](scripts/cloud.sh) takes `--extended NEW_REPORT_DIR source`. Both require the explicit flag before a report directory. The Linux runner requires Unix socket support, records the host and checksums, and [checks the measurements](scripts/summarize.py) against the executable. A daily pass provides no evidence for these trials.
 
-| Platform | Evidence available for v0.12.0 |
+| Platform | Evidence available for v0.13.0 |
 | --- | --- |
 | macOS arm64 · Rust 1.92 | Daily CLI, stdio and clean restart verified. Extended checks have not been repeated for this version. |
 | Linux x86_64 · musl | Native Linux and cloud verification are pending. |
@@ -665,11 +693,12 @@ Use one private local directory per trusted operator. The CLI defaults to `.mica
 
 | Resource | Current bound |
 | --- | --- |
-| Job ID and input name | 1–80 ASCII characters, starting with a letter or digit, then letters, digits, `.`, `_` or `-`. Stored jobs require a flat `.jsonl` name. No symbolic or multiple hard links. |
+| Job ID and input name | 1–80 ASCII characters, starting with a letter or digit, then letters, digits, `.`, `_` or `-`. Manifest entries and stored jobs require a flat `.jsonl` name. No symbolic or multiple hard links. |
 | Input | 32 MiB, 500,000 rows, 16 KiB per row including the line ending, 2,048 distinct matching keys (simultaneously open groups for streaks) |
 | Scan | 30 seconds checked between reads. A blocked OS read can take longer. |
 | Program / summary / answer | 4 KiB / 8 KiB / 4 KiB |
-| Batch | CLI accepts 1–1,000 jobs in a 256 KiB manifest. MCP accepts 1–100 per frame. Both allow 1–4 scan workers. |
+| `run --manifest` | 1–100 unique IDs, a 256 KiB list and one scan slot. Scan limits apply per file. |
+| Stored batch | CLI accepts 1–1,000 jobs in a 256 KiB manifest. MCP accepts 1–100 per frame. Both allow 1–4 scan workers. |
 | Home | 10,000 job records, up to 8,192 main database pages. Input budget defaults to 256 MiB per home. |
 | MCP | 64 KiB per incoming frame. `serve` uses stdio. `daemon` handles up to four sessions on `mica.sock` in the configured home. |
 
@@ -706,11 +735,11 @@ To preview reclamation, run `mica_demo prune-input ci.jsonl` after every job usi
 
 [Inspect the storage code](src/storage.rs) · [Run the failure tests](tests/storage.py) · [Replay a full database](scripts/storage_trial.py)
 
-**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with v0.12.0 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.12.0 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
+**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with a stored job command in v0.13.0 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.13.0 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
 
 ## Roadmap
 
-The longer-term goal is to keep **100 logical agent jobs** moving on a **16 GB developer laptop** while the developer keeps working. Today one program reads one JSONL input and can pause once. A waiting job holds a summary and a request key. Measuring a whole laptop while people work is still ahead.
+The longer-term goal is to keep **100 logical agent jobs** moving on a **16 GB developer laptop** while the developer keeps working. One script can process several independent JSONL inputs. Each stored job reads one input and can pause once. A waiting job holds a summary and a request key. Measuring a whole laptop while people work is still ahead.
 
 - [x] Select fields and count groups in [build inventories](examples/files.mica) and other flat JSONL records.
 - [x] Stream JSONL and import JUnit reports.

@@ -173,6 +173,55 @@ class Acceptance(unittest.TestCase):
         stored = self.cli("submit", "rank", self.fixture.name, "--script", source)
         self.assertEqual(json.loads(value), stored["summary"])
 
+    def test_manifest_ownership(self):
+        root = self.home / "short"
+        inputs = root / "inputs"
+        inputs.mkdir(parents=True)
+        script = ROOT / "examples/files.mica"
+        data = (ROOT / "examples/files.jsonl").read_bytes()
+        (inputs / "a.jsonl").write_bytes(data)
+        (inputs / "b.jsonl").write_bytes(data.replace(b'"js"', b'"rust"'))
+        jobs = [dict(id="z", input="b.jsonl"), dict(id="a", input="a.jsonl"),
+                dict(id="m", input="b.jsonl")]
+        path = root / "jobs.json"
+        path.write_text(json.dumps(jobs))
+        expected = []
+        for job in jobs:
+            raw = sp.check_output([*self.args, "run", script], input=(inputs / job["input"]).read_bytes())
+            expected.append(dict(**job, summary=json.loads(raw)))
+        result = sp.check_output([EXE, "--home", root, "run", script, "--manifest", path])
+        self.assertEqual(json.loads(result), dict(input_scans=2, items=expected))
+        self.assertFalse((root / "jobs.sqlite").exists())
+        self.assertEqual([r["summary"]["top"][0]["key"] for r in expected], ["rust", "js", "rust"])
+
+        # A label in a transient report is local to this invocation.
+        pending = self.cli("submit", "z", self.fixture.name)
+        for name in ("a.jsonl", "b.jsonl"):
+            shutil.copyfile(inputs / name, self.inputs / name)
+        db = self.home / "jobs.sqlite"
+        before = db.read_bytes()
+        self.assertEqual(self.cli("run", script, "--manifest", path), json.loads(result))
+        self.assertEqual(db.read_bytes(), before)
+        self.assertEqual(self.cli("pending")["items"], [dict(id="z", request=pending["request"])])
+
+    def test_manifest_all_or_nothing(self):
+        path = self.home / "list.json"
+        script = ROOT / "examples/summary.mica"
+        good = dict(id="one", input=self.fixture.name)
+        bad = dict(id="two", input="z.jsonl")
+        (self.inputs / bad["input"]).write_text('{"status":"passed"}\n')
+        for source, jobs, text in (
+            (script, [good, bad], "job two"),
+            (script, [good, good], "duplicate"),
+            (script, [], "expected 1..100 jobs"),
+            (ROOT / "examples/triage.mica", [good], "submit"),
+        ):
+            path.write_text(json.dumps(jobs))
+            result = sp.run([*self.args, "run", source, "--manifest", path], capture_output=True)
+            self.assertEqual((result.returncode, result.stdout), (1, b""))
+            self.assertIn(text, json.loads(result.stderr)["error"])
+        self.assertEqual(self.cli("status")["done"], 0)
+
     def test_run_requires_local_result(self):
         home = self.home / "short"
         cmd = [EXE, "--home", home, "run"]

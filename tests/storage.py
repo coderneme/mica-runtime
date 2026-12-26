@@ -73,6 +73,10 @@ class Storage(unittest.TestCase):
         self.assertEqual(self.cli("quota"), initial)
         self.assertEqual(self.cli("quota", "--input-bytes", "0")["input_limit_bytes"], 0)
         self.assertTrue(self.cli("status")["storage"]["input_over_budget"])
+        manifest = self.home / "list.json"
+        manifest.write_text('[{"id":"first","input":"ci.jsonl"}]')
+        error = self.cli("run", ROOT / "examples/summary.mica", "--manifest", manifest, code=1)
+        self.assertIn("input budget", error["error"])
 
     def test_import_budget_exact_and_partial_cleanup(self):
         self.assertEqual(self.junit("first.jsonl").returncode, 0)

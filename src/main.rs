@@ -34,13 +34,18 @@ struct Cli {
 enum Command {
     /// Type-check a .mica source file and show its execution plan.
     Check { script: PathBuf },
-    /// Read JSONL from stdin and print a summary. No await or job history.
-    Run { script: PathBuf },
+    /// Print a summary from stdin or process a manifest. No await or job history.
+    Run {
+        script: PathBuf,
+        /// Read 1-100 {id,input} jobs under HOME/inputs instead of stdin.
+        #[arg(long)]
+        manifest: Option<PathBuf>,
+    },
     #[command(flatten)]
     Stored(Stored),
 }
 
-// Only these commands may open the job database.
+// Only these commands may create or update the job database.
 #[derive(Subcommand)]
 enum Stored {
     /// Create a private store and inputs directory. Does not overwrite existing jobs.
@@ -119,6 +124,10 @@ fn file(path: &Path, limit: usize) -> Result<String> {
     ensure!(f.metadata()?.is_file(), "expected a regular file");
     bounded(f, limit)
 }
+fn read_manifest(path: &Path) -> Result<Vec<Job>> {
+    Ok(serde_json::from_str(&file(path, 256 * 1024)?)?)
+}
+
 fn source(path: Option<PathBuf>) -> Result<String> {
     match path {
         Some(p) => file(&p, plan::LIMIT),
@@ -133,18 +142,21 @@ fn run() -> Result<Option<Value>> {
         Command::Check { script } => {
             return Ok(Some(json!(plan::compile(&file(&script, plan::LIMIT)?)?)));
         }
-        Command::Run { script } => {
+        Command::Run { script, manifest } => {
             let plan = plan::compile(&file(&script, plan::LIMIT)?)?;
             ensure!(
                 !plan.wait,
                 "run cannot wait for a reply. Use submit for scripts with await"
             );
             storage::prepare_dir(&cli.home, "home")?;
-            let summary = {
-                let _grant = slots::acquire(&cli.home, 1, wait)?;
-                stream::read_evidence(&mut io::stdin().lock(), &plan)?.summary
+            let output = match manifest {
+                Some(path) => store::run_manifest(&cli.home, wait, &plan, &read_manifest(&path)?)?,
+                None => {
+                    let _grant = slots::acquire(&cli.home, 1, wait)?;
+                    stream::read_evidence(&mut io::stdin().lock(), &plan)?.summary
+                }
             };
-            println!("{summary}");
+            println!("{output}");
             return Ok(None);
         }
     };
@@ -163,7 +175,7 @@ fn run() -> Result<Option<Value>> {
             workers,
             ttl_seconds,
         } => {
-            let jobs = serde_json::from_str(&file(&manifest, 256 * 1024)?)?;
+            let jobs = read_manifest(&manifest)?;
             db.batch(jobs, &source(script)?, workers, ttl_seconds)?
         }
         Stored::Status => db.status()?,

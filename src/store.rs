@@ -6,8 +6,8 @@ use crate::{
 };
 use anyhow::{bail, ensure, Context, Result};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
-use serde::Deserialize;
-use serde_json::{json, Value};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, value::RawValue, Value};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, HashSet},
@@ -21,6 +21,78 @@ pub struct Job {
     pub id: String,
     pub input: String,
 }
+
+// Multiple requests can refer to a single scan. Positions refer to the
+// caller's manifest, never the lexical or completion order of the scans.
+fn group_inputs(jobs: &[Job], limit: usize) -> Result<Vec<(&str, Vec<usize>)>> {
+    ensure!(
+        (1..=limit).contains(&jobs.len()),
+        "expected 1..{limit} jobs"
+    );
+    let mut seen = HashSet::new();
+    let mut by_input = BTreeMap::<&str, Vec<usize>>::new();
+    for (i, job) in jobs.iter().enumerate() {
+        ensure!(
+            stream::valid_id(&job.id) && seen.insert(&job.id),
+            "invalid or duplicate job id in batch"
+        );
+        by_input.entry(&job.input).or_default().push(i);
+    }
+
+    Ok(by_input.into_iter().collect())
+}
+
+#[derive(Serialize)]
+struct Item<'a> {
+    id: &'a str,
+    input: &'a str,
+    summary: &'a RawValue,
+}
+
+#[derive(Serialize)]
+struct Report<'a> {
+    input_scans: usize,
+    items: Vec<Item<'a>>,
+}
+
+// Keep one encoded summary per input. Only indices live per manifest entry.
+// Publish a single report once every input has succeeded and the slot is free.
+pub fn run_manifest(
+    home: &Path,
+    wait: Duration,
+    plan: &plan::Plan,
+    jobs: &[Job],
+) -> Result<String> {
+    let groups = group_inputs(jobs, 100)?;
+    let mut summaries = Vec::with_capacity(groups.len());
+    let mut positions = vec![0; jobs.len()];
+    {
+        let _inputs = storage::admit(home, None)?;
+        let _grant = slots::acquire(home, 1, wait)?;
+        for (name, indices) in groups {
+            let data =
+                scan(home, name, plan).with_context(|| format!("job {}", jobs[indices[0]].id))?;
+            for i in indices {
+                positions[i] = summaries.len();
+            }
+            summaries.push(RawValue::from_string(data.summary)?);
+        }
+    }
+    let items = jobs
+        .iter()
+        .zip(positions)
+        .map(|(job, i)| Item {
+            id: &job.id,
+            input: &job.input,
+            summary: &summaries[i],
+        })
+        .collect();
+    Ok(serde_json::to_string(&Report {
+        input_scans: summaries.len(),
+        items,
+    })?)
+}
+
 pub struct Store {
     pub home: PathBuf,
     db: Connection,
@@ -61,12 +133,7 @@ impl Store {
         storage::prepare_dir(home, "home")?;
         storage::prepare_dir(&home.join("inputs"), "inputs")?;
         let dbname = home.join("jobs.sqlite");
-        if let Ok(m) = dbname.symlink_metadata() {
-            ensure!(
-                m.is_file() && std::os::unix::fs::MetadataExt::nlink(&m) == 1,
-                "invalid database file"
-            )
-        }
+        storage::database_exists(&dbname)?;
         Self::from_connection(home, Connection::open(dbname)?, wait)
     }
 
@@ -207,7 +274,7 @@ impl Store {
     pub fn submit(&mut self, job: Job, source: &str, ttl: Option<u64>) -> Result<Value> {
         validate_ttl(ttl)?;
         let p = plan::compile(source)?;
-        let _inputs = storage::admit(&self.home, &self.db)?;
+        let _inputs = storage::admit(&self.home, Some(&self.db))?;
         ensure!(stream::valid_id(&job.id), "invalid job id");
         let evidence = {
             let _grant = slots::acquire(&self.home, 1, self.wait)?;
@@ -227,19 +294,9 @@ impl Store {
     ) -> Result<Value> {
         validate_ttl(ttl)?;
         ensure!((1..=4).contains(&workers), "workers must be 1..4");
-        ensure!((1..=1000).contains(&jobs.len()), "expected 1..1000 jobs");
-        let mut seen = HashSet::new();
-        let mut by_input = BTreeMap::<&str, Vec<usize>>::new();
-        for (i, job) in jobs.iter().enumerate() {
-            ensure!(
-                stream::valid_id(&job.id) && seen.insert(&job.id),
-                "invalid or duplicate job id in batch"
-            );
-            by_input.entry(&job.input).or_default().push(i);
-        }
-        let groups: Vec<_> = by_input.into_iter().collect();
+        let groups = group_inputs(&jobs, 1000)?;
         let p = plan::compile(source)?;
-        let _inputs = storage::admit(&self.home, &self.db)?;
+        let _inputs = storage::admit(&self.home, Some(&self.db))?;
         let mut items = vec![Value::Null; jobs.len()];
         let (mut created, mut errors, mut scans) = (0, 0, 0);
         let mut grants = slots::acquire(&self.home, workers.min(jobs.len()), self.wait)?;

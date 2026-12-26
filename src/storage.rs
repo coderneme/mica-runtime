@@ -2,7 +2,7 @@
 //! re-read them so servers can stay alive across a policy change.
 use crate::stream;
 use anyhow::{bail, ensure, Context, Result};
-use rusqlite::{params, Connection, TransactionBehavior};
+use rusqlite::{params, Connection, OpenFlags, TransactionBehavior};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
@@ -14,8 +14,9 @@ use std::{
 
 const MAX_DB_PAGES: u64 = 8192;
 const MAX_INPUT_BYTES: u64 = 1 << 40;
+const DEFAULT_INPUT_BYTES: u64 = 256 * 1024 * 1024;
 
-// A short script needs the shared scan slots, but no inputs directory or store.
+// The stdin command only needs a home for shared scan slots.
 pub fn prepare_dir(path: &Path, name: &str) -> Result<()> {
     ensure!(!path.as_os_str().is_empty(), "empty {name}");
     fs::DirBuilder::new()
@@ -29,16 +30,30 @@ pub fn prepare_dir(path: &Path, name: &str) -> Result<()> {
     Ok(())
 }
 
+pub fn database_exists(path: &Path) -> Result<bool> {
+    match path.symlink_metadata() {
+        Ok(m) => {
+            ensure!(m.is_file() && m.nlink() == 1, "invalid database file");
+            Ok(true)
+        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e.into()),
+    }
+}
+
 pub fn migrate(db: &Connection) -> Result<()> {
     db.execute_batch(
         "ALTER TABLE jobs ADD COLUMN input_digest TEXT;
          CREATE TABLE storage_policy (
             id INTEGER PRIMARY KEY CHECK (id=1),
             input_bytes INTEGER NOT NULL CHECK(input_bytes BETWEEN 0 AND 1099511627776),
-            db_pages INTEGER NOT NULL CHECK(db_pages BETWEEN 1 AND 8192));
-         INSERT INTO storage_policy(id,input_bytes,db_pages) VALUES (1,268435456,8192);
-         PRAGMA user_version=3;",
+            db_pages INTEGER NOT NULL CHECK(db_pages BETWEEN 1 AND 8192));",
     )?;
+    db.execute(
+        "INSERT INTO storage_policy(id,input_bytes,db_pages) VALUES (1,?1,?2)",
+        params![DEFAULT_INPUT_BYTES, MAX_DB_PAGES],
+    )?;
+    db.execute_batch("PRAGMA user_version=3;")?;
     Ok(())
 }
 
@@ -125,11 +140,26 @@ fn inventory(home: &Path) -> Result<Inventory> {
     Ok(result)
 }
 
-/// One inventory per command or batch, including every regular file in inputs.
-/// The guard lives until the last corresponding SQLite commit.
-pub fn admit(home: &Path, db: &Connection) -> Result<File> {
+// A manifest can run before the first stored job. Honor existing limits
+// without creating a database or migrating a home to read its policy.
+fn input_limit(home: &Path) -> Result<u64> {
+    let path = home.join("jobs.sqlite");
+    if !database_exists(&path)? {
+        return Ok(DEFAULT_INPUT_BYTES);
+    }
+    let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let version: i64 = db.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    ensure!(version == 3, "expected a version 3 store for input limits");
+    Ok(policy(&db)?.0)
+}
+
+/// Hold the guard through the scan and any corresponding commits.
+pub fn admit(home: &Path, db: Option<&Connection>) -> Result<File> {
     let guard = input_lock(home, false)?;
-    let limit = policy(db)?.0;
+    let limit = match db {
+        Some(db) => policy(db)?.0,
+        None => input_limit(home)?,
+    };
     let used = inventory(home)?.bytes;
     ensure!(
         used <= limit,

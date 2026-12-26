@@ -10,12 +10,12 @@ from count_files import summarize
 from independent import BIN, HERE, check, encode, run_batch, verify
 
 
-def prepare(home):
+def inventories(home, size):
     inputs = home / "inputs"
     inputs.mkdir()
     base = (HERE / "files.jsonl").read_bytes()
     jobs, expected = [], {}
-    for i in range(100):
+    for i in range(size):
         job = dict(id=f"job-{i * 37 % 100:02}", input=f"files-{i:02}.jsonl")
         jobs.append(job)
         extra = dict(extension=f"part-{i:02}", bytes=1024 + i)
@@ -24,6 +24,11 @@ def prepare(home):
         expected[job["id"]] = summarize(path)
     manifest = home / "manifest.json"
     manifest.write_bytes(encode(jobs))
+    return jobs, expected, manifest
+
+
+def prepare(home):
+    jobs, expected, manifest = inventories(home, 100)
     source = (HERE / "files.mica").read_text().replace(
         "return report(run, counts)",
         "reply = await llm.analyze(counts)\nreturn report(run, counts, reply)")
