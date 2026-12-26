@@ -1,7 +1,7 @@
 //! Project only the columns named by the script. An unselected value never
 //! becomes a JSON tree, and a group key is borrowed whenever possible.
 use super::{entry, keep_best, valid_key, visit, Analysis, Groups, GROUP_LIMIT};
-use crate::plan::{Aggregate, Columns, Predicate};
+use crate::plan::{Aggregate, Columns, Predicates};
 use anyhow::{ensure, Context, Result};
 use serde::{
     de::{Error, IgnoredAny, MapAccess, Visitor},
@@ -15,7 +15,7 @@ struct Text<'a>(#[serde(borrow)] Cow<'a, str>);
 struct Fields<'a> {
     group: &'a str,
     value: Option<&'a str>,
-    predicate: Option<&'a Predicate>,
+    filters: &'a Predicates,
 }
 
 impl<'de> Visitor<'de> for &Fields<'_> {
@@ -27,39 +27,34 @@ impl<'de> Visitor<'de> for &Fields<'_> {
 
     fn visit_map<M: MapAccess<'de>>(self, mut map: M) -> Result<Self::Value, M::Error> {
         let mut key = None;
-        let mut keep = None;
         let mut amount = None;
+        // Absent conditions already pass. None means a required field is still missing.
+        let mut meets_min = self.filters.at_least.is_none().then_some(true);
+        let mut matches_text = self.filters.equals.is_none().then_some(true);
         while let Some(Text(name)) = map.next_key()? {
-            let group = name == self.group;
             let addend = self.value == Some(name.as_ref());
-            let target = match self.predicate {
-                Some(Predicate::AtLeast { field, value }) if *field == name => {
-                    let n = map.next_value::<i64>()?;
-                    if keep.replace(n >= *value).is_some() {
+            let minimum = self.filters.at_least.as_ref().filter(|c| c.field == name);
+            if minimum.is_some() || addend {
+                let n = map.next_value::<i64>()?;
+                if let Some(min) = minimum {
+                    if meets_min.replace(n >= min.value).is_some() {
                         return Err(M::Error::custom("duplicate integer field"));
                     }
-                    if addend {
-                        amount = Some(n);
-                    }
-                    continue;
                 }
-                _ if addend => {
-                    if amount.replace(map.next_value::<i64>()?).is_some() {
-                        return Err(M::Error::custom("duplicate sum field"));
-                    }
-                    continue;
+                if addend && amount.replace(n).is_some() {
+                    return Err(M::Error::custom("duplicate sum field"));
                 }
-                Some(Predicate::Equals { field, value }) if *field == name => Some(value),
-                _ if group => None,
-                _ => {
-                    map.next_value::<IgnoredAny>()?;
-                    continue;
-                }
-            };
-            // A text column can supply both the predicate and the grouping key.
+                continue;
+            }
+            let group = name == self.group;
+            let target = self.filters.equals.as_ref().filter(|c| c.field == name);
+            if target.is_none() && !group {
+                map.next_value::<IgnoredAny>()?;
+                continue;
+            }
             let Text(text) = map.next_value()?;
-            if let Some(value) = target {
-                if keep.replace(text == *value).is_some() {
+            if let Some(wanted) = target {
+                if matches_text.replace(text == wanted.value).is_some() {
                     return Err(M::Error::custom("duplicate text filter field"));
                 }
             }
@@ -74,21 +69,14 @@ impl<'de> Visitor<'de> for &Fields<'_> {
             }
         }
         let key = key.ok_or_else(|| M::Error::custom("missing grouping field"))?;
-        let keep = match (self.predicate, keep) {
-            (_, Some(result)) => result,
-            (None, _) => true,
-            (Some(Predicate::AtLeast { .. }), _) => {
-                return Err(M::Error::custom("missing integer field"))
-            }
-            (Some(Predicate::Equals { .. }), _) => {
-                return Err(M::Error::custom("missing text filter field"))
-            }
-        };
+        let meets_min = meets_min.ok_or_else(|| M::Error::custom("missing integer field"))?;
+        let matches_text =
+            matches_text.ok_or_else(|| M::Error::custom("missing text filter field"))?;
         let amount = match self.value {
             Some(_) => amount.ok_or_else(|| M::Error::custom("missing sum field"))?,
             None => 1,
         };
-        Ok((key, keep, amount))
+        Ok((key, meets_min && matches_text, amount))
     }
 }
 
@@ -152,7 +140,7 @@ fn reduce<'a, T: Default>(
     let fields = Fields {
         group,
         value,
-        predicate: cols.predicate.as_ref(),
+        filters: &cols.filters,
     };
     let input = visit(reader, |line, n| {
         let mut de = serde_json::Deserializer::from_slice(line);
@@ -199,6 +187,51 @@ mod tests {
         };
         let report = fold(data.as_bytes(), &cols, p.limit)?;
         Ok(serde_json::to_value(report.summary)?)
+    }
+
+    #[test]
+    fn combined_filters() {
+        let src = include_str!("../../examples/slow-checks.mica");
+        let data = r#"{"stage":"check","duration_ms":50,"tool":"a","units":2}
+{"units":-2,"tool":"a","duration_ms":51,"stage":"ch\u0065ck"}
+{"stage":"check","duration_ms":49,"tool":"a","units":100}
+{"stage":"compile","duration_ms":50,"tool":"b","units":100}"#;
+        let sum = src.replace("count_by(slow, .tool", "sum_by(slow, .tool, .units");
+        let result = run(&sum, data).unwrap();
+        assert_eq!(result["matched"], 2);
+        assert_eq!(result["top"], serde_json::json!([{"key":"a","sum":0}]));
+        let shared = sum.replace(".tool, .units", ".stage, .duration_ms");
+        assert_eq!(
+            run(&shared, data).unwrap()["top"],
+            serde_json::json!([{"key":"check","sum":101}])
+        );
+        let named = src.replace(
+            "count_by(slow, .tool, 5)",
+            r#"count_value(slow, .tool, "a")"#,
+        );
+        assert_eq!(
+            run(&named, data).unwrap()["top"],
+            serde_json::json!([{"key":"a","count":2}])
+        );
+        assert_eq!(
+            run(&named.replace("\"a\"", "\"b\""), data).unwrap()["matched"],
+            0
+        );
+
+        // A failed comparison must not hide a missing, repeated or mistyped column.
+        for bad in [
+            r#"{"stage":"other","tool":"x","units":0}"#,
+            r#"{"duration_ms":0,"tool":"x","units":0}"#,
+            r#"{"stage":"other","duration_ms":null,"tool":"x","units":0}"#,
+            r#"{"duration_ms":0,"stage":0,"tool":"x","units":0}"#,
+            r#"{"duration_ms":0,"stage":"a","st\u0061ge":"b","tool":"x","units":0}"#,
+            r#"{"stage":"other","duration_ms":0,"duration_ms":1,"tool":"x","units":0}"#,
+            r#"{"stage":"other","duration_ms":0,"units":0}"#,
+            r#"{"stage":"other","duration_ms":0,"tool":"x"}"#,
+        ] {
+            let err = run(&sum, &format!("{data}\n{bad}")).unwrap_err();
+            assert!(err.to_string().contains("row 5"), "{err}");
+        }
     }
 
     #[test]

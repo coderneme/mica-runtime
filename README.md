@@ -4,7 +4,7 @@
 
 Give Mica a stream of JSON objects and a few lines of typed code. It checks the script, reads the input once and prints a compact answer. A job that needs a later decision can save its progress and release its worker.
 
-**v0.16.0** · Experimental · Rust · Local CLI and MCP over stdio · No API key required
+**v0.17.0** · Experimental · Rust · Local CLI and MCP over stdio · No API key required
 
 **Which file type takes up the most space?** The [build inventory](examples/files.jsonl) has more JavaScript files than source maps. Now sum the bytes for files of at least 1 KiB. Here is the entire [script](examples/size.mica).
 
@@ -60,12 +60,40 @@ mica_files submit sizes files.jsonl --script examples/files.mica
 Look for `"state":"done"` and `summary.top`. The [reader](src/stream/records.rs) skips unselected values. A group owns one string and either a 32-bit count or a 128-bit accumulator for signed sums. The summary reports the chosen fields, the filter, and the number of matching rows and distinct groups **before** the top K cut.
 
 * `jsonl.read(run)` reads one object per line from the input supplied by the host. A selector is a dot followed by an ASCII identifier of up to 40 characters, starting with a letter or underscore.
-* Choose one filter or leave it out. `jsonl.at_least` compares a signed 64-bit integer to an inclusive lower bound. `jsonl.equals` compares text.
+* Use either filter, both or neither. `jsonl.at_least` compares a signed 64-bit integer to an inclusive lower bound. `jsonl.equals` compares text. Each may appear once, in either order. A row must satisfy every condition.
 * `jsonl.count_by` groups by a nonblank text field (up to 128 UTF-8 bytes, no control characters). Pick 1–20 groups. Ties go to the lexically smaller key.
 * `jsonl.sum_by(stream, .key, .value, k)` adds a signed 64-bit integer per matching row. Rank by descending sum, then ascending key, with the same key and K limits as `count_by`. The output records `sum_by` and `value`. Each entry in `top` has a key and a sum. All final group sums must fit a signed 64-bit integer, including groups outside the ranking. A large intermediate sum may cancel out.
 * A filter can read the same integer that you sum. A row contributes to `matched` even if the addend is zero. With `await`, matching rows whose values cancel still cause a wait. An empty selection finishes locally.
 * The [checker](src/plan.rs) rejects incompatible field uses before scanning. Each selected field must occur exactly once with the right type on **every** row, including filtered rows. The scanner reports the first invalid row.
 * For a second example, use `.duration_ms`, `7` and `.status` on [ci.jsonl](examples/ci.jsonl). The [same three operations](tests/acceptance.py) count four failures and one pass.
+
+### Which tools took at least 50 ms during checks?
+
+In the [tool log](examples/usage.jsonl), four rows belong to the check stage and five lasted at least 50 ms. Only **three** meet both conditions. This [five-line script](examples/slow-checks.mica) reads the eight rows once.
+
+```text
+rows = jsonl.read(run)
+checks = jsonl.equals(rows, .stage, "check")
+slow = jsonl.at_least(checks, .duration_ms, 50)
+tools = jsonl.count_by(slow, .tool, 5)
+return report(run, tools)
+```
+
+```sh
+./target/release/mica --home "$FILES_HOME" run examples/slow-checks.mica < examples/usage.jsonl
+```
+
+`format, lint`, `lint` and `test` appear once each. Change the count to `jsonl.sum_by(slow, .tool, .units, 5)` to add units. Both conditions also work with `count_value`.
+
+The [reader](src/stream/records.rs) checks every selected column, even when the first condition fails. It can use one text value for both a comparison and a group key, or one integer for both a lower bound and a sum. Reversing the filters gives the same plan and summary. A [stored retry](tests/acceptance.py) still requires the original script text.
+
+| Rows matched | Text alone | Minimum alone | Both |
+| --- | ---: | ---: | ---: |
+| js files of at least 4,096 bytes | 2 | 2 | 1 |
+| Check stage events of at least 50 ms | 4 | 5 | 3 |
+| Failed tests of at least 100 ms | 4 | 4 | 3 |
+
+Run `python3 examples/filters.py` to [compare both orders with Python](examples/filters.py). The test input adds one passing 9,000 ms attempt to [ci.jsonl](examples/ci.jsonl). The [three comparisons](evidence/filters.json) are separate from the 30 practice questions.
 
 ### Check your own answer
 
@@ -510,7 +538,12 @@ The [30 questions](examples/tasks.json) cover build artifacts, synthetic CI tool
 
 **30/30 reference scripts matched** on row and byte counts, matching rows, groups and ranked entries. The suite includes 14 sums, eight group counts and eight named counts. A zero sum retains its key. An absent key has no group. Run `python3 examples/tasks.py` after building the release binary to reproduce the [recorded results](evidence/tasks.json).
 
-On macOS arm64 with Rust 1.92, each script ran once in a fresh process and home. Across the 30 runs, median wall time was **4.99 ms** and the largest peak RSS was **2.578 MiB**. The median of eight separate `mica --version` calls was **4.835 ms**. Times include startup, output and normal exit. Input preparation, Python and verification are outside the timer. Files contain 3–11 rows. The startup control cannot isolate parsing time. These are public examples with known solutions. No model generated the scripts. First-try accuracy, token cost and end-to-end agent speed remain unmeasured.
+| Recorded run · macOS arm64 | Median of 8 `--version` calls | Median of 30 `run` calls | Largest `run` RSS |
+| --- | ---: | ---: | ---: |
+| [v0.16.0](evidence/tasks.json) | 4.835 ms | 4.99 ms | 2.578 MiB |
+| [v0.17.0](evidence/tasks-0.17.json) | 3.809 ms | 4.031 ms | 2.500 MiB |
+
+Each script ran once in a fresh process and home with Rust 1.92. The files contain 3–11 rows. The timer includes startup, output and normal exit. It excludes input preparation, Python and verification. One v0.17.0 startup control took **5.266 ms**. The runs took place at different times, so the medians cannot establish a speedup or guarantee a 5 ms startup. The public scripts have known answers. No model generated them. First-try accuracy, token cost and end-to-end agent speed remain unmeasured.
 
 ### When can a script get the right answer by accident?
 
@@ -878,7 +911,7 @@ sh scripts/verify.sh source
 
 For extended measurement reports, the local runner takes `--extended source NEW_REPORT_DIR`. The [strict Linux runner](scripts/cloud.sh) takes `--extended NEW_REPORT_DIR source`. Both require the explicit flag before a report directory. The Linux runner requires Unix socket support, records the host and checksums, and [checks the measurements](scripts/summarize.py) against the executable. A daily pass provides no evidence for these trials.
 
-| Platform | Evidence available for v0.16.0 |
+| Platform | Evidence available for v0.17.0 |
 | --- | --- |
 | macOS arm64 · Rust 1.92 | Daily CLI, stdio and clean restart verified. Extended checks have not been repeated for this version. |
 | Linux x86_64 · musl | Native Linux and cloud verification are pending. |
@@ -962,7 +995,7 @@ To preview reclamation, run `mica_demo prune-input ci.jsonl` after every job usi
 
 [Inspect the storage code](src/storage.rs) · [Run the failure tests](tests/storage.py) · [Replay a full database](scripts/storage_trial.py)
 
-**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with a stored job command in v0.16.0 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.16.0 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
+**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with a stored job command in v0.17.0 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.17.0 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
 
 ## Roadmap
 

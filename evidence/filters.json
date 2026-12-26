@@ -1,0 +1,104 @@
+{
+  "added_test_rows": [
+    {
+      "status": "passed",
+      "signature": "publish",
+      "duration_ms": 9000
+    }
+  ],
+  "cases": [
+    {
+      "input": "files.jsonl",
+      "script": "rows = jsonl.read(run)\nnamed = jsonl.equals(rows, .extension, \"js\")\nlarge = jsonl.at_least(named, .bytes, 4096)\nout = jsonl.count_by(large, .path, 5)\nreturn report(run, out)\n",
+      "equals_only": 2,
+      "at_least_only": 2,
+      "both": {
+        "rows": 6,
+        "matched": 1,
+        "groups": 1,
+        "top": [
+          {
+            "key": "app.js",
+            "count": 1
+          }
+        ],
+        "count_by": "path",
+        "at_least": {
+          "field": "bytes",
+          "value": 4096
+        },
+        "equals": {
+          "field": "extension",
+          "value": "js"
+        },
+        "input_bytes": 303
+      }
+    },
+    {
+      "input": "usage.jsonl",
+      "script": "rows = jsonl.read(run)\nnamed = jsonl.equals(rows, .stage, \"check\")\nlarge = jsonl.at_least(named, .duration_ms, 50)\nout = jsonl.count_by(large, .tool, 5)\nreturn report(run, out)\n",
+      "equals_only": 4,
+      "at_least_only": 5,
+      "both": {
+        "rows": 8,
+        "matched": 3,
+        "groups": 3,
+        "top": [
+          {
+            "key": "format, lint",
+            "count": 1
+          },
+          {
+            "key": "lint",
+            "count": 1
+          },
+          {
+            "key": "test",
+            "count": 1
+          }
+        ],
+        "count_by": "tool",
+        "at_least": {
+          "field": "duration_ms",
+          "value": 50
+        },
+        "equals": {
+          "field": "stage",
+          "value": "check"
+        },
+        "input_bytes": 490
+      }
+    },
+    {
+      "input": "ci.jsonl",
+      "script": "rows = jsonl.read(run)\nnamed = jsonl.equals(rows, .status, \"failed\")\nlarge = jsonl.at_least(named, .duration_ms, 100)\nout = jsonl.count_by(large, .signature, 5)\nreturn report(run, out)\n",
+      "equals_only": 4,
+      "at_least_only": 4,
+      "both": {
+        "rows": 7,
+        "matched": 3,
+        "groups": 2,
+        "top": [
+          {
+            "key": "cache-timeout",
+            "count": 2
+          },
+          {
+            "key": "db-unavailable",
+            "count": 1
+          }
+        ],
+        "count_by": "signature",
+        "at_least": {
+          "field": "duration_ms",
+          "value": 100
+        },
+        "equals": {
+          "field": "status",
+          "value": "failed"
+        },
+        "input_bytes": 438
+      }
+    }
+  ]
+}

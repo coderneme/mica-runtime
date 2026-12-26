@@ -269,6 +269,39 @@ class Acceptance(unittest.TestCase):
         self.assertEqual(saved["state"], "done")
         self.assertEqual(saved["summary"]["top"][0], dict(key="map", sum=8192))
 
+    def test_combined_filters(self):
+        from independent import call, session
+
+        example = ROOT / "examples/slow-checks.mica"
+        data = (ROOT / "examples/usage.jsonl").read_bytes()
+        (self.inputs / "usage.jsonl").write_bytes(data)
+        result = json.loads(sp.check_output([*self.args, "run", example], input=data))
+        self.assertEqual(result["matched"], 3)
+        script = example.read_text().replace(
+            "return report(run, tools)",
+            "reply = await llm.analyze(tools)\nreturn report(run, tools, reply)")
+        submit = call("submit", id="tools", input="usage.jsonl", script=script)
+        empty = call("submit", id="none", input="usage.jsonl", script=script.replace("50)", "100)"))
+        _, (job, none), _ = session(self.args, [submit, empty])
+        self.assertEqual((job["state"], none["state"]), ("waiting", "done"))
+        self.assertEqual(none["summary"]["matched"], 0)
+        self.assertEqual(job["summary"], result)
+
+        # Same plan, different source. A retry still needs the original script.
+        reverse = self.home / "reverse.mica"
+        reverse.write_text(script.replace(
+            'checks = jsonl.equals(rows, .stage, "check")\nslow = jsonl.at_least(checks, .duration_ms, 50)',
+            'long = jsonl.at_least(rows, .duration_ms, 50)\nslow = jsonl.equals(long, .stage, "check")'))
+        err = self.cli("submit", "tools", "usage.jsonl", "--script", reverse, code=1)
+        self.assertIn("different input or program", err["error"])
+        reply = call("resolve", id="tools", request=job["request"], answer="Reviewed")
+        _, (retry, first), _ = session(self.args, [submit, reply])
+        self.assertFalse(retry["created"])
+        self.assertTrue(first["committed"])
+        _, (again,), _ = session(self.args, [reply])
+        self.assertFalse(again["committed"])
+        self.assertEqual(self.cli("show", "tools")["summary"], result)
+
     def test_sum_resume(self):
         from independent import call, session
         from reuse import describe

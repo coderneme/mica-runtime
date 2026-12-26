@@ -1,0 +1,5 @@
+rows = jsonl.read(run)
+checks = jsonl.equals(rows, .stage, "check")
+slow = jsonl.at_least(checks, .duration_ms, 50)
+tools = jsonl.count_by(slow, .tool, 5)
+return report(run, tools)
