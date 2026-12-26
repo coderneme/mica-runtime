@@ -1,4 +1,4 @@
-"""Crash a temporary Mica server after 37 commits, then replay all 100 replies.
+"""Close a temporary Mica server normally after 37 commits, then replay 100 replies.
 
 The example owns both server processes and only touches its own temporary home.
 The input is synthetic. No account, network or model is involved.
@@ -103,8 +103,8 @@ def replay(home):
         if len(saved) != 37:
             raise RuntimeError("the first 37 local commits did not succeed")
     finally:
-        first.close(crash=True)
-    print(f'Stop      {len(saved)} committed  /  SIGKILL')
+        first.close()
+    print(f'Stop      {len(saved)} committed  /  clean exit')
 
     second = MCP(args)
     try:

@@ -2,7 +2,7 @@
 
 [English](README.md) · **简体中文**　 / 　[快速上手](#快速上手) · [运行原理](#运行原理) · [接入 Agent](#接入-agent) · [性能实测](#性能实测) · [磁盘预算](#磁盘预算) · [路线图](#路线图)
 
-# 100 个任务，4 个扫描槽，一次强制重启
+# 100 个任务，4 个扫描槽，一次重启
 
 **Mica** 是一个用 Rust 编写的轻量运行时，帮 Agent 排查持续集成（CI）中的测试失败。它把报告从头读一遍，按优先级整理出一小份摘要，写入 SQLite，随后释放扫描线程。Agent 可以过几秒再回答，也可以几小时后再来。等待期间，原进程可以直接退出。
 
@@ -21,7 +21,7 @@ python3 examples/replay.py
 
 ```text
 Submit    100 jobs  /  4 scan slots
-Stop      37 committed  /  SIGKILL
+Stop      37 committed  /  clean exit
 Restart   37 preserved  /  63 waiting
 Replay    100 replies  /  63 new commits  /  0 duplicate commits
 Finish    100 done  /  0 waiting
@@ -29,9 +29,9 @@ Finish    100 done  /  0 waiting
 
 [阅读演示源码](examples/replay.py) · [查看实际输出](evidence/replay.txt) · [核对恢复测试](tests/acceptance.py)
 
-演示会创建临时数据库，用同一份小样本生成 100 个不同编号的任务。它删掉自己的输入副本，写入 37 份回复后强制终止自己启动的 MCP 服务。重启后，脚本会**逐一核对哪些任务发生了新提交**。演示结束时自动清理临时目录。
+演示会创建临时数据库，用同一份小样本生成 100 个不同编号的任务。它删掉自己的输入副本，写入 37 份回复后关闭 MCP 服务的标准输入。等进程正常退出，再启动新进程，**逐一核对哪些任务发生了新提交**。演示结束时自动清理临时目录。
 
-**再试一种故障** · 试试在重启前[让数据库写入失败](scripts/storage_trial.py)。[本次实测](evidence/storage.json)保留了 37 份已提交的答案，补写其余 63 份，逐一核对全部答案，两次数据库完整性检查均通过。
+**如果进程意外退出呢？** 独立的[存储实验](scripts/storage_trial.py)验证了数据库写入失败和进程异常退出后的恢复。[当时的记录](evidence/storage.json)显示，已提交的 37 份答案全部保留，补写其余 63 份后，逐一核对全部答案通过。快速上手只演示正常重启。
 
 去重的范围是同一个本地数据库中已经提交的结论。外部模型请求、重试、计费以及其他副作用仍由调用方管理。
 
@@ -176,17 +176,15 @@ return report(run, evidence, decision)
 
 ### 复现实验
 
-在快速上手所需的工具之外，安装 `rustfmt` 和 `clippy`。下面的命令会执行格式检查、Clippy、Rust 测试、发布构建、重启演示、存储压力、调度与集成测试、八客户端并发测试和三轮基准。
+**日常检查。** 先按快速上手完成构建，缓存依赖，并准备好 `rustfmt` 和 `clippy`。[日常脚本](scripts/verify.sh)让 Cargo 离线运行，按名称选择测试。检查范围包括代码格式、类型、聚合、CLI、MCP 标准输入输出、回复期限，以及正常退出后的重放。测试只使用临时目录和合成数据。
 
 ```sh
 sh scripts/verify.sh source
 ```
 
-在支持 Unix 套接字的 Linux 主机上，可以指定一个尚不存在的输出目录运行[严格验收](scripts/cloud.sh)。脚本保存平台信息、源码校验和、运行日志、原始 JSON 测量和通过或失败标记。它还会[核对实测结果](scripts/summarize.py)与本次二进制程序是否一致，并生成校验清单。若要在本机保留 JSON 报告，在 `sh scripts/verify.sh source` 后追加一个新目录即可。若宿主机禁止套接字测试，本次验收会失败。
+**专项验收单独选择。** 其中包括本地 Unix 套接字、测试子进程异常退出、文件大小限制、数据库分配失败、多客户端争用和基准测量。请先审阅测试内容，并使用获准的隔离环境。日常命令不会运行这些项目。直接执行单个 Python 测试文件可能运行其中全部用例。
 
-```sh
-sh scripts/cloud.sh evidence/linux-source-01 source
-```
+只有专项验收才会生成测量报告。保存报告时，本地脚本的参数为 `--extended source NEW_REPORT_DIR`，[Linux 严格验收脚本](scripts/cloud.sh)的参数为 `--extended NEW_REPORT_DIR source`。两者都要求显式选择专项模式并指定新目录。Linux 验收要求宿主机支持 Unix 套接字，会保留平台信息和校验清单，并[核对测量结果](scripts/summarize.py)与本次程序是否一致。日常检查通过时，专项结果仍须单独列出。
 
 | 平台 | v0.3.1 的验证状态 |
 | --- | --- |

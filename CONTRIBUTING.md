@@ -48,7 +48,7 @@ Start with a failing example or a measurement. Name the data that must survive, 
 
 1. Use the smallest synthetic fixture that exposes the behavior. Include OS, architecture, Rust version, command, expected output and actual output. Strip private paths, real logs, credentials, model prompts and databases.
 2. Add a focused test. Keep CLI and MCP behavior consistent. When adding a limit, include a case at the boundary and a failure just beyond it. Check that committed answers still survive.
-3. Run the suite with Rust, Cargo, rustfmt, Clippy, a C compiler and Python 3.10+. A blocked socket probe appears as a skip locally. The [Linux runner](scripts/cloud.sh) requires it to pass.
+3. Run the [daily checks](scripts/verify.sh) with cached dependencies, Rust, Cargo, rustfmt, Clippy, a C compiler and Python 3.10+. New tests stay outside the daily list until reviewed. Keep the [extended checks](README.md#benchmarks) separate and report what actually ran.
 4. For a performance change, keep inputs and thread counts comparable, rerun [both controls](examples/control.rs), report individual rounds and explain which processes are measured. Keep the original baseline intact.
 5. Update both READMEs when a command or guarantee changes. A report of a skipped or failed check is useful evidence.
 
@@ -68,5 +68,5 @@ Please submit only material you have the right to share. Unless you explicitly s
 
 - 使用合成样例，记录环境、命令、预期值和实际值。不要公开真实日志、模型提示词、凭据、机器路径或任务数据库。
 - 修改脚本、调度或恢复行为时，覆盖正常值、边界值和越界失败，并确认已有结论仍可读取。CLI 与 MCP 的行为应保持一致。
-- 运行 `sh scripts/verify.sh source`，说明失败或跳过的项目。性能比较要写清输入、线程数、测量范围和每轮结果，保留原来的对照数据。
+- 缓存依赖后运行 `sh scripts/verify.sh source`，说明实际覆盖范围。新用例经审阅后再加入日常清单。[专项验收](README.zh-CN.md#性能实测)单独报告。性能比较要写清输入、线程数、测量范围和每轮结果，保留原来的对照数据。
 - 命令或行为有变动时同步更新两种语言的 README。仅提交有权分享的材料。除非你明确另行声明，为合入 Mica 而主动提交的贡献按 [Apache License 2.0](LICENSE) 第 5 条处理。

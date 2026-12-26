@@ -21,7 +21,7 @@ python3 examples/replay.py
 
 ```text
 Submit    100 jobs  /  4 scan slots
-Stop      37 committed  /  SIGKILL
+Stop      37 committed  /  clean exit
 Restart   37 preserved  /  63 waiting
 Replay    100 replies  /  63 new commits  /  0 duplicate commits
 Finish    100 done  /  0 waiting
@@ -29,9 +29,9 @@ Finish    100 done  /  0 waiting
 
 [Read the demo](examples/replay.py) · [Recorded output](evidence/replay.txt) · [Check the recovery test](tests/acceptance.py)
 
-The demo creates a temporary database and 100 job IDs from one tiny fixture. It removes its copy of the input, kills its own MCP server after 37 successful replies, starts a new server and checks **which IDs** commit on replay. It cleans up its temporary directory on exit.
+The demo creates a temporary database and 100 job IDs from one tiny fixture. It removes its input copy, saves 37 replies and closes the server's standard input. After a clean exit, it starts a second process and checks **which IDs** commit on replay. The temporary directory is cleaned up on exit.
 
-**Try a second failure** · [Force a database write to fail](scripts/storage_trial.py) just before the restart. The [recorded run](evidence/storage.json) recovered the 37 committed answers, retried the remaining 63 and verified every answer. Both database integrity checks passed.
+**What if the process exits unexpectedly?** A separate [storage trial](scripts/storage_trial.py) tested a failed database write and an abrupt exit. The [recorded run](evidence/storage.json) recovered the 37 committed answers, retried the remaining 63 and verified every answer. The quickstart runs only the clean restart.
 
 The guarantee covers committed answers in one local database. Your caller still owns model requests, retries, billing and any side effects outside Mica.
 
@@ -176,17 +176,15 @@ The [three recorded rounds](evidence/benchmark.json) ran on **macOS arm64**. Eac
 
 ### Reproduce the measurements
 
-Install `rustfmt` and `clippy` in addition to the Quickstart tools. This runs formatting checks, Clippy, Rust tests, a release build, recovery, storage pressure, scheduling, integration tests, eight-client contention and three benchmark rounds.
+**Daily checks.** After the quickstart build has cached the dependencies, install `rustfmt` and `clippy`. The [daily suite](scripts/verify.sh) runs Cargo offline and selects tests by name. It checks formatting, types, aggregation, CLI and MCP over stdio, deadlines and replay after a clean exit. Use temporary synthetic inputs only.
 
 ```sh
 sh scripts/verify.sh source
 ```
 
-For a Linux machine with Unix socket support, choose a fresh output directory. The [strict runner](scripts/cloud.sh) records the host, source checksums, verification log, raw JSON measurements and a pass or fail status. It [checks the results](scripts/summarize.py) against the exact binary and writes a checksum manifest. For local JSON reports, append a fresh directory to `sh scripts/verify.sh source`. It treats a blocked socket test as a failure.
+**Extended checks require a separate decision.** These include local Unix sockets, abrupt exits of test processes, file size limits, database allocation failure, competing clients and benchmarks. Review the suite first and use an isolated, authorized environment. The daily command never runs these checks. Directly running a Python test file can select its entire suite.
 
-```sh
-sh scripts/cloud.sh evidence/linux-source-01 source
-```
+For extended measurements only, the local runner takes `--extended source NEW_REPORT_DIR`. The [strict Linux runner](scripts/cloud.sh) takes `--extended NEW_REPORT_DIR source`. Both require the explicit flag before a report directory. The Linux runner requires Unix socket support, records the host and checksums, and [checks the measurements](scripts/summarize.py) against the executable. A daily pass provides no evidence for these trials.
 
 | Platform | Evidence available for v0.3.1 |
 | --- | --- |

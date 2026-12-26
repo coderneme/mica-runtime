@@ -1,8 +1,21 @@
 #!/bin/sh
-# From the project root: sh scripts/verify.sh [source|prebuilt] [NEW_MEASUREMENTS_DIR]
+# Daily checks: sh scripts/verify.sh [source|prebuilt]
+# Only an explicit --extended selects integration trials and measurements.
 set -eu
 cd "$(dirname "$0")/.."
+extended=false
+if [ "${1-}" = --extended ]; then
+    extended=true
+    shift
+else
+    export CARGO_NET_OFFLINE=true
+    if [ "$#" -gt 1 ]; then
+        echo 'Daily checks do not collect measurements. Review the extended suite first.' >&2
+        exit 2
+    fi
+fi
 case "$#" in 0) mode=source;; 1|2) mode=$1;; *) exit 2;; esac
+case "$mode" in source|prebuilt) ;; *) echo 'Use source or prebuilt' >&2; exit 2;; esac
 out=""
 if [ "$#" -eq 2 ]; then
     out=$2
@@ -20,7 +33,15 @@ case "$mode" in
   source)
     cargo fmt --all --check
     cargo clippy --locked --all-targets -- -D warnings
-    cargo test --locked
+    if [ "$extended" = true ]; then
+        cargo test --locked
+        cargo test --locked --bin mica -- --ignored --exact protocol::tests::slow_client_does_not_block_other_sessions
+    else
+        # Name the daily cases so new integration tests cannot join by discovery.
+        cargo test --locked --bin mica -- --exact \
+            plan::tests::pipelines plan::tests::rejects_unsafe_or_malformed_plans \
+            stream::tests::ranks_and_filters stream::tests::bounds
+    fi
     python3 scripts/notices.py | cmp - THIRD_PARTY_NOTICES.txt
     cargo build --locked --release --bin mica --example control
     MICA_BIN="$PWD/target/release/mica"
@@ -45,12 +66,25 @@ for binary in ["mica","control"]:
         sys.exit(f"Checksum mismatch for {path}")
 PY
     ;;
-  *) echo 'Use source or prebuilt' >&2; exit 2;;
 esac
 export MICA_BIN MICA_CONTROL
 uname -sm
 "$MICA_BIN" --version
 "$MICA_BIN" check examples/triage.mica
+if [ "$extended" = false ]; then
+    python3 tests/readme.py Walkthrough.test_local_links_and_json \
+        Walkthrough.test_recorded_benchmark_and_script Walkthrough.test_rare_failure \
+        Walkthrough.test_replay_and_diagram
+    python3 tests/scheduling.py Scheduling.test_deadline_persistence_replay_and_conflict \
+        Scheduling.test_expired_replies_are_not_accepted
+    python3 tests/storage.py Storage.test_invalid_configuration_is_atomic \
+        Storage.test_admin_operations_are_cli_only
+    python3 tests/acceptance.py Acceptance.test_sync_and_no_failures \
+        Acceptance.test_replay_mutation_cancel Acceptance.test_mcp_tools_and_invalid_source \
+        Acceptance.test_junit_import
+    echo 'Daily checks passed. Extended trials and benchmarks were not run.'
+    exit 0
+fi
 python3 tests/readme.py
 if [ -f tests/pilot_metrics.py ]; then python3 tests/pilot_metrics.py; fi
 python3 tests/scheduling.py

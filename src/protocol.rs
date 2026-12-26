@@ -247,6 +247,7 @@ mod tests {
     };
 
     #[test]
+    #[ignore = "Unix socket integration test, reserved for the extended suite"]
     fn slow_client_does_not_block_other_sessions() -> Result<()> {
         let home = std::env::temp_dir().join(format!("mica-sessions-{}", std::process::id()));
         fs::create_dir(&home)?;

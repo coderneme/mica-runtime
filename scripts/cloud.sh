@@ -1,13 +1,18 @@
 #!/bin/sh
-# Linux runner. Supply a new report directory, relative to the project or absolute.
+# Strict Linux integration runner. This is never a daily check.
 set -eu
 cd "$(dirname "$0")/.."
+if [ "${1-}" != --extended ]; then
+  echo 'Strict Linux verification requires explicit opt-in. Review the extended suite first.' >&2
+  exit 2
+fi
+shift
 if [ "$(uname -s)" != Linux ]; then
   echo 'This script requires a Linux worker. For local tests use sh scripts/verify.sh.' >&2
   exit 2
 fi
 if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
-  echo 'Usage: sh scripts/cloud.sh NEW_REPORT_DIR [source|prebuilt]' >&2
+  echo 'Usage: sh scripts/cloud.sh --extended NEW_REPORT_DIR [source|prebuilt]' >&2
   exit 2
 fi
 out=$1
@@ -26,7 +31,7 @@ export MICA_REQUIRE_SOCKET=1
   printf 'mode=%s\n' "$mode"
   sha256sum Cargo.toml Cargo.lock src/*.rs scripts/*.py scripts/*.sh tests/*.py examples/*.*
 } > "$out/host.txt"
-if sh scripts/verify.sh "$mode" "$out/measurements" > "$out/verify.log" 2>&1; then
+if sh scripts/verify.sh --extended "$mode" "$out/measurements" > "$out/verify.log" 2>&1; then
     cat "$out/verify.log"
     (cd "$out" && sha256sum host.txt verify.log measurements/*.json > SHA256SUMS)
     trap - EXIT
