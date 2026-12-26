@@ -377,6 +377,44 @@ for row in waiting(client.tool, receipts):
 
 `waiting` 核对 `id` 和 `request`，按任务号顺序返回待办，处理完一页再取下一页。其他批次会被跳过，未出现在待办中的编号也不会逐个补查。还需要已结束任务的结果时，用 `selected`。读取待办并不会独占任务。若有其他调用方，或之前的回复尚未写入本地，仍有可能重复调用外部服务。
 
+### 两个任务能共用一次分析吗？
+
+两份报告都显示 `cart` 被跳过了一次。回复却要分别写成 `Check cart in run-74.jsonl` 和 `Check cart in run-85.jsonl`。在这批[合成样本](examples/streaks.py)中，按摘要复用整段回复，**75 条中有 63 条会写错文件名**。
+
+只需要一份本地清单时，用 `run --manifest` 执行 [skipped.mica](examples/skipped.mica)，直接把匹配结果拼成文本即可。这样得到的 75 条文本逐条一致，无需建库。若任务需要持久化，[客户端示例](examples/reuse.py)在一轮处理内复用只依赖摘要字节的纯函数计算，再逐项填入文件名，用各自的回执提交。
+
+在 `jobs` 中使用新的任务号。[REVIEW](examples/equality.py) 给查询跳过项的脚本加上一次等待。沿用上面的标准输入输出客户端 `client`。
+
+```python
+import json
+from equality import REVIEW
+from reuse import describe, reviews
+from selection import waiting
+
+def analyze(data):
+    return describe(json.loads(data))
+
+batch = client.tool("batch", jobs=jobs, script=REVIEW, workers=1)
+if batch["errors"]:
+    raise ValueError(batch["items"])
+receipts = batch["items"]
+for row, text in reviews(waiting(client.tool, receipts), analyze):
+    client.tool("resolve", id=row["id"], request=row["request"], answer=text)
+```
+
+使用前要确认这些字节足以确定结果，且任务之间允许复用。若文件名、指令或处理规则会改变分析结论，应把这些条件一起交给计算函数并计入缓存键，或逐项独立处理。示例每轮最多保留 100 项。Mica 仍单独保存每条回复。
+
+| 生成 75 条文本 · Python 3.14.4 | 传入 JSON 的次数 | 函数收到的 JSON 字节 | 客户端耗时 |
+| --- | ---: | ---: | ---: |
+| 直接在内存中拼接 | 0 | 0 | 27.0 µs |
+| 逐条传入摘要 | 75 | 12,100 | 352.3 µs |
+| 按摘要和文件名一起复用 | 75 | 14,725 | 410.5 µs |
+| 复用分析后再填文件名 | 12 | 1,936 | 219.6 µs |
+
+直接拼接最快。最后一种方式仍编码了 75 份摘要，其中 12 份传入本地函数。保存 37 条回复后正常退出，重启时缓存为空。退出前计算 6 次，重启后为剩余 38 个任务计算 10 次。最终 100 条记录与一次完成时一致，重放 75 条回复没有重复提交。
+
+[四轮原始数据](evidence/reuse.json)轮换执行顺序。耗时取 macOS arm64 上内存编码和拼接的中位数，不含扫描、MCP、存储与校验。字节数只统计传给本地函数的输入。全程未调用模型，也未测量账单。构建 release 版本后运行 `python3 examples/reuse.py` 即可复现。
+
 ### 如果客户端突然停止发送数据
 
 本地守护进程最多同时处理四个会话。主线程和另外三个工作线程共享一个 Unix 监听器，各自持有独立的数据库连接。四个会话都占用时，新连接会在操作系统队列中等待。单次空闲读取的超时为 30 秒，整个会话没有统一的截止时间。

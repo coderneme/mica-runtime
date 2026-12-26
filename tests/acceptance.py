@@ -551,6 +551,42 @@ class Acceptance(unittest.TestCase):
         self.assertEqual(client.tool("show", id="new")["summary"]["rows"], 12)
         self.assertEqual(client.tool("show", id="c")["summary"]["rows"], 6)
 
+    def test_analysis_per_pass(self):
+        from equality import REVIEW
+        from reuse import describe, reviews
+        from selection import waiting
+
+        other = "other.jsonl"
+        shutil.copyfile(self.fixture, self.inputs / other)
+        jobs = [dict(id="b", input=other), dict(id="a", input=self.fixture.name)]
+        calls = []
+
+        def analyze(data):
+            calls.append(data)
+            return describe(json.loads(data))
+
+        client = MCP(self.args)
+        self.addCleanup(client.close)
+        receipts = client.tool("batch", jobs=jobs, script=REVIEW, workers=1)["items"]
+
+        def page(name, **kwargs):
+            return client.tool(name, limit=1, **kwargs)
+
+        rows = list(reviews(waiting(page, receipts), analyze))
+        self.assertEqual(len(calls), 1)
+        self.assertEqual([(r["id"], text) for r, text in rows],
+                         [("a", "Check e2e in ci.jsonl"), ("b", "Check e2e in other.jsonl")])
+        self.assertNotEqual(rows[0][0]["request"], rows[1][0]["request"])
+        # A new pass has no cached result. Keep the two commits independent.
+        for row, text in reviews(waiting(page, receipts), analyze):
+            receipt = client.tool("resolve", id=row["id"], request=row["request"], answer=text)
+            self.assertTrue(receipt["committed"])
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(list(reviews(waiting(page, receipts), analyze)), [])
+        self.assertEqual(len(calls), 2)
+        for row, text in rows:
+            self.assertEqual(self.cli("show", row["id"])["answer"], text)
+
     def test_selected_receipts(self):
         from selection import selected, waiting
 

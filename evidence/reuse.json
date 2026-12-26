@@ -1,0 +1,169 @@
+{
+  "driver": "examples/reuse.py",
+  "version": "mica 0.14.0",
+  "binary_sha256": "0b284ee975638e8f39a26a95fd1d4faa727e88bd13e995a7d25ba3a64ae04404",
+  "platform": [
+    "Darwin",
+    "arm64"
+  ],
+  "python": "3.14.4",
+  "scope": "Synthetic skipped tests. Fresh MCP process and empty client cache per pass. Count compact JSON bytes passed into compute on misses. The direct path uses resident data. Four rotating in-memory timings include serialization and formatting, excluding MCP and verification. Only shared results are submitted, once per job. No model calls.",
+  "once": {
+    "phases": [
+      {
+        "jobs": 75,
+        "wrong_if_sharing_final_text": 63,
+        "methods": {
+          "direct": {
+            "payload_calls": 0,
+            "payload_bytes": 0,
+            "client_us": [
+              30.541,
+              27.042,
+              26.959,
+              26.791
+            ]
+          },
+          "each": {
+            "payload_calls": 75,
+            "payload_bytes": 12100,
+            "client_us": [
+              341.125,
+              353.334,
+              352.792,
+              351.833
+            ]
+          },
+          "full": {
+            "payload_calls": 75,
+            "payload_bytes": 14725,
+            "client_us": [
+              436.75,
+              412.792,
+              408.166,
+              407.125
+            ]
+          },
+          "shared": {
+            "payload_calls": 12,
+            "payload_bytes": 1936,
+            "client_us": [
+              226.833,
+              220.166,
+              219.083,
+              218.875
+            ]
+          }
+        }
+      }
+    ],
+    "verified": 100,
+    "distinct_replies": 75,
+    "local_matches": 75,
+    "manifest_bytes": 20355,
+    "duplicate_commits": 0,
+    "final_sha256": "1a41f86b6e9b14782ff6b6d505b3b58692153ec0b66c3d9ecfc99a7fe10ca7a4"
+  },
+  "restart": {
+    "phases": [
+      {
+        "jobs": 37,
+        "wrong_if_sharing_final_text": 31,
+        "methods": {
+          "direct": {
+            "payload_calls": 0,
+            "payload_bytes": 0,
+            "client_us": [
+              13.917,
+              12.458,
+              11.958,
+              13.125
+            ]
+          },
+          "each": {
+            "payload_calls": 37,
+            "payload_bytes": 5861,
+            "client_us": [
+              172.708,
+              160.958,
+              162.042,
+              172.709
+            ]
+          },
+          "full": {
+            "payload_calls": 37,
+            "payload_bytes": 7156,
+            "client_us": [
+              210.584,
+              188.917,
+              185.875,
+              199.75
+            ]
+          },
+          "shared": {
+            "payload_calls": 6,
+            "payload_bytes": 968,
+            "client_us": [
+              106.75,
+              105.042,
+              103.167,
+              107.875
+            ]
+          }
+        }
+      },
+      {
+        "jobs": 38,
+        "wrong_if_sharing_final_text": 28,
+        "methods": {
+          "direct": {
+            "payload_calls": 0,
+            "payload_bytes": 0,
+            "client_us": [
+              15.042,
+              13.125,
+              13.833,
+              13.833
+            ]
+          },
+          "each": {
+            "payload_calls": 38,
+            "payload_bytes": 6239,
+            "client_us": [
+              182.333,
+              171.25,
+              180.708,
+              181.625
+            ]
+          },
+          "full": {
+            "payload_calls": 38,
+            "payload_bytes": 7569,
+            "client_us": [
+              220.166,
+              197.834,
+              197.625,
+              210.292
+            ]
+          },
+          "shared": {
+            "payload_calls": 10,
+            "payload_bytes": 1630,
+            "client_us": [
+              122.834,
+              115.917,
+              123.75,
+              122.959
+            ]
+          }
+        }
+      }
+    ],
+    "verified": 100,
+    "distinct_replies": 75,
+    "local_matches": 75,
+    "manifest_bytes": 20355,
+    "duplicate_commits": 0,
+    "final_sha256": "1a41f86b6e9b14782ff6b6d505b3b58692153ec0b66c3d9ecfc99a7fe10ca7a4"
+  }
+}

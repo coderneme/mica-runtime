@@ -85,7 +85,7 @@ uname -sm
 if [ "$extended" = false ]; then
     python3 tests/readme.py Walkthrough.test_local_links_and_json Walkthrough.test_independent_reports Walkthrough.test_batch_submission \
         Walkthrough.test_selected_receipts Walkthrough.test_recorded_benchmark_and_script \
-        Walkthrough.test_recorded_equality Walkthrough.test_recorded_many Walkthrough.test_recorded_once Walkthrough.test_recorded_columns Walkthrough.test_recorded_streaks Walkthrough.test_reply_steps Walkthrough.test_recorded_resume \
+        Walkthrough.test_recorded_equality Walkthrough.test_recorded_many Walkthrough.test_recorded_once Walkthrough.test_recorded_columns Walkthrough.test_recorded_streaks Walkthrough.test_reply_steps Walkthrough.test_recorded_reuse Walkthrough.test_recorded_resume \
         Walkthrough.test_recorded_pair Walkthrough.test_recorded_leaders Walkthrough.test_rare_failure Walkthrough.test_replay_and_diagram
     python3 tests/scheduling.py Scheduling.test_deadline_persistence_replay_and_conflict \
         Scheduling.test_expired_replies_are_not_accepted
@@ -99,7 +99,7 @@ if [ "$extended" = false ]; then
         Acceptance.test_text_selection Acceptance.test_record_columns Acceptance.test_failure_streaks Acceptance.test_count_and_duration \
         Acceptance.test_duration_filter \
         Acceptance.test_batch_shares_scans_not_decisions Acceptance.test_mcp_tool_contract Acceptance.test_mcp_batch \
-        Acceptance.test_selected_receipts Acceptance.test_pending_detail_cursor Acceptance.test_pending_detail_bytes
+        Acceptance.test_analysis_per_pass Acceptance.test_selected_receipts Acceptance.test_pending_detail_cursor Acceptance.test_pending_detail_bytes
     python3 examples/peak_batch.py
     echo 'Daily checks passed. Extended trials and benchmarks were not run.'
     exit 0

@@ -381,6 +381,32 @@ class Walkthrough(unittest.TestCase):
                 if field == "replay_ms":
                     self.assertIn(f"{100 * (1 - median(y) / median(x)):.1f}%", doc)
 
+    def test_recorded_reuse(self):
+        data = json.loads(read("evidence/reuse.json"))
+        a, b = data["once"], data["restart"]
+        self.assertEqual(a["final_sha256"], b["final_sha256"])
+        for result in (a, b):
+            self.assertEqual((result["verified"], result["distinct_replies"],
+                              result["local_matches"], result["duplicate_commits"]), (100, 75, 75, 0))
+        whole, = a["phases"]
+        first, last = b["phases"]
+        self.assertEqual([p["jobs"] for p in (whole, first, last)], [75, 37, 38])
+        self.assertEqual(whole["wrong_if_sharing_final_text"], 63)
+        for phase, calls, size in ((whole, 12, 1936), (first, 6, 968), (last, 10, 1630)):
+            modes = phase["methods"]
+            self.assertEqual((modes["shared"]["payload_calls"], modes["shared"]["payload_bytes"]),
+                             (calls, size))
+            for name in ("each", "full"):
+                self.assertEqual(modes[name]["payload_calls"], phase["jobs"])
+        for name in DOCUMENTS[:2]:
+            doc = read(name)
+            self.assertIn(f'python3 {data["driver"]}', doc)
+            self.assertIn('reviews(waiting(client.tool, receipts), analyze)', doc)
+            for mode in whole["methods"].values():
+                self.assertEqual(len(mode["client_us"]), 4)
+                self.assertIn(f'| {mode["payload_calls"]} | {mode["payload_bytes"]:,} | '
+                              f'{median(mode["client_us"]):.1f} µs |', doc)
+
     def test_recorded_resume(self):
         record = json.loads(read("evidence/resume.json"))
         self.assertEqual((record["jobs"], record["first_commits"], record["distinct_answers"]),

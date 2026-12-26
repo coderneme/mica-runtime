@@ -377,6 +377,44 @@ for row in waiting(client.tool, receipts):
 
 `waiting` matches both `id` and `request`, yields in ID order and follows the cursor after you finish a page. It skips other batches and does no lookups for missing IDs. Use `selected` when you also need terminal results. A page is a read. It gives no exclusive claim on a job. Another caller or a reply that never reached local storage can still lead to repeated external work.
 
+### Can two jobs share an analysis?
+
+Two reports both say that `cart` was skipped once. The replies must say `Check cart in run-74.jsonl` and `Check cart in run-85.jsonl`. Sharing the entire reply by summary would name the wrong file **63 times in 75 replies** in this [synthetic batch](examples/streaks.py).
+
+For a local list, run [skipped.mica](examples/skipped.mica) with `run --manifest` and format the matching items directly. This reproduced all 75 texts without creating a database. For a stored batch, the [example client](examples/reuse.py) can reuse a pure calculation of the summary bytes within one pass. It adds each filename afterwards and uses the job's own receipt.
+
+Use fresh job IDs in `jobs`. [REVIEW](examples/equality.py) adds a wait to the skipped-test script. The existing stdio client supplies `client.tool`.
+
+```python
+import json
+from equality import REVIEW
+from reuse import describe, reviews
+from selection import waiting
+
+def analyze(data):
+    return describe(json.loads(data))
+
+batch = client.tool("batch", jobs=jobs, script=REVIEW, workers=1)
+if batch["errors"]:
+    raise ValueError(batch["items"])
+receipts = batch["items"]
+for row, text in reviews(waiting(client.tool, receipts), analyze):
+    client.tool("resolve", id=row["id"], request=row["request"], answer=text)
+```
+
+Use this only when the bytes fully determine the result and reuse is allowed across those jobs. If the filename, instructions or policy change the analysis, include that context in the calculation and its key or process each job separately. The example keeps up to 100 entries per pass. Mica stores each reply separately.
+
+| 75 texts · Python 3.14.4 | Calls with JSON | JSON bytes consumed | Client time |
+| --- | ---: | ---: | ---: |
+| Format in memory | 0 | 0 | 27.0 µs |
+| Pass each summary | 75 | 12,100 | 352.3 µs |
+| Reuse by summary and filename | 75 | 14,725 | 410.5 µs |
+| Reuse analysis, then add filename | 12 | 1,936 | 219.6 µs |
+
+Direct formatting was fastest. The last method still encoded 75 summaries but passed only 12 into the local function. Saving 37 replies and restarting with an empty cache took 6 calls before exit and 10 for the remaining 38 jobs. All 100 final records matched the uninterrupted run. Replaying 75 replies committed none twice.
+
+[Four rounds](evidence/reuse.json) rotated the order. Times are medians for in-memory serialization and formatting on macOS arm64, excluding scanning, MCP, storage and verification. Bytes count inputs to the local function. There were no model calls or billing measurements. Reproduce with `python3 examples/reuse.py` after a release build.
+
 ### What if a client goes quiet?
 
 A local daemon handles up to four sessions at a time. The calling thread and three more workers accept connections from the same Unix listener. Each has its own database connection. When all four are occupied, later clients wait in the OS queue. A 30-second socket read timeout limits idle reads. There is no deadline for an entire session.

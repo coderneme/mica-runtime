@@ -15,6 +15,8 @@ from streaks import reports, resume
 
 MODES = ["equals", "ci", "python"]
 SOURCE = (HERE / "skipped.mica").read_text()
+REVIEW = SOURCE.replace("return report(run, tests)",
+                        "reply = await llm.analyze(tests)\nreturn report(run, tests, reply)")
 
 
 def prepare(home, blobs):
@@ -77,8 +79,7 @@ def compare(home, blobs):
 def review(home, jobs, path, failed, skipped):
     # Only matching reports should ask for a reply. Each process exits normally.
     script = home / "review.mica"
-    script.write_text(SOURCE.replace("return report(run, tests)",
-                      "reply = await llm.analyze(tests)\nreturn report(run, tests, reply)"))
+    script.write_text(REVIEW)
     args = [BIN, "--home", home]
     batch, stats = run_batch([*args, "batch", path, "--workers", "4", "--script", script])
     check((batch["created"], batch["errors"], batch["input_scans"], batch["scan_workers"])
