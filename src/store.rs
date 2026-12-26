@@ -171,24 +171,40 @@ impl Store {
         ttl: Option<u64>,
     ) -> Result<Value> {
         let key = request_key(job, &data.input_digest, source, ttl);
-        let tx = self
-            .db
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        Self::prepare_write(&tx)?;
-        let current: Option<(String, String)> = tx
-            .query_row(
-                "SELECT request,phase FROM visible_jobs WHERE id=?1",
-                [&job.id],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .optional()?;
-        if let Some((previous, state)) = current {
+        // Read the receipt and pending expirations in the same snapshot.
+        // A matching request never changes, but a waiting job can expire.
+        let replay = |db: &Connection| -> Result<Option<(Value, bool)>> {
+            let current: Option<(String, String, bool)> = db
+                .prepare_cached(
+                    "SELECT request, phase, EXISTS(
+                         SELECT 1 FROM jobs WHERE state='waiting' AND expires_ms <=
+                             CAST(unixepoch('subsec') * 1000 AS INTEGER)
+                     ) FROM visible_jobs WHERE id=?1",
+                )?
+                .query_row([&job.id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+                .optional()?;
+            let Some((previous, state, due)) = current else {
+                return Ok(None);
+            };
             ensure!(
                 previous == key,
                 "job already exists with different input or program"
             );
+            let receipt = json!({"id":job.id,"created":false,"state":state,"request":key});
+            Ok(Some((receipt, due)))
+        };
+        if let Some((receipt, false)) = replay(&self.db)? {
+            return Ok(receipt);
+        }
+
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        Self::prepare_write(&tx)?;
+        // A peer may have inserted this ID, or the expiry sweep changed it.
+        if let Some((receipt, _)) = replay(&tx)? {
             tx.commit()?;
-            return Ok(json!({"id":job.id,"created":false,"state":state,"request":key}));
+            return Ok(receipt);
         }
         let count: i64 = tx.query_row("SELECT count(*) FROM jobs", [], |r| r.get(0))?;
         ensure!(
@@ -478,6 +494,59 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn submission_replay_and_expiry() -> Result<()> {
+        use std::cell::Cell;
+        thread_local! { static WRITES: Cell<usize> = const { Cell::new(0) }; }
+
+        let mut store =
+            Store::from_connection(Path::new(""), Connection::open_in_memory()?, Duration::ZERO)?;
+        // Count transaction starts on this test database only, after migration.
+        store.db.trace(Some(|sql| {
+            if sql.starts_with("BEGIN IMMEDIATE") {
+                WRITES.set(WRITES.get() + 1);
+            }
+        }));
+        let data = Evidence {
+            summary: "{}".into(),
+            input_digest: "same".into(),
+            waiting: true,
+        };
+        let submit = |store: &mut Store, id: &str| {
+            let job = Job {
+                id: id.into(),
+                input: "ci.jsonl".into(),
+            };
+            store.persist(&job, &data, plan::DEFAULT, Some(600))
+        };
+        let mut first = submit(&mut store, "a")?;
+        assert_eq!(first["created"], true);
+        assert_eq!(WRITES.get(), 1);
+        first["created"] = false.into();
+        assert_eq!(submit(&mut store, "a")?, first);
+        assert_eq!(WRITES.get(), 1);
+
+        // An unrelated deadline is still observed on a successful replay.
+        submit(&mut store, "b")?;
+        store
+            .db
+            .execute("UPDATE jobs SET expires_ms=0 WHERE id='b'", [])?;
+        assert_eq!(submit(&mut store, "a")?, first);
+        assert_eq!(WRITES.get(), 3);
+        assert_eq!(submit(&mut store, "b")?["state"], "expired");
+        assert_eq!(WRITES.get(), 3);
+
+        // The replayed job can itself be due. Never return the pre-sweep state.
+        store
+            .db
+            .execute("UPDATE jobs SET expires_ms=0 WHERE id='a'", [])?;
+        first["state"] = "expired".into();
+        assert_eq!(submit(&mut store, "a")?, first);
+        assert_eq!(submit(&mut store, "a")?, first);
+        assert_eq!(WRITES.get(), 4);
+        Ok(())
+    }
 
     #[test]
     fn replay_does_not_touch_other_jobs() -> Result<()> {

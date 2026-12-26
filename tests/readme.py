@@ -48,6 +48,7 @@ class Walkthrough(unittest.TestCase):
         self.assertEqual((rates["jobs_verified"], rates["different_order_from_failure_count"],
                           rates["without_failures"]), (100, 9, 16))
         recovery = json.loads(read("evidence/recovery.json"))
+        retries = json.loads(read("evidence/resubmit.json"))
         signatures = json.loads(read("evidence/scan-cost.json"))
         pages = json.loads(read("evidence/page-cost.json"))
         retention = json.loads(read("evidence/retention.json"))
@@ -62,6 +63,18 @@ class Walkthrough(unittest.TestCase):
             self.assertIn(f'{rates["batch_peak_rss_mib"]:.3f} MiB', doc)
             self.assertIn("ci.by_failure_rate(rows, 2)", doc)
             self.assertIn("ci.at_least_ms(failed, 80)", doc)
+            for stage, created in (("first", 100), ("replay", 0), ("mixed", 63)):
+                sample = retries["measurements"]["samples"][stage]
+                self.assertEqual((sample["created"], sample["input_scans"]), (created, 1))
+                versions = ("0.7.2", "0.7.3")
+                old, new = (sample[v] for v in versions)
+                writes = [retries["builds"][v]["write_transactions"][stage] for v in versions]
+                self.assertEqual(writes, [100, created])
+                row = (f'| {created} | {writes[0]} → {writes[1]} | '
+                       f'{median(old["wall_ms"]):.2f} → {median(new["wall_ms"]):.2f} ms | '
+                       f'{median(old["batch_peak_rss_mib"]):.2f} → '
+                       f'{median(new["batch_peak_rss_mib"]):.2f} MiB |')
+                self.assertIn(row, doc)
             for shape in signatures["shapes"].values():
                 summary = shape["summary"]
                 self.assertEqual(summary["rows"], 512)

@@ -1,0 +1,157 @@
+{
+  "driver": "examples/resubmit.py",
+  "baseline": "128c8baedc9ea4196ba1a639c6876d52629f2965",
+  "platform": "Darwin arm64",
+  "rustc": "1.92.0",
+  "scope": "One 100-job CLI batch per stage, including startup and exit. One worker reads examples/ci.jsonl once. Home creation, 37-job setup, Python and verification are outside each sample.",
+  "stages": {
+    "first": "100 new",
+    "replay": "Same 100 IDs after a normal exit",
+    "mixed": "Separate home with 37 existing and 63 new IDs"
+  },
+  "checks": "Every job receipt checked in order, with 100 distinct requests and identical pending tickets on restart. No deadlines or model calls.",
+  "count_method": "Separate builds printed one line on entry to Store::prepare_write after BEGIN IMMEDIATE. Count only the measured batch, excluding initialization and seeding. No row changes inferred from transaction counts.",
+  "builds": {
+    "0.7.2": {
+      "binary_sha256": "2e46cb483ef3ad92327460253601206de34d4d314d7dbe6ac7a565d5e630e646",
+      "counting_binary_sha256": "02dc987f652134c14b2395d2f9197d3541da2fc7e5b62f95a6eb9d08318816fb",
+      "write_transactions": {
+        "first": 100,
+        "replay": 100,
+        "mixed": 100
+      }
+    },
+    "0.7.3": {
+      "binary_sha256": "175e12c30ff094862cd7d777753161e95be0960a50161efbe45fd0c19c5fb8df",
+      "counting_binary_sha256": "3b47a61777f698d3d99d152eadd95da8c493559ff68c4426a33841f20da1027d",
+      "write_transactions": {
+        "first": 100,
+        "replay": 0,
+        "mixed": 63
+      }
+    },
+    "0.7.3-cache-insert": {
+      "binary_sha256": "1ff36ee9179f022f7e5bb5026dea09c44351eb74d80caddc089d6f7808a5b915"
+    }
+  },
+  "measurements": {
+    "round_order": "Run each listed build once per round. Reverse order in rounds 2 and 4. No samples removed.",
+    "build_order": [
+      "0.7.2",
+      "0.7.3"
+    ],
+    "samples": {
+      "first": {
+        "created": 100,
+        "input_scans": 1,
+        "0.7.2": {
+          "wall_ms": [65.952, 53.677, 55.473, 51.06],
+          "cpu_ms": [51.895, 45.769, 46.943, 42.762],
+          "batch_peak_rss_mib": [4.141, 4.172, 4.156, 4.141]
+        },
+        "0.7.3": {
+          "wall_ms": [57.061, 59.116, 56.578, 53.526],
+          "cpu_ms": [48.839, 49.495, 45.909, 43.943],
+          "batch_peak_rss_mib": [4.172, 4.25, 4.172, 4.156]
+        }
+      },
+      "replay": {
+        "created": 0,
+        "input_scans": 1,
+        "0.7.2": {
+          "wall_ms": [13.855, 13.438, 13.84, 12.483],
+          "cpu_ms": [11.952, 11.56, 12.088, 10.859],
+          "batch_peak_rss_mib": [4.125, 4.094, 4.125, 4.109]
+        },
+        "0.7.3": {
+          "wall_ms": [11.767, 12.474, 10.854, 12.482],
+          "cpu_ms": [9.967, 10.431, 9.238, 10.467],
+          "batch_peak_rss_mib": [4.031, 4.0, 3.984, 3.969]
+        }
+      },
+      "mixed": {
+        "created": 63,
+        "input_scans": 1,
+        "0.7.2": {
+          "wall_ms": [39.087, 37.903, 39.086, 39.947],
+          "cpu_ms": [32.959, 32.218, 33.063, 33.216],
+          "batch_peak_rss_mib": [4.25, 4.172, 4.172, 4.203]
+        },
+        "0.7.3": {
+          "wall_ms": [39.063, 40.269, 38.975, 39.343],
+          "cpu_ms": [32.419, 33.356, 32.393, 32.015],
+          "batch_peak_rss_mib": [4.219, 4.219, 4.25, 4.203]
+        }
+      }
+    }
+  },
+  "insert_trial": {
+    "round_order": "Run each listed build once per round. Reverse order in rounds 2 and 4. No samples removed.",
+    "build_order": [
+      "0.7.2",
+      "0.7.3",
+      "0.7.3-cache-insert"
+    ],
+    "samples": {
+      "first": {
+        "created": 100,
+        "input_scans": 1,
+        "0.7.2": {
+          "wall_ms": [52.863, 54.488, 52.588, 54.539],
+          "cpu_ms": [44.132, 46.526, 45.585, 43.919],
+          "batch_peak_rss_mib": [4.172, 4.188, 4.156, 4.141]
+        },
+        "0.7.3": {
+          "wall_ms": [49.641, 51.887, 51.127, 54.18],
+          "cpu_ms": [42.39, 43.837, 44.138, 44.437],
+          "batch_peak_rss_mib": [4.172, 4.188, 4.172, 4.156]
+        },
+        "0.7.3-cache-insert": {
+          "wall_ms": [52.481, 52.913, 52.897, 56.91],
+          "cpu_ms": [44.633, 44.927, 43.621, 47.274],
+          "batch_peak_rss_mib": [4.203, 4.266, 4.266, 4.266]
+        }
+      },
+      "replay": {
+        "created": 0,
+        "input_scans": 1,
+        "0.7.2": {
+          "wall_ms": [12.1, 14.152, 13.032, 12.033],
+          "cpu_ms": [10.445, 12.185, 11.258, 10.587],
+          "batch_peak_rss_mib": [4.094, 4.109, 4.125, 4.109]
+        },
+        "0.7.3": {
+          "wall_ms": [12.057, 10.884, 11.191, 10.357],
+          "cpu_ms": [10.216, 9.131, 9.62, 8.712],
+          "batch_peak_rss_mib": [4.0, 3.984, 4.031, 3.953]
+        },
+        "0.7.3-cache-insert": {
+          "wall_ms": [11.714, 11.317, 11.922, 12.586],
+          "cpu_ms": [9.768, 9.559, 10.026, 10.677],
+          "batch_peak_rss_mib": [4.0, 4.0, 4.031, 4.047]
+        }
+      },
+      "mixed": {
+        "created": 63,
+        "input_scans": 1,
+        "0.7.2": {
+          "wall_ms": [40.729, 39.827, 38.696, 41.748],
+          "cpu_ms": [34.75, 33.435, 33.02, 33.755],
+          "batch_peak_rss_mib": [4.156, 4.172, 4.219, 4.172]
+        },
+        "0.7.3": {
+          "wall_ms": [37.117, 38.531, 38.729, 40.29],
+          "cpu_ms": [31.723, 32.457, 32.237, 31.962],
+          "batch_peak_rss_mib": [4.172, 4.188, 4.172, 4.219]
+        },
+        "0.7.3-cache-insert": {
+          "wall_ms": [39.671, 38.294, 41.432, 37.794],
+          "cpu_ms": [32.909, 32.207, 33.617, 31.479],
+          "batch_peak_rss_mib": [4.219, 4.234, 4.25, 4.297]
+        }
+      }
+    },
+    "change": "Compare a third build that also prepares INSERT via prepare_cached instead of execute. Only the lookup is cached in the released code."
+  },
+  "limitations": "One machine and small files. Timing varies. An earlier instrumented trial was excluded before measuring the release builds. These are process peaks, not host memory or physical disk writes."
+}

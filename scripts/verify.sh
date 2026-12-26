@@ -44,7 +44,7 @@ case "$mode" in
             stream::tests::longest_run_is_not_the_total stream::tests::peak_ties_and_limits \
             stream::tests::failure_rates stream::tests::close_rates \
             stream::tests::duration_filter_precedes_grouping stream::tests::signature_storage \
-            store::tests::replay_does_not_touch_other_jobs
+            store::tests::replay_does_not_touch_other_jobs store::tests::submission_replay_and_expiry
     fi
     python3 scripts/notices.py | cmp - THIRD_PARTY_NOTICES.txt
     cargo build --locked --release --bin mica --example control

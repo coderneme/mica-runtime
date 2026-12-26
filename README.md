@@ -8,7 +8,7 @@
 
 What happens if the agent loses its connection after reply **37** and retries **all 100**? Mica keeps the first 37 answers and commits the remaining 63. You can run that experiment on your own machine.
 
-**v0.7.2** · Experimental · Local CLI and MCP over stdio · No API key required
+**v0.7.3** · Experimental · Local CLI and MCP over stdio · No API key required
 
 ## Quickstart
 
@@ -217,6 +217,18 @@ In the v0.3.1 [regression test](src/protocol.rs), three clients stop in the midd
 
 ## Benchmarks
 
+**v0.7.3 · When does resubmitting 100 jobs need a write?** [Submission](src/store.rs) still scans the input to detect changes. A single database snapshot tells Mica whether the request matches and whether any waiting job is due. A match with no pending expirations returns the stored receipt immediately. For a new ID or a pending expiration, Mica opens a write transaction, records expirations and checks the ID again.
+
+| 100 jobs per batch | Created | Write transactions · v0.7.2 → v0.7.3 | Elapsed | Peak RSS |
+| --- | ---: | ---: | ---: | ---: |
+| First submission | 100 | 100 → 100 | 54.58 → 56.82 ms | 4.15 → 4.17 MiB |
+| Same manifest again | 0 | 100 → 0 | 13.64 → 12.12 ms | 4.12 → 3.99 MiB |
+| 37 already present | 63 | 100 → 63 | 39.09 → 39.20 ms | 4.19 → 4.22 MiB |
+
+[Four paired rounds](evidence/resubmit.json) alternated builds on macOS arm64 without deadlines. One worker scanned one six-row file per batch. Medians cover the CLI from startup to exit, excluding Python, setup and checks after restart. Replay saved 1.52 ms and first submission cost 2.24 ms more. A second comparison reversed the first-submission ordering and found no consistent benefit from also caching the insert statement. Transaction counts cannot tell us how many physical writes took place.
+
+Run `python3 examples/resubmit.py` with `MICA_BIN` pointing to each release binary, alternating the order. The baseline is commit `128c8ba`. The [driver](examples/resubmit.py) checks every receipt and the pending queue after restart. To verify transaction counts separately, log each entry into `Store::prepare_write` in a counting build. Count only the 100-job batches, excluding initialization and the 37-job setup. Time builds without that logging.
+
 **v0.7.2 · How many times should a scan copy the same test name?** The [scanner](src/stream.rs) borrows unescaped names from the current line and copies one only when it creates a group. It still validates every row. After the scan it selects the top groups and sorts just those, breaking ties by name.
 
 | 512 rows per input | Matched | Groups | Owned name strings (inferred) · v0.7.1 → v0.7.2 | Median per scan |
@@ -324,7 +336,7 @@ sh scripts/verify.sh source
 
 For extended measurement reports, the local runner takes `--extended source NEW_REPORT_DIR`. The [strict Linux runner](scripts/cloud.sh) takes `--extended NEW_REPORT_DIR source`. Both require the explicit flag before a report directory. The Linux runner requires Unix socket support, records the host and checksums, and [checks the measurements](scripts/summarize.py) against the executable. A daily pass provides no evidence for these trials.
 
-| Platform | Evidence available for v0.7.2 |
+| Platform | Evidence available for v0.7.3 |
 | --- | --- |
 | macOS arm64 · Rust 1.92 | Daily CLI, stdio and clean restart verified. Extended checks have not been repeated for this version. |
 | Linux x86_64 · musl | Native Linux and cloud verification are pending. |
@@ -343,7 +355,7 @@ mica_demo status
 
 **One scan per filename.** A batch runs one script. Jobs naming the same file share its scan result for that batch only. Different names get separate scans even when the bytes match. Each job keeps its own request, deadline, saved summary and decision. Receipts follow manifest order. A later batch reads the files again.
 
-Each item commits independently. If some fail, `batch` exits with code `2` and reports per-item errors. Fix the failures and retry the manifest. Unchanged successes return `created: false`. A second submission with the same ID must preserve the input filename, file contents, script source and TTL. Use a fresh ID when any of them changes.
+Each new job commits independently. If some fail, `batch` exits with code `2` and reports per-item errors. Fix the failures and retry the manifest. Unchanged successes return `created: false`. A second submission with the same ID must preserve the input filename, file contents, script source and TTL. Use a fresh ID when any of them changes.
 
 Up to four [scan slots](src/slots.rs) are shared across processes using the same home. `worker_limit` reports the initial grant, which can be partial. Unused slots are released before scanning. `scan_workers` counts the threads started and `input_scans` counts attempted scans, including failures. If all slots are busy, the default wait is five seconds. Use the global option `--slot-wait-ms 0` to fail immediately or set up to 60,000 ms. Waiting jobs consume no slots. Other homes, client processes and model requests have separate resource needs.
 
@@ -407,7 +419,7 @@ To preview reclamation, run `mica_demo prune-input ci.jsonl` after every job usi
 
 [Inspect the storage code](src/storage.rs) · [Run the failure tests](tests/storage.py) · [Replay a full database](scripts/storage_trial.py)
 
-**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with v0.7.2 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.7.2 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
+**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with v0.7.3 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.7.3 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
 
 ## Roadmap
 
