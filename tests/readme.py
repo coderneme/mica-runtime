@@ -240,6 +240,38 @@ class Walkthrough(unittest.TestCase):
         self.assertEqual(len(cells.findall("{*}circle")), 63)
         self.assertEqual(len(cells), 100)
 
+    def test_recorded_pair(self):
+        data = json.loads(read("evidence/paired.json"))
+        orders = data["subsequent_orders"]
+        self.assertEqual(len(set(map(tuple, orders))), 6)
+        for order in orders:
+            self.assertEqual(sorted(order), ["mica", "retain", "stream"])
+        for name in DOCUMENTS[:2]:
+            doc = read(name)
+            self.assertIn(f'python3 {data["driver"]}', doc)
+            for shape in data["shapes"].values():
+                self.assertEqual((shape["jobs"], shape["different_leaders"]), (100, 86))
+                for field in ("rows", "input_bytes", "summary_bytes", "snapshot_bytes"):
+                    self.assertIn(f'{shape[field]:,}', doc)
+                for mode, result in shape["methods"].items():
+                    runs = result["runs"]
+                    self.assertEqual(len(runs), len(orders))
+                    size = result["first"]["store_bytes"]
+                    self.assertTrue(all(r["store_bytes"] == size for r in runs))
+                    if shape["copies"] == 1:
+                        self.assertIn(f'{result["first"]["save"]["wall_ms"]:.3f} ms', doc)
+                    if mode == "mica":
+                        self.assertIn(f'{size:,}', doc)
+                        self.assertIn(f'{median(r["retry"]["wall_ms"] for r in runs):.2f} ms', doc)
+                    else:
+                        self.assertEqual(size, shape["snapshot_bytes"])
+                    cells = [f'{median(r[stage][key] for r in runs):{fmt}} {unit}'
+                             for stage in ("save", "read")
+                             for key, fmt, unit in (("wall_ms", ".2f", "ms"),
+                                                    ("cpu_ms", ".2f", "ms"),
+                                                    ("peak_rss_mib", ".3f", "MiB"))]
+                    self.assertIn("| " + " | ".join(cells) + " |", doc)
+
     def test_recorded_leaders(self):
         data = json.loads(read("evidence/leaders.json"))
         results = data["comparison"]

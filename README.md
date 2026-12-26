@@ -266,6 +266,29 @@ In the v0.3.1 [regression test](src/protocol.rs), three clients stop in the midd
 
 ## Benchmarks
 
+### When is one JSON file enough?
+
+**For a one-off report, stream the input and save one JSON file.** On 100 small reports that took 15.66 ms. Mica took 49.94 ms to save the same answers with a request key and a waiting state for each job. Reading them back took 8.56 and 9.70 ms respectively. Use Mica when jobs need to accept replies independently.
+
+Each method found both the most frequent failure and the one with the largest total duration. They differed on 86 of 100 synthetic reports. After a normal exit the [driver](examples/paired.py) removed its input copies and manifest. A fresh process returned all 100 records. We checked each ID, filename and full summary against an independent Python count.
+
+| Input rows | Method | Save | Save CPU | Save peak RSS | Read | Read CPU | Read peak RSS |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2,199 | Stream | 15.66 ms | 9.49 ms | 2.282 MiB | 8.56 ms | 6.87 ms | 1.641 MiB |
+| 2,199 | Keep input | 16.02 ms | 9.23 ms | 2.461 MiB | 7.63 ms | 6.11 ms | 1.641 MiB |
+| 2,199 | Mica | 49.94 ms | 47.88 ms | 4.531 MiB | 9.70 ms | 8.05 ms | 3.946 MiB |
+| 35,184 | Stream | 24.66 ms | 17.98 ms | 2.328 MiB | 8.13 ms | 6.60 ms | 1.641 MiB |
+| 35,184 | Keep input | 24.21 ms | 17.64 ms | 4.797 MiB | 8.02 ms | 6.36 ms | 1.641 MiB |
+| 35,184 | Mica | 50.88 ms | 60.69 ms | 4.531 MiB | 9.56 ms | 7.93 ms | 3.984 MiB |
+
+Repeating each file 16 times grew the input from 143,866 to 2,301,856 bytes. The same groups still won. Compact summaries grew from 22,282 to 23,151 bytes. The [two Rust controls](examples/control.rs) wrote and synced a single file of 27,283 or 28,152 bytes including IDs and filenames, then copied it directly to stdout on restart. Mica committed each job separately. Its main database occupied 81,920 bytes in both cases. Reading two preplanned MCP pages also restored the keys and states.
+
+**Most of the gap was in creating jobs.** After restoring the inputs, resubmitting the unchanged Mica batch still scanned all 100 files and created zero jobs. It took 13.05 ms and 26.60 ms. This comparison includes schema creation, new records and other differences on the initial path. It cannot isolate the cost of a single SQLite write.
+
+[Every observation](evidence/paired.json) covers one process from launch to exit on macOS arm64 with one scan slot. Save and read show elapsed time. Each method used a fresh directory. The table gives medians over all six method orders after a separate first pass per input size. The first small saves took 774.852 ms for streaming, 17.714 ms for retaining input with the same binary, and 521.786 ms for Mica. Caches were uncontrolled. The cause of the slow starts is unknown. The measurements exclude setup and client checks. No model was called.
+
+Reproduce with `cargo build --offline --release --locked --bin mica --example control` and `python3 examples/paired.py`.
+
 ### Which jobs should I read by ID?
 
 **For ten scattered jobs, reading by ID transferred 86% fewer bytes than paging and fetching the missing jobs.** For all 100, paging took five calls and transferred 22% fewer bytes. Of 100 synthetic jobs, 98 were waiting, one was done and one was cancelled. The selections of 10, 50, 80 and 100 all reached the last page and included both finished jobs. Each needed the same three pages of 43, 43 and 12 items plus two lookups.

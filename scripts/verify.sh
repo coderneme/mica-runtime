@@ -81,7 +81,7 @@ uname -sm
 if [ "$extended" = false ]; then
     python3 tests/readme.py Walkthrough.test_local_links_and_json Walkthrough.test_independent_reports Walkthrough.test_batch_submission \
         Walkthrough.test_selected_receipts Walkthrough.test_recorded_benchmark_and_script \
-        Walkthrough.test_recorded_leaders Walkthrough.test_rare_failure Walkthrough.test_replay_and_diagram
+        Walkthrough.test_recorded_pair Walkthrough.test_recorded_leaders Walkthrough.test_rare_failure Walkthrough.test_replay_and_diagram
     python3 tests/scheduling.py Scheduling.test_deadline_persistence_replay_and_conflict \
         Scheduling.test_expired_replies_are_not_accepted
     python3 tests/storage.py Storage.test_invalid_configuration_is_atomic \
