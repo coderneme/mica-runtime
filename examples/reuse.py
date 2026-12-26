@@ -21,9 +21,11 @@ def describe(summary):
     top = summary["top"]
     text = "Check " + ", ".join(g["key"] for g in top)
     if len(top) < summary["groups"]:
-        visible = sum(g["count"] for g in top)
-        text += (f' (showing {len(top)} of {summary["groups"]} groups'
-                 f' and {visible} of {summary["matched"]} matches)')
+        text += f' (showing {len(top)} of {summary["groups"]} groups'
+        if "count_by" in summary:
+            visible = sum(g["count"] for g in top)
+            text += f' and {visible} of {summary["matched"]} matches'
+        text += ")"
     return text
 
 

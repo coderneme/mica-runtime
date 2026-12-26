@@ -12,6 +12,7 @@ import unittest
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "examples"))
 BIN = Path(os.environ.get("MICA_BIN", ROOT / "target/release/mica")).resolve()
 DOCUMENTS = ("README.md", "README.zh-CN.md", "CONTRIBUTING.md")
 FENCE = chr(96) * 3
@@ -239,6 +240,88 @@ class Walkthrough(unittest.TestCase):
         self.assertEqual(len(cells.findall("{*}rect")), 37)
         self.assertEqual(len(cells.findall("{*}circle")), 63)
         self.assertEqual(len(cells), 100)
+
+    def test_size_batch(self):
+        from hashlib import sha256
+        from statistics import median
+        from size_batch import fixtures
+        from sum_files import summarize
+        from independent import encode
+
+        data = json.loads(read("evidence/size-batch.json"))
+        with tempfile.TemporaryDirectory() as tmp:
+            jobs, expected, _ = fixtures(Path(tmp))
+            for job in jobs:
+                with (Path(tmp) / "inputs" / job["input"]).open("rb") as lines:
+                    self.assertEqual(summarize(lines), expected[job["id"]])
+            wanted = [dict(**j, summary=expected[j["id"]]) for j in jobs]
+            raw = encode(dict(input_scans=len(jobs), items=wanted)) + b"\n"
+            self.assertEqual(sha256(raw).hexdigest(), data["stdout_sha256"])
+        checked = data["verified"]
+        self.assertEqual(len(jobs), 100)
+        self.assertEqual((checked["verified"], checked["distinct_answers"]), (100, 100))
+        self.assertEqual((checked["preserved"], checked["new_commits"],
+                          checked["duplicate_commits"]), (37, 63, 0))
+        self.assertEqual(checked["summary_bytes"], sum(len(encode(s)) for s in expected.values()))
+        for name in DOCUMENTS[:2]:
+            doc = read(name)
+            self.assertIn(f'python3 {data["driver"]}', doc)
+            self.assertIn(f'{len(raw):,}', doc)
+            for mode, runs in data["samples"].items():
+                self.assertEqual(len(runs), 3)
+                if mode == "stored":
+                    for sample in runs:
+                        self.assertIn(f'{sample["db_bytes_after_replay"]:,}', doc)
+                    runs = [s["batch"] for s in runs]
+                else:
+                    self.assertTrue(all(s["stdout_bytes"] == len(raw) for s in runs))
+                rss = "batch_peak_rss_mib" if mode == "stored" else "peak_rss_mib"
+                self.assertIn(f'{median(s["wall_ms"] for s in runs):.3f} ms', doc)
+                self.assertIn(f'{median(s[rss] for s in runs):.3f} MiB', doc)
+
+    def test_script_tasks(self):
+        from hashlib import sha256
+        from statistics import median
+        from tasks import cases
+
+        data = json.loads(read("evidence/tasks.json"))
+        questions = (ROOT / "examples/tasks.json").read_bytes()
+        self.assertEqual(sha256(questions).hexdigest(), data["questions_sha256"])
+        self.assertEqual(data["reference_passes"], 30)
+        self.assertEqual(data["model_calls"], 0)
+        self.assertIsNone(data["first_try_accuracy"])
+        self.assertIsNone(data["generation_tokens"])
+        results = data["results"]
+        self.assertEqual(len(results), 30)
+        self.assertEqual(len({row["script"] for row in results}), 30)
+        self.assertEqual(sum("sum_by" in row["summary"] for row in results), 14)
+        self.assertEqual(sum("only_key" in row["summary"] for row in results), 8)
+        self.assertEqual(data["max_run_rss_mib"], max(r["peak_rss_mib"] for r in results))
+        self.assertEqual(data["run_wall_median_ms"], median(r["wall_ms"] for r in results))
+        self.assertEqual(len(data["version_controls"]), 8)
+        self.assertEqual(data["version_wall_median_ms"], median(r["wall_ms"] for r in data["version_controls"]))
+        with tempfile.TemporaryDirectory() as tmp:
+            script = Path(tmp) / "answer.mica"
+            for (task, source, program, expected), record in zip(cases(), results, strict=True):
+                with self.subTest(task=task):
+                    self.assertEqual((task, source.name, program), (record["id"], record["input"], record["script"]))
+                    raw = source.read_bytes()
+                    self.assertEqual(sha256(raw).hexdigest(), record["input_sha256"])
+                    self.assertEqual(expected, record["expected"])
+                    script.write_text(program)
+                    out = sp.check_output([BIN, "--home", tmp, "run", script], input=raw)
+                    self.assertEqual(len(out), record["stdout_bytes"])
+                    summary = json.loads(out)
+                    self.assertEqual(summary, record["summary"])
+                    self.assertEqual({k:summary[k] for k in expected}, expected)
+        for name in DOCUMENTS[:2]:
+            doc = read(name)
+            self.assertIn(read("examples/size.mica").strip(), doc)
+            self.assertIn("30/30", doc)
+            self.assertIn(f'python3 {data["driver"]}', doc)
+            self.assertIn(f'{data["run_wall_median_ms"]:.2f} ms', doc)
+            self.assertIn(f'{data["version_wall_median_ms"]:.3f} ms', doc)
+            self.assertIn(f'{data["max_run_rss_mib"]:.3f} MiB', doc)
 
     def test_recorded_omissions(self):
         data = json.loads(read("evidence/omitted.json"))

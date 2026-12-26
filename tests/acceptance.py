@@ -238,6 +238,48 @@ class Acceptance(unittest.TestCase):
         self.assertIn("row 7", json.loads(result.stderr)["error"])
         self.assertFalse((home / "jobs.sqlite").exists())
 
+    def test_sum_resume(self):
+        from independent import call, session
+        from reuse import describe
+
+        path = ROOT / "examples/size.mica"
+        src = path.read_text()
+        data = (ROOT / "examples/files.jsonl").read_bytes()
+        self.assertEqual(self.cli("check", path), dict(
+            sum_by="extension", value="bytes", limit=3, wait=False,
+            at_least=dict(field="bytes", value=1024)))
+        first = json.loads(sp.check_output([*self.args, "run", path], input=data))
+        self.assertEqual(first["top"][0], dict(key="map", sum=8192))
+        for name, raw in [("one", data), ("two", data.replace(b"4096", b"8192"))]:
+            (self.inputs / f"{name}.jsonl").write_bytes(raw)
+        script = src.replace(".bytes, 3)", ".bytes, 1)").replace(
+            "return report(run, sizes)",
+            "reply = await llm.analyze(sizes)\nreturn report(run, sizes, reply)")
+        zero = 'r = jsonl.read(run)\ns = jsonl.equals(r, .tool, "test")\n' \
+               't = jsonl.sum_by(s, .tool, .units, 2)\na = await llm.analyze(t)\nreturn report(run, t, a)'
+        shutil.copyfile(ROOT / "examples/usage.jsonl", self.inputs / "usage.jsonl")
+        submissions = [call("submit", id=name, input=name+".jsonl", script=script)
+                       for name in ("one", "two")]
+        submissions += [call("submit", id="zero", input="usage.jsonl", script=zero),
+                        call("submit", id="empty", input="usage.jsonl", script=zero.replace('"test"', '"other"'))]
+        _, jobs, _ = session(self.args, submissions)
+        self.assertEqual([j["state"] for j in jobs], ["waiting", "waiting", "waiting", "done"])
+        self.assertEqual(jobs[0]["summary"]["top"], first["top"][:1])
+        self.assertEqual(describe(jobs[0]["summary"]), "Check map (showing 1 of 3 groups)")
+        self.assertEqual(jobs[1]["summary"]["top"], [dict(key="js", sum=10240)])
+        self.assertEqual(jobs[2]["summary"]["matched"], 3)
+        self.assertEqual(jobs[2]["summary"]["top"], [dict(key="test", sum=0)])
+        self.assertEqual(jobs[3]["summary"]["top"], [])
+        replies = [call("resolve", id=j["id"], request=j["request"], answer="Reviewed " + j["id"])
+                   for j in jobs[:3]]
+        for expected in (True, False):
+            _, results, _ = session(self.args, replies)
+            self.assertEqual([r["committed"] for r in results], [expected]*3)
+        for job in jobs:
+            saved = self.cli("show", job["id"])
+            self.assertEqual(saved["state"], "done")
+            self.assertEqual(saved["summary"], job["summary"])
+
     def test_named_count(self):
         from reuse import describe
 

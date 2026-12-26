@@ -1,0 +1,155 @@
+{
+  "instructions": "Read the supplied JSONL input. Return a Mica script for one local report. Rank by descending total or count, then ascending key. For a named count return no groups on a miss. No model call is required.",
+  "tasks": [
+    {
+      "id": "file-size",
+      "input": "files.jsonl",
+      "question": "Sum bytes by extension for files of at least 1024 bytes. Return the top three."
+    },
+    {
+      "id": "file-grown",
+      "input": "files-grown.jsonl",
+      "question": "Which extension has the largest total bytes among files of at least 1024 bytes? Return just the leader."
+    },
+    {
+      "id": "file-count",
+      "input": "files.jsonl",
+      "question": "Count files of at least 1024 bytes by extension. Return the top three."
+    },
+    {
+      "id": "file-all",
+      "input": "files.jsonl",
+      "question": "Count all files by extension and keep the two most frequent extensions."
+    },
+    {
+      "id": "file-css",
+      "input": "files.jsonl",
+      "question": "How many css files are at least 1024 bytes? Count just that key."
+    },
+    {
+      "id": "file-empty",
+      "input": "files.jsonl",
+      "question": "Count occurrences of the exact path main.css, including a possible empty result."
+    },
+    {
+      "id": "file-paths",
+      "input": "files.jsonl",
+      "question": "For js files sum bytes by path and return up to three paths."
+    },
+    {
+      "id": "file-filter",
+      "input": "files.jsonl",
+      "question": "Sum total css bytes, keeping the extension as the result key."
+    },
+    {
+      "id": "file-limit",
+      "input": "files.jsonl",
+      "question": "Return the top two extensions by file count for items of at least 8193 bytes."
+    },
+    {
+      "id": "file-exact",
+      "input": "files.jsonl",
+      "question": "Among js files, count just vendor.js by its path."
+    },
+    {
+      "id": "tool-units",
+      "input": "usage.jsonl",
+      "question": "Sum positive integer units by tool. Return the three highest totals."
+    },
+    {
+      "id": "tool-net",
+      "input": "usage.jsonl",
+      "question": "Sum units by tool including all adjustments. Return up to four tools."
+    },
+    {
+      "id": "tool-adjust",
+      "input": "usage.jsonl",
+      "question": "Show the top two signed unit totals by tool in the adjust stage."
+    },
+    {
+      "id": "tool-time",
+      "input": "usage.jsonl",
+      "question": "For events lasting at least 90 ms, which two tools used the most units?"
+    },
+    {
+      "id": "tool-stage",
+      "input": "usage.jsonl",
+      "question": "Rank the top three stages by total duration in milliseconds."
+    },
+    {
+      "id": "tool-tie",
+      "input": "usage.jsonl",
+      "question": "What two tools appear most often, counting adjustments?"
+    },
+    {
+      "id": "tool-check",
+      "input": "usage.jsonl",
+      "question": "Count records per tool in the check stage and keep the top three."
+    },
+    {
+      "id": "tool-comma",
+      "input": "usage.jsonl",
+      "question": "Count only events for the tool named exactly 'format, lint'."
+    },
+    {
+      "id": "tool-long",
+      "input": "usage.jsonl",
+      "question": "Count only test events with a duration of at least 50 ms."
+    },
+    {
+      "id": "tool-zero",
+      "input": "usage.jsonl",
+      "question": "Sum units only for the test tool. Keep the tool as the key even when the total is zero."
+    },
+    {
+      "id": "test-time",
+      "input": "ci.jsonl",
+      "question": "For attempts of at least 0 ms sum duration_ms by status. Keep up to three statuses."
+    },
+    {
+      "id": "test-rare",
+      "input": "rare-failure.jsonl",
+      "question": "For failed tests rank the top two signatures by total duration in milliseconds."
+    },
+    {
+      "id": "test-tie",
+      "input": "latency.jsonl",
+      "question": "Keep the single leading signature by total duration in milliseconds, breaking ties by name."
+    },
+    {
+      "id": "test-count",
+      "input": "ci.jsonl",
+      "question": "Count the three most common statuses for attempts lasting at least 7 ms."
+    },
+    {
+      "id": "test-failure",
+      "input": "ci.jsonl",
+      "question": "For failures only, return the top two signatures by frequency."
+    },
+    {
+      "id": "test-publish",
+      "input": "six.jsonl",
+      "question": "Count skipped events for the publish signature only."
+    },
+    {
+      "id": "test-skipped",
+      "input": "six.jsonl",
+      "question": "Return the top five skipped signatures by frequency."
+    },
+    {
+      "id": "test-passed",
+      "input": "auth-passed.jsonl",
+      "question": "For the auth signature, count just the passed status."
+    },
+    {
+      "id": "test-missing",
+      "input": "cart-passed.jsonl",
+      "question": "How often did the cart signature appear among skipped tests? Return just its count."
+    },
+    {
+      "id": "test-burst",
+      "input": "burst.jsonl",
+      "question": "For events lasting at least 80 ms sum duration_ms by signature, returning the top two."
+    }
+  ]
+}

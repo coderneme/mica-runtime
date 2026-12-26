@@ -1,0 +1,4 @@
+rows = jsonl.read(run)
+large = jsonl.at_least(rows, .bytes, 1024)
+sizes = jsonl.sum_by(large, .extension, .bytes, 3)
+return report(run, sizes)

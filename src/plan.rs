@@ -41,10 +41,33 @@ pub enum Predicate {
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(untagged)]
+pub enum Aggregate {
+    Count {
+        count_by: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        only_key: Option<String>,
+    },
+    Sum {
+        sum_by: String,
+        value: String,
+    },
+}
+
+impl Aggregate {
+    // The group is always text. Only a sum selects an integer addend.
+    pub fn fields(&self) -> (&str, Option<&str>) {
+        match self {
+            Self::Count { count_by, .. } => (count_by, None),
+            Self::Sum { sum_by, value } => (sum_by, Some(value)),
+        }
+    }
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
 pub struct Columns {
-    pub count_by: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub only_key: Option<String>,
+    #[serde(flatten)]
+    pub aggregate: Aggregate,
     #[serde(flatten)]
     pub predicate: Option<Predicate>,
 }
@@ -108,10 +131,15 @@ fn call(expr: &str) -> Result<(&str, Vec<&str>)> {
         .strip_suffix(')')
         .and_then(|s| s.split_once('('))
         .context("expected a tool call")?;
-    // Only the third and final argument can be a string, including commas.
-    let args: Vec<_> = args.splitn(3, ',').map(str::trim).collect();
+    // Text literals occupy the third argument and can contain commas.
+    let op = op.trim();
+    let parts = match op {
+        "jsonl.equals" | "jsonl.count_value" => 3,
+        _ => 4,
+    };
+    let args: Vec<_> = args.splitn(parts, ',').map(str::trim).collect();
     ensure!(args.iter().all(|s| !s.is_empty()), "empty argument");
-    Ok((op.trim(), args))
+    Ok((op, args))
 }
 
 fn top_k(k: &str) -> Result<usize> {
@@ -182,26 +210,48 @@ pub fn compile(source: &str) -> Result<Plan> {
                 };
                 Stage::Records(dst, Some(cond))
             }
-            (
-                Stage::Records(src, predicate),
-                op @ ("jsonl.count_by" | "jsonl.count_value"),
-                [input, col, arg],
-            ) if src == *input => {
-                let count_by = field(col)?;
+            (Stage::Records(src, predicate), op, [input, col, rest @ ..]) if src == *input => {
+                let key = field(col)?;
+                let (aggregate, limit) = match (op, rest) {
+                    ("jsonl.count_by", [k]) => (
+                        Aggregate::Count {
+                            count_by: key,
+                            only_key: None,
+                        },
+                        top_k(k)?,
+                    ),
+                    ("jsonl.count_value", [literal]) => {
+                        let wanted = text_literal(literal, n)?;
+                        ensure!(valid_key(&wanted), "line {n}: invalid group name");
+                        (
+                            Aggregate::Count {
+                                count_by: key,
+                                only_key: Some(wanted),
+                            },
+                            1,
+                        )
+                    }
+                    ("jsonl.sum_by", [value, k]) => (
+                        Aggregate::Sum {
+                            sum_by: key,
+                            value: field(value)?,
+                        },
+                        top_k(k)?,
+                    ),
+                    _ => bail!("line {n}: unknown aggregation or wrong argument count"),
+                };
+                let (group, value) = aggregate.fields();
+                let conflict = match &predicate {
+                    Some(Predicate::AtLeast { field, .. }) => field == group,
+                    Some(Predicate::Equals { field, .. }) => Some(field.as_str()) == value,
+                    None => false,
+                };
                 ensure!(
-                    !matches!(&predicate, Some(Predicate::AtLeast { field, .. }) if *field == count_by),
+                    !conflict && Some(group) != value,
                     "line {n}: one field cannot be both text and integer"
                 );
-                let (limit, only_key) = if op == "jsonl.count_by" {
-                    (top_k(arg)?, None)
-                } else {
-                    let key = text_literal(arg, n)?;
-                    ensure!(valid_key(&key), "line {n}: invalid group name");
-                    (1, Some(key))
-                };
                 let query = Query::Records(Columns {
-                    count_by,
-                    only_key,
+                    aggregate,
                     predicate,
                 });
                 Stage::Summary(dst, query, limit, None)
@@ -336,6 +386,40 @@ mod tests {
             "jsonl.at_least(rows, .signature, 1)",
         );
         assert!(compile(&mixed).is_err());
+    }
+
+    #[test]
+    fn sum_columns_have_types() {
+        let script = include_str!("../examples/size.mica");
+        let plan = compile(script).unwrap();
+        assert_eq!(
+            serde_json::to_value(plan).unwrap(),
+            serde_json::json!({
+                "sum_by":"extension", "value":"bytes", "at_least":{"field":"bytes","value":1024},
+                "limit":3, "wait":false
+            })
+        );
+        let change = |args: &str| script.replace(".extension, .bytes, 3", args);
+        for bad in [
+            change(".extension, .extension, 3"),
+            change(".bytes, .other, 3"),
+            change(".extension, .bytes, 0"),
+            change(".extension, .bytes, 21"),
+            change(".extension, .bytes"),
+            change(".extension, .bytes, 1, 2"),
+            change(".extension, bytes, 1"),
+            script.replace(
+                "at_least(rows, .bytes, 1024)",
+                r#"equals(rows, .bytes, "a")"#,
+            ),
+        ] {
+            assert!(compile(&bad).is_err(), "{bad}");
+        }
+        assert!(compile(&script.replace(
+            "at_least(rows, .bytes, 1024)",
+            r#"equals(rows, .extension, "js")"#
+        ))
+        .is_ok());
     }
 
     #[test]

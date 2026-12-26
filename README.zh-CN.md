@@ -1,23 +1,26 @@
-![Mica · 可恢复的 Agent 脚本运行时。重启时，37 个任务已完成，63 个仍在等待。](docs/assets/restart.svg)
-
 [English](README.md) · **简体中文**　 / 　[快速上手](#快速上手) · [运行原理](#运行原理) · [接入 Agent](#接入-agent) · [性能实测](#性能实测) · [磁盘预算](#磁盘预算) · [路线图](#路线图)
 
-# 给 Agent 写的小脚本
+# Mica · 给 Agent 写的小型脚本语言
 
-**Mica** 用 Rust 执行有类型检查的 JSONL 脚本。把输入读一遍，就能直接输出一份小摘要，也可以保存进度供以后使用。任务需要等人或模型决定时，进程可以退出，稍后再接着处理。
+给 Mica 一份逐行排列的 JSON 数据和几行脚本。它先检查类型，再读一遍输入，输出一份简短的答案。任务需要等人或模型判断时，可以保存进度，释放执行槽。
 
-**v0.15.0** · 实验阶段 · 本地 CLI 和 MCP 标准输入输出 · 无需 API 密钥
+**v0.16.0** · 实验阶段 · 本地 CLI 和 MCP 标准输入输出 · 无需 API 密钥
 
-构建产物里，哪些扩展名的文件最常达到 1 KiB？这是[完整脚本](examples/files.mica)。
+**哪类文件最占空间？** [构建清单](examples/files.jsonl)里的 JavaScript 文件比映射文件多。只看至少 1 KiB 的文件，按扩展名累计字节数，答案就变了。这是[完整脚本](examples/size.mica)。
 
 ```text
 rows = jsonl.read(run)
 large = jsonl.at_least(rows, .bytes, 1024)
-counts = jsonl.count_by(large, .extension, 3)
-return report(run, counts)
+sizes = jsonl.sum_by(large, .extension, .bytes, 3)
+return report(run, sizes)
 ```
 
-[六个文件](examples/files.jsonl)中有四个符合条件，分别是 **js 两个、css 一个、map 一个**。换一批记录时，在脚本里换字段名即可。当前支持读取顶层字段、一次可选的整数或文本筛选、分组计数或指定值计数和一次可选的等待。[CI 示例](#诊断第一份报告)另有几种专用排序。
+| 输入 | 文件数最多 | 总字节数最多 |
+| --- | --- | --- |
+| [原始构建清单](examples/files.jsonl) | js 两个 | **map · 8,192** |
+| [一个 JS 文件增大 4 KiB](examples/files-grown.jsonl) | js 两个 | **js · 10,240** |
+
+两份输入的[计数报告](examples/files.mica)完全相同，都是 196 字节。求和能看出差别。换掉字段和门槛，同样三步还能汇总[工具用量](examples/usage.jsonl)或[测试耗时](examples/ci.jsonl)。
 
 ## 快速上手
 
@@ -26,10 +29,21 @@ return report(run, counts)
 ```sh
 cargo build --release --locked --bin mica
 FILES_HOME=$(mktemp -d)
+./target/release/mica --home "$FILES_HOME" run examples/size.mica < examples/files.jsonl
+./target/release/mica --home "$FILES_HOME" run examples/size.mica < examples/files-grown.jsonl
 ./target/release/mica --home "$FILES_HOME" run examples/files.mica < examples/files.jsonl
 ```
 
-命令输出一个 JSON 对象，`rows` 为 6，`matched` 为 4，`top` 有三项。只取一次结果时，用 **`mica run SCRIPT < input.jsonl`**。错误写到标准错误流，中途遇到无效行也不会输出半份摘要。
+前两次运行的 `top[0]` 给出总字节数最多的扩展名。最后一次运行下面的[计数脚本](examples/files.mica)，统计原清单里的文件数。
+
+```text
+rows = jsonl.read(run)
+large = jsonl.at_least(rows, .bytes, 1024)
+counts = jsonl.count_by(large, .extension, 3)
+return report(run, counts)
+```
+
+四个文件符合条件，分别是 **js 两个、css 一个、map 一个**。三次运行各输出一个 JSON 对象，`rows` 为 6，`matched` 为 4，`top` 有三组。只需要本地结果时，运行 **`mica run SCRIPT < input.jsonl`** 即可。错误写到标准错误流，遇到无效行时不会输出部分结果。
 
 调用方提供有结束点的数据流。每行大小、总字节、时间、行数、分组和摘要上限与持久化任务一致。工作目录默认为 `.mica`，用于协调四个扫描槽。新目录会留下四个空锁文件。从标准输入读取时，`run` 不复制输入、不保存任务，也不会创建或打开数据库。扫描器在两次读取之间检查时限，输入端停顿时仍可能占用一个槽。上游可能长时间等待时，建议先准备好输入。
 
@@ -43,11 +57,13 @@ mica_files check examples/files.mica
 mica_files submit sizes files.jsonl --script examples/files.mica
 ```
 
-提交后查看 `"state":"done"` 和 `summary.top`。[读取器](src/stream/records.rs)会跳过未选择的值。每个分组只保留一个字符串和一个 32 位计数。摘要记录选择的字段、筛选条件，以及**截取前 K 项之前**的匹配行数和组数。
+提交后查看 `"state":"done"` 和 `summary.top`。[读取器](src/stream/records.rs)会跳过未选择的值。每个分组保留一个字符串和一个 32 位计数或 128 位求和累加器。摘要记录选择的字段、筛选条件，以及**截取前 K 项之前**的匹配行数和组数。
 
 * `jsonl.read(run)` 每行读取一个对象。宿主提供输入文件。字段写成一个点加上最多 40 个 ASCII 字母、数字或下划线，首字符不能是数字。
 * 可以省略筛选，也可以选一种条件。`jsonl.at_least` 比较有符号 64 位整数，包含下界。`jsonl.equals` 比较文本。
 * `jsonl.count_by` 按文本字段分组，值不能全为空白，最多 128 个 UTF-8 字节，不含控制字符。取前 1–20 组，次数相同时按键名字典序升序排列。
+* `jsonl.sum_by(stream, .key, .value, k)` 按文本键分组，累加每条匹配记录的有符号 64 位整数。按总和降序排列，同分时按键名升序。分组名和 K 的限制与 `count_by` 相同。摘要中的 `sum_by` 和 `value` 标明字段，`top` 中每项包含键名和总和。每组最终总和都必须在有符号 64 位范围内，未上榜的组也一样。中间结果可以先超出这个范围再相消。
+* 同一整数可以同时用于筛选和求和。即使加数为零，这一行也计入 `matched`。有 `await` 时，匹配记录相消到零仍要等待。没有匹配记录才直接完成。
 * [检查器](src/plan.rs)在扫描前拒绝同一字段同时用作整数和文本。每个选中的字段在**每一行**都必须出现一次且类型正确，包括会被过滤的行。扫描器会指出第一处错误所在的行号。
 * 把字段和门槛换成 `.duration_ms`、`7` 和 `.status`，就能用[同样三步](tests/acceptance.py)统计 [ci.jsonl](examples/ci.jsonl) 中耗时至少 7 ms 的记录，得到失败四次、通过一次。
 
@@ -113,6 +129,8 @@ mica_files run examples/files.mica --manifest "$FILES_HOME/list.json"
 reply = await llm.analyze(counts)
 return report(run, counts, reply)
 ```
+
+![Mica · 可恢复的 Agent 脚本运行时。重启时，37 个任务已完成，63 个仍在等待。](docs/assets/restart.svg)
 
 下面的 CI 演示会在保存 37 个回复后正常退出，再次启动时重放全部 100 份回复。
 
@@ -445,6 +463,34 @@ v0.3.1 的[回归测试](src/protocol.rs)让三个客户端各发出半条消息
 
 ## 性能实测
 
+### 同一段脚本能解决几类问题？
+
+[30 道小题](examples/tasks.json)涵盖构建产物、合成 CI 工具用量和测试记录。每题都有[参考脚本和独立的 Python 算法](examples/tasks.py)。下面三题只需要更换字段和下界。
+
+| 输入 | 筛选 | 分组字段 | 求和字段 | 第一名 |
+| --- | --- | --- | --- | ---: |
+| 构建清单 | bytes ≥ 1,024 | extension | bytes | map · 8,192 |
+| CI 工具 | units ≥ 1 | tool | units | build · 10 |
+| 测试记录 | duration_ms ≥ 0 | status | duration_ms | failed · 3,701 |
+
+**30/30 份参考脚本通过核对**。逐题比较输入行数、字节数、匹配行数、组数与排名。包含 14 道求和、8 道分组计数和 8 道指定值计数。总和为零仍有分组，找不到指定键时没有分组。构建 release 版本后，运行 `python3 examples/tasks.py` 复现[原始数据](evidence/tasks.json)。
+
+macOS arm64、Rust 1.92，每题各用一个新进程和新目录运行一次。30 次完整命令耗时中位数 **4.99 ms**，单进程峰值 RSS 最高 **2.578 MiB**。另起进程运行八次 `mica --version`，中位数 **4.835 ms**。计时包括启动、输出和正常退出，排除输入准备、Python 和答案核对。每份输入只有 3–11 行，不能用两项时间相减估算解析成本。题目和参考解均公开。没有调用模型，Agent 首次生成正确率、Token 支出和端到端效率仍待验证。
+
+### 只读汇总和保存任务各要多久？
+
+生成 100 份六行构建清单，每份只改一个文件的大小。计数结果都相同，但总字节数最多的扩展名在 js 与 map 之间交替，100 个总量各不相同。[Python 流式脚本](examples/sum_files.py)和 [Mica 脚本](examples/size.mica)都只启动一个进程，读取相同的 100 份文件，输出含任务编号和文件名的 **26,530 字节，逐字节一致**。
+
+| v0.16.0 · macOS arm64 | 耗时 | 峰值 RSS | 结果 |
+| --- | ---: | ---: | --- |
+| Python 3.14.4 `-S -B` | 28.126 ms | 14.688 MiB | 输出全部摘要 |
+| `run --manifest` | 9.101 ms | 2.953 MiB | 输出全部摘要 |
+| `batch` 每个任务等待一次 | 37.441 ms | 4.688 MiB | 保存任务并返回回执 |
+
+[三轮实测](evidence/size-batch.json)轮换顺序，表中取中位数。从进程启动计至正常退出，排除准备输入和核对结果。小文件对启动开销敏感。常驻 Python 进程的表现可能不同。第三行单独测量另一种用法，使用四个扫描槽和新数据库，不含后续读取和回复。
+
+[对照程序](examples/size_batch.py)逐项核对保存的总量，先提交 37 份不同的回复，正常退出后反向重放全部 100 份。只新增 63 次提交，重复为零。重放后主数据库占 94,208 字节。构建 release 版本后运行 `python3 examples/size_batch.py`。输入和回复都是合成数据。
+
 ### 只看前几名会误判多少份报告？
 
 这次只想在 `publish` 被跳过时等待回复。直接用 Python 逐行统计，**100 份合成报告中有 40 份命中，共 60 次**。[测量脚本](examples/omitted.py)改变其他名称的数量、重复次数和 `publish` 的执行历史。每个脚本都有一次 `await`。前两列数字比较如何解读摘要，待办数来自实际保存的任务。
@@ -760,7 +806,7 @@ sh scripts/verify.sh source
 
 保存专项验收报告时，本地脚本的参数为 `--extended source NEW_REPORT_DIR`，[Linux 严格验收脚本](scripts/cloud.sh)的参数为 `--extended NEW_REPORT_DIR source`。两者都要求显式选择专项模式并指定新目录。Linux 验收要求宿主机支持 Unix 套接字，会保留平台信息和校验清单，并[核对测量结果](scripts/summarize.py)与本次程序是否一致。日常检查通过时，专项结果仍须单独列出。
 
-| 平台 | v0.15.0 的验证状态 |
+| 平台 | v0.16.0 的验证状态 |
 | --- | --- |
 | macOS arm64 · Rust 1.92 | 已验证 CLI、MCP 标准输入输出和正常重启。本版未重跑专项验收。 |
 | Linux x86_64 · musl | Linux 原生运行及云端验收仍待完成。 |
@@ -844,21 +890,18 @@ mica_demo status
 
 [查看存储实现](src/storage.rs) · [故障测试](tests/storage.py) · [数据库写满实验](scripts/storage_trial.py)
 
-**从 v0.1.0 或 v0.2.0 升级。** 请先关闭所有客户端，备份整个目录。v0.15.0 的持久化命令首次打开旧库时会迁移到格式 3。若需退回旧格式，请恢复备份。从 v0.3.0 到 v0.15.0 都使用格式 3。已保存的摘要保留原有字段。若需更换排序，请保留或找回输入文件，并用新任务号提交。旧记录没有输入内容摘要，仅凭这类记录无法回收文件。详见[从 v0.2.0 升到 v0.3.1 的实测结果](evidence/upgrade-03.json)和[验证脚本](scripts/check_upgrade.py)。归档时建议先验证完整备份，再启用新的工作目录。
+**从 v0.1.0 或 v0.2.0 升级。** 请先关闭所有客户端，备份整个目录。v0.16.0 的持久化命令首次打开旧库时会迁移到格式 3。若需退回旧格式，请恢复备份。从 v0.3.0 到 v0.16.0 都使用格式 3。已保存的摘要保留原有字段。若需更换排序，请保留或找回输入文件，并用新任务号提交。旧记录没有输入内容摘要，仅凭这类记录无法回收文件。详见[从 v0.2.0 升到 v0.3.1 的实测结果](evidence/upgrade-03.json)和[验证脚本](scripts/check_upgrade.py)。归档时建议先验证完整备份，再启用新的工作目录。
 
 ## 路线图
 
-长期目标是让一台 **16 GB 笔记本**在开发者正常工作时，也能管理 **100 个持续推进的逻辑任务**。一段脚本可以处理多份独立的 JSONL 输入。每个持久化任务读取一份输入，最多有一个外部等待点。整机交互体验仍待验证。
+希望 Agent 能写出几行开发者一眼就能核对的脚本。每个新操作都应当用同一套规则解决多种日常问题。先找出已有结果答不了的问题，再与简单的流式脚本对照。
 
-- [x] 用脚本选字段，给[构建清单](examples/files.mica)等顶层 JSONL 记录分组计数。
-- [x] 流式读取 JSONL，导入 JUnit 报告。
-- [x] 跨进程共享四个扫描槽，强制退出后恢复待处理任务。
-- [x] 验证重复回复、取消、过期和数据库升级。
-- [x] 三个客户端停留在半条消息时，第四个客户端仍可获得响应。
-- [ ] 在 Linux 上完成真实文件系统套接字监听及重启验收。
-- [x] 限制输入与主库增长，统计可见日志，验证数据库配额耗尽和操作系统文件大小限制下的恢复能力。
-- [ ] 测量瞬时磁盘峰值，在隔离卷上验证文件系统真正写满时的恢复能力。
-- [ ] 在获准使用的真实负载下测量整机响应和诊断质量。
+- [x] 用带类型检查的字段选择器筛选、计数、分组求和。
+- [x] 在 [30 道小题](examples/tasks.json)中核对独立答案，保留 CI 场景验证流式处理、等待和重放。
+- [ ] 比较不同工具下 Agent 首次写对脚本的比例，在相同条件下记录修正次数、生成 Token 与总耗时。
+- [ ] 依据实际编写错误改进诊断提示。
+
+运行时目标是在一台 **16 GB 笔记本**上用最多四个扫描槽管理 **100 个逻辑任务**。每个持久化任务可以暂停一次。等待时只保留必要的摘要和请求编号，释放执行槽，后续进程可以恢复。整机交互体验、Linux 原生结果和获授权负载的表现仍需验证。
 
 ## 参与公开开发
 

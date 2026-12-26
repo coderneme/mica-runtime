@@ -1,23 +1,26 @@
-![Mica — small scripts for agents. At restart, 37 jobs are complete and 63 are waiting.](docs/assets/restart.svg)
-
 **English** · [简体中文](README.zh-CN.md)　 / 　[Quickstart](#quickstart) · [How it works](#how-it-works) · [MCP](#connect-an-agent) · [Benchmarks](#benchmarks) · [Storage](#storage-budgets) · [Roadmap](#roadmap)
 
-# Small scripts for agents
+# Mica · A small scripting language for agents
 
-**Mica** runs typed scripts over JSON Lines. Read a stream once, print a small result or save it for later. If a decision needs a person or a model, the process can exit while the job waits. A later process can pick up the reply.
+Give Mica a stream of JSON objects and a few lines of typed code. It checks the script, reads the input once and prints a compact answer. A job that needs a later decision can save its progress and release its worker.
 
-**v0.15.0** · Experimental · Rust · Local CLI and MCP over stdio · No API key required
+**v0.16.0** · Experimental · Rust · Local CLI and MCP over stdio · No API key required
 
-Which file extensions account for the most build outputs of at least 1 KiB? This is the entire [program](examples/files.mica).
+**Which file type takes up the most space?** The [build inventory](examples/files.jsonl) has more JavaScript files than source maps. Now sum the bytes for files of at least 1 KiB. Here is the entire [script](examples/size.mica).
 
 ```text
 rows = jsonl.read(run)
 large = jsonl.at_least(rows, .bytes, 1024)
-counts = jsonl.count_by(large, .extension, 3)
-return report(run, counts)
+sizes = jsonl.sum_by(large, .extension, .bytes, 3)
+return report(run, sizes)
 ```
 
-The [six files](examples/files.jsonl) give **js × 2, css × 1, map × 1**. You can ask the same question about a different dataset by changing the selectors in the script. Mica currently supports flat records, one optional integer or text filter, grouped or exact counts and one optional wait. The [CI examples](#triage-your-first-run) add specialized rankings.
+| Input | Most files | Most bytes |
+| --- | --- | --- |
+| [Original build](examples/files.jsonl) | js × 2 | **map · 8,192** |
+| [One JS file grows by 4 KiB](examples/files-grown.jsonl) | js × 2 | **js · 10,240** |
+
+Both inputs give the same 196-byte [count report](examples/files.mica). The size report catches the change. Swap the fields to total [tool usage](examples/usage.jsonl) or [test time](examples/ci.jsonl) with the same three operations.
 
 ## Quickstart
 
@@ -26,10 +29,21 @@ From the source tree, use a Unix shell, Rust 1.89+ with Cargo and a C compiler f
 ```sh
 cargo build --release --locked --bin mica
 FILES_HOME=$(mktemp -d)
+./target/release/mica --home "$FILES_HOME" run examples/size.mica < examples/files.jsonl
+./target/release/mica --home "$FILES_HOME" run examples/size.mica < examples/files-grown.jsonl
 ./target/release/mica --home "$FILES_HOME" run examples/files.mica < examples/files.jsonl
 ```
 
-The command prints one JSON object with `rows: 6`, `matched: 4` and three entries in `top`. Use **`mica run SCRIPT < input.jsonl`** when the caller only needs stdout. Errors go to stderr and a bad row produces no partial summary.
+The first two commands report the leading extension by bytes in `top[0]`. The last counts files on the original input with the following [script](examples/files.mica).
+
+```text
+rows = jsonl.read(run)
+large = jsonl.at_least(rows, .bytes, 1024)
+counts = jsonl.count_by(large, .extension, 3)
+return report(run, counts)
+```
+
+Four files qualify. The counts are **js × 2, css × 1, map × 1**. Each command prints one JSON object with `rows: 6`, `matched: 4` and three entries in `top`. Use **`mica run SCRIPT < input.jsonl`** for a local answer. Errors go to stderr. A bad row yields no partial summary.
 
 The caller supplies a finite stream. Mica keeps the same row, byte, time, group and summary limits as a stored scan. The home (default `.mica`) coordinates four scan slots. A new home gets four empty lock files. When reading stdin, `run` leaves no input copy, job or database and never opens a pre-existing job store. A producer that stalls can hold a slot because the deadline is checked between reads. Finish the input before calling when the producer might wait.
 
@@ -43,11 +57,13 @@ mica_files check examples/files.mica
 mica_files submit sizes files.jsonl --script examples/files.mica
 ```
 
-Look for `"state":"done"` and `summary.top`. The [reader](src/stream/records.rs) skips unselected values. A group keeps one string and a 32-bit counter. The summary includes the chosen fields, any filter and the totals **before** the top K cut.
+Look for `"state":"done"` and `summary.top`. The [reader](src/stream/records.rs) skips unselected values. A group owns one string and either a 32-bit count or a 128-bit accumulator for signed sums. The summary reports the chosen fields, the filter, and the number of matching rows and distinct groups **before** the top K cut.
 
 * `jsonl.read(run)` reads one object per line from the input supplied by the host. A selector is a dot followed by an ASCII identifier of up to 40 characters, starting with a letter or underscore.
 * Choose one filter or leave it out. `jsonl.at_least` compares a signed 64-bit integer to an inclusive lower bound. `jsonl.equals` compares text.
 * `jsonl.count_by` groups by a nonblank text field (up to 128 UTF-8 bytes, no control characters). Pick 1–20 groups. Ties go to the lexically smaller key.
+* `jsonl.sum_by(stream, .key, .value, k)` adds a signed 64-bit integer per matching row. Rank by descending sum, then ascending key, with the same key and K limits as `count_by`. The output records `sum_by` and `value`. Each entry in `top` has a key and a sum. All final group sums must fit a signed 64-bit integer, including groups outside the ranking. A large intermediate sum may cancel out.
+* A filter can read the same integer that you sum. A row contributes to `matched` even if the addend is zero. With `await`, matching rows whose values cancel still cause a wait. An empty selection finishes locally.
 * The [checker](src/plan.rs) rejects incompatible field uses before scanning. Each selected field must occur exactly once with the right type on **every** row, including filtered rows. The scanner reports the first invalid row.
 * For a second example, use `.duration_ms`, `7` and `.status` on [ci.jsonl](examples/ci.jsonl). The [same three operations](tests/acceptance.py) count four failures and one pass.
 
@@ -113,6 +129,8 @@ For a stored job, replace the final line with these two to hand the summary to t
 reply = await llm.analyze(counts)
 return report(run, counts, reply)
 ```
+
+![Mica — small scripts for agents. At restart, 37 jobs are complete and 63 are waiting.](docs/assets/restart.svg)
 
 The following CI demo saves 37 replies, exits normally and retries all 100.
 
@@ -445,6 +463,34 @@ In the v0.3.1 [regression test](src/protocol.rs), three clients stop in the midd
 
 ## Benchmarks
 
+### Can one script shape answer different questions?
+
+The [30 questions](examples/tasks.json) cover build artifacts, synthetic CI tool usage and test results. Each has a [reference script and an independent Python calculation](examples/tasks.py). The three examples below differ only in the fields and the lower bound.
+
+| Input | Filter | Group | Add | Leading total |
+| --- | --- | --- | --- | ---: |
+| Build files | bytes ≥ 1,024 | extension | bytes | map · 8,192 |
+| CI tools | units ≥ 1 | tool | units | build · 10 |
+| Test attempts | duration_ms ≥ 0 | status | duration_ms | failed · 3,701 |
+
+**30/30 reference scripts matched** on row and byte counts, matching rows, groups and ranked entries. The suite includes 14 sums, eight group counts and eight named counts. A zero sum retains its key. An absent key has no group. Run `python3 examples/tasks.py` after building the release binary to reproduce the [recorded results](evidence/tasks.json).
+
+On macOS arm64 with Rust 1.92, each script ran once in a fresh process and home. Across the 30 runs, median wall time was **4.99 ms** and the largest peak RSS was **2.578 MiB**. The median of eight separate `mica --version` calls was **4.835 ms**. Times include startup, output and normal exit. Input preparation, Python and verification are outside the timer. Files contain 3–11 rows. The startup control cannot isolate parsing time. These are public examples with known solutions. No model generated the scripts. First-try accuracy, token cost and end-to-end agent speed remain unmeasured.
+
+### What does saving the result cost?
+
+Change one size in each of 100 six-row build inventories. Every count report stays the same. The largest extension alternates between js and map, with 100 distinct byte totals. The [Python stream](examples/sum_files.py) and [Mica script](examples/size.mica) both read the 100 files in a single process and print **26,530 identical bytes** including job IDs and filenames.
+
+| v0.16.0 · macOS arm64 | Wall time | Peak RSS | Output |
+| --- | ---: | ---: | --- |
+| Python 3.14.4 `-S -B` | 28.126 ms | 14.688 MiB | All summaries |
+| `run --manifest` | 9.101 ms | 2.953 MiB | All summaries |
+| `batch` with one wait per job | 37.441 ms | 4.688 MiB | Saved jobs and receipts |
+
+Medians of [three rounds](evidence/size-batch.json) with rotating order, from process start to normal exit. Input preparation and verification are excluded. Small files favor low startup cost. A long-lived Python process could give different results. The batch row measures an alternative workflow with four scan slots and a new database. It excludes the later reads and replies.
+
+The [driver](examples/size_batch.py) checks each saved sum and submits 37 distinct replies. After a clean exit it replays all 100 in reverse order. Exactly 63 new replies commit, with zero duplicates. The final database occupies 94,208 bytes. Run `python3 examples/size_batch.py` with the release binary. All inputs and replies are synthetic.
+
 ### When does a ranking miss a decision?
 
 We wanted a reply only when `publish` was skipped. A direct Python count found **60 occurrences in 40 of 100 synthetic reports**. The [driver](examples/omitted.py) varied the other names, repetitions and the history of `publish`. Each script ran with one `await`. The wait count comes from stored jobs. The two preceding columns compare ways to read their summaries.
@@ -760,7 +806,7 @@ sh scripts/verify.sh source
 
 For extended measurement reports, the local runner takes `--extended source NEW_REPORT_DIR`. The [strict Linux runner](scripts/cloud.sh) takes `--extended NEW_REPORT_DIR source`. Both require the explicit flag before a report directory. The Linux runner requires Unix socket support, records the host and checksums, and [checks the measurements](scripts/summarize.py) against the executable. A daily pass provides no evidence for these trials.
 
-| Platform | Evidence available for v0.15.0 |
+| Platform | Evidence available for v0.16.0 |
 | --- | --- |
 | macOS arm64 · Rust 1.92 | Daily CLI, stdio and clean restart verified. Extended checks have not been repeated for this version. |
 | Linux x86_64 · musl | Native Linux and cloud verification are pending. |
@@ -844,21 +890,18 @@ To preview reclamation, run `mica_demo prune-input ci.jsonl` after every job usi
 
 [Inspect the storage code](src/storage.rs) · [Run the failure tests](tests/storage.py) · [Replay a full database](scripts/storage_trial.py)
 
-**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with a stored job command in v0.15.0 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.15.0 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
+**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with a stored job command in v0.16.0 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.16.0 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
 
 ## Roadmap
 
-The longer-term goal is to keep **100 logical agent jobs** moving on a **16 GB developer laptop** while the developer keeps working. One script can process several independent JSONL inputs. Each stored job reads one input and can pause once. A waiting job holds a summary and a request key. Measuring a whole laptop while people work is still ahead.
+We want an agent to write a short script that a developer can check at a glance. New operations should solve several everyday tasks with the same rules. Start with a question that the current output cannot answer and a simple streaming solution.
 
-- [x] Select fields and count groups in [build inventories](examples/files.mica) and other flat JSONL records.
-- [x] Stream JSONL and import JUnit reports.
-- [x] Share four scan slots and recover pending decisions after a killed process.
-- [x] Test duplicate replies, cancellation, deadlines and a database upgrade.
-- [x] Keep a fourth peer responsive while three clients hold partial messages.
-- [ ] Run strict Linux verification with a filesystem listener and restart.
-- [x] Budget input and database growth, count visible journals and recover from SQLite and OS file-size limits.
-- [ ] Measure transient storage peaks and test actual filesystem exhaustion on an isolated volume.
-- [ ] Measure whole-machine responsiveness and diagnosis quality on authorized workloads.
+- [x] Filter, count and sum flat JSONL records with typed field selectors.
+- [x] Check [30 small tasks](examples/tasks.json) against independent answers. Keep CI as a regression suite for streaming, waits and replay.
+- [ ] Test whether agents can write these scripts correctly on the first attempt. Measure retries, generated tokens and wall time against simple alternatives under the same conditions.
+- [ ] Improve diagnostics using the mistakes found in those runs.
+
+The runtime target is **100 logical jobs on a 16 GB laptop** with at most four scan slots. A stored job can pause once. It keeps its summary and request key, releases its slot and can resume in a later process. Whole-machine responsiveness, native Linux results and performance on authorized workloads still need verification.
 
 ## Developing in the open
 

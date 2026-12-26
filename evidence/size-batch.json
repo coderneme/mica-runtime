@@ -1,0 +1,150 @@
+{
+  "driver": "examples/size_batch.py",
+  "machine": "arm64",
+  "os": "Darwin",
+  "python": "3.14.4",
+  "binary_sha256": "d8e431ee7cd326f7983133277ed04acd7dd6af29f6c96266bf0d7dd42fe0b13f",
+  "inputs": 100,
+  "rows_per_input": 6,
+  "scan_workers": 4,
+  "order": [
+    "python",
+    "manifest",
+    "stored"
+  ],
+  "scope": "Rotate left each round. CLI startup through normal exit. Client and setup excluded. Python and run read 100 files and print identical JSON. Stored batch prints receipts. Separate stdio processes check the jobs and replay replies. No model calls.",
+  "stdout_sha256": "69d84f6a5613b8c69da5421cac8f69bcdcafea564fd9893a4caf29c8d0c5cac6",
+  "verified": {
+    "version": "0.16.0",
+    "verified": 100,
+    "distinct_answers": 100,
+    "preserved": 37,
+    "new_commits": 63,
+    "duplicate_commits": 0,
+    "summary_bytes": 21200,
+    "answer_bytes": 2650,
+    "receipts_sha256": "a55d5327173b8bd6a50c72a72bd32f56e0aa1580535b4357a251d6e93a062c1b"
+  },
+  "samples": {
+    "python": [
+      {
+        "wall_ms": 28.297,
+        "peak_rss_mib": 14.578,
+        "stdout_bytes": 26530
+      },
+      {
+        "wall_ms": 27.094,
+        "peak_rss_mib": 14.797,
+        "stdout_bytes": 26530
+      },
+      {
+        "wall_ms": 28.126,
+        "peak_rss_mib": 14.688,
+        "stdout_bytes": 26530
+      }
+    ],
+    "manifest": [
+      {
+        "wall_ms": 9.101,
+        "peak_rss_mib": 2.938,
+        "stdout_bytes": 26530
+      },
+      {
+        "wall_ms": 7.946,
+        "peak_rss_mib": 2.969,
+        "stdout_bytes": 26530
+      },
+      {
+        "wall_ms": 9.924,
+        "peak_rss_mib": 2.953,
+        "stdout_bytes": 26530
+      }
+    ],
+    "stored": [
+      {
+        "batch": {
+          "wall_ms": 36.268,
+          "cpu_ms": 33.629,
+          "batch_peak_rss_mib": 4.719
+        },
+        "read": {
+          "wall_ms": 7.749,
+          "cpu_ms": 6.761,
+          "peak_rss_mib": 4.0
+        },
+        "commit_37": {
+          "wall_ms": 17.68,
+          "cpu_ms": 15.224,
+          "peak_rss_mib": 4.078
+        },
+        "replay_100": {
+          "wall_ms": 24.716,
+          "cpu_ms": 20.975,
+          "peak_rss_mib": 4.266
+        },
+        "verify_100": {
+          "wall_ms": 8.131,
+          "cpu_ms": 7.075,
+          "peak_rss_mib": 4.094
+        },
+        "db_bytes_after_replay": 94208
+      },
+      {
+        "batch": {
+          "wall_ms": 37.441,
+          "cpu_ms": 35.304,
+          "batch_peak_rss_mib": 4.688
+        },
+        "read": {
+          "wall_ms": 7.713,
+          "cpu_ms": 6.634,
+          "peak_rss_mib": 4.031
+        },
+        "commit_37": {
+          "wall_ms": 16.906,
+          "cpu_ms": 14.455,
+          "peak_rss_mib": 4.062
+        },
+        "replay_100": {
+          "wall_ms": 25.903,
+          "cpu_ms": 21.964,
+          "peak_rss_mib": 4.266
+        },
+        "verify_100": {
+          "wall_ms": 7.979,
+          "cpu_ms": 6.918,
+          "peak_rss_mib": 4.094
+        },
+        "db_bytes_after_replay": 94208
+      },
+      {
+        "batch": {
+          "wall_ms": 37.989,
+          "cpu_ms": 35.797,
+          "batch_peak_rss_mib": 4.672
+        },
+        "read": {
+          "wall_ms": 7.75,
+          "cpu_ms": 6.688,
+          "peak_rss_mib": 3.984
+        },
+        "commit_37": {
+          "wall_ms": 26.127,
+          "cpu_ms": 15.429,
+          "peak_rss_mib": 4.062
+        },
+        "replay_100": {
+          "wall_ms": 38.093,
+          "cpu_ms": 24.197,
+          "peak_rss_mib": 4.281
+        },
+        "verify_100": {
+          "wall_ms": 8.218,
+          "cpu_ms": 6.968,
+          "peak_rss_mib": 4.109
+        },
+        "db_bytes_after_replay": 94208
+      }
+    ]
+  }
+}

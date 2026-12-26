@@ -1,0 +1,1388 @@
+{
+  "version": "mica 0.16.0",
+  "driver": "examples/tasks.py",
+  "platform": "Darwin",
+  "machine": "arm64",
+  "python": "3.14.4",
+  "binary_sha256": "d8e431ee7cd326f7983133277ed04acd7dd6af29f6c96266bf0d7dd42fe0b13f",
+  "questions_sha256": "1c9437443f4a5b11db85d75f8d3969d6f7a9d4ad6e173fe43ee5badb15395c23",
+  "reference_passes": 30,
+  "model_calls": 0,
+  "first_try_accuracy": null,
+  "generation_tokens": null,
+  "version_wall_median_ms": 4.835,
+  "run_wall_median_ms": 4.9895,
+  "max_run_rss_mib": 2.578,
+  "version_controls": [
+    {
+      "wall_ms": 8.545,
+      "peak_rss_mib": 2.25,
+      "stdout_bytes": 12
+    },
+    {
+      "wall_ms": 5.3,
+      "peak_rss_mib": 2.266,
+      "stdout_bytes": 12
+    },
+    {
+      "wall_ms": 5.083,
+      "peak_rss_mib": 2.25,
+      "stdout_bytes": 12
+    },
+    {
+      "wall_ms": 4.889,
+      "peak_rss_mib": 2.25,
+      "stdout_bytes": 12
+    },
+    {
+      "wall_ms": 4.722,
+      "peak_rss_mib": 2.25,
+      "stdout_bytes": 12
+    },
+    {
+      "wall_ms": 4.781,
+      "peak_rss_mib": 2.25,
+      "stdout_bytes": 12
+    },
+    {
+      "wall_ms": 4.714,
+      "peak_rss_mib": 2.25,
+      "stdout_bytes": 12
+    },
+    {
+      "wall_ms": 4.434,
+      "peak_rss_mib": 2.25,
+      "stdout_bytes": 12
+    }
+  ],
+  "results": [
+    {
+      "id": "file-size",
+      "input": "files.jsonl",
+      "input_sha256": "68b7bef2cf5b78de8b148d3b181ff682509d410dcb798b754e3ad1003bb52d5e",
+      "script": "rows = jsonl.read(run)\nselected = jsonl.at_least(rows, .bytes, 1024)\nout = jsonl.sum_by(selected, .extension, .bytes, 3)\nreturn report(run, out)\n",
+      "expected": {
+        "matched": 4,
+        "groups": 3,
+        "top": [
+          {
+            "key": "map",
+            "sum": 8192
+          },
+          {
+            "key": "js",
+            "sum": 6144
+          },
+          {
+            "key": "css",
+            "sum": 1024
+          }
+        ],
+        "rows": 6,
+        "input_bytes": 303
+      },
+      "summary": {
+        "rows": 6,
+        "matched": 4,
+        "groups": 3,
+        "top": [
+          {
+            "key": "map",
+            "sum": 8192
+          },
+          {
+            "key": "js",
+            "sum": 6144
+          },
+          {
+            "key": "css",
+            "sum": 1024
+          }
+        ],
+        "sum_by": "extension",
+        "value": "bytes",
+        "at_least": {
+          "field": "bytes",
+          "value": 1024
+        },
+        "input_bytes": 303
+      },
+      "wall_ms": 5.287,
+      "peak_rss_mib": 2.562,
+      "stdout_bytes": 213
+    },
+    {
+      "id": "file-grown",
+      "input": "files-grown.jsonl",
+      "input_sha256": "1344f608efae53b719b8b6ed251e0d70a1c42df0d93e38ea5ffea9cbd95a406e",
+      "script": "rows = jsonl.read(run)\nselected = jsonl.at_least(rows, .bytes, 1024)\nout = jsonl.sum_by(selected, .extension, .bytes, 1)\nreturn report(run, out)\n",
+      "expected": {
+        "matched": 4,
+        "groups": 3,
+        "top": [
+          {
+            "key": "js",
+            "sum": 10240
+          }
+        ],
+        "rows": 6,
+        "input_bytes": 303
+      },
+      "summary": {
+        "rows": 6,
+        "matched": 4,
+        "groups": 3,
+        "top": [
+          {
+            "key": "js",
+            "sum": 10240
+          }
+        ],
+        "sum_by": "extension",
+        "value": "bytes",
+        "at_least": {
+          "field": "bytes",
+          "value": 1024
+        },
+        "input_bytes": 303
+      },
+      "wall_ms": 4.972,
+      "peak_rss_mib": 2.547,
+      "stdout_bytes": 164
+    },
+    {
+      "id": "file-count",
+      "input": "files.jsonl",
+      "input_sha256": "68b7bef2cf5b78de8b148d3b181ff682509d410dcb798b754e3ad1003bb52d5e",
+      "script": "rows = jsonl.read(run)\nselected = jsonl.at_least(rows, .bytes, 1024)\nout = jsonl.count_by(selected, .extension, 3)\nreturn report(run, out)\n",
+      "expected": {
+        "matched": 4,
+        "groups": 3,
+        "top": [
+          {
+            "key": "js",
+            "count": 2
+          },
+          {
+            "key": "css",
+            "count": 1
+          },
+          {
+            "key": "map",
+            "count": 1
+          }
+        ],
+        "rows": 6,
+        "input_bytes": 303
+      },
+      "summary": {
+        "rows": 6,
+        "matched": 4,
+        "groups": 3,
+        "top": [
+          {
+            "key": "js",
+            "count": 2
+          },
+          {
+            "key": "css",
+            "count": 1
+          },
+          {
+            "key": "map",
+            "count": 1
+          }
+        ],
+        "count_by": "extension",
+        "at_least": {
+          "field": "bytes",
+          "value": 1024
+        },
+        "input_bytes": 303
+      },
+      "wall_ms": 5.183,
+      "peak_rss_mib": 2.547,
+      "stdout_bytes": 196
+    },
+    {
+      "id": "file-all",
+      "input": "files.jsonl",
+      "input_sha256": "68b7bef2cf5b78de8b148d3b181ff682509d410dcb798b754e3ad1003bb52d5e",
+      "script": "rows = jsonl.read(run)\nout = jsonl.count_by(rows, .extension, 2)\nreturn report(run, out)\n",
+      "expected": {
+        "matched": 6,
+        "groups": 4,
+        "top": [
+          {
+            "key": "css",
+            "count": 2
+          },
+          {
+            "key": "js",
+            "count": 2
+          }
+        ],
+        "rows": 6,
+        "input_bytes": 303
+      },
+      "summary": {
+        "rows": 6,
+        "matched": 6,
+        "groups": 4,
+        "top": [
+          {
+            "key": "css",
+            "count": 2
+          },
+          {
+            "key": "js",
+            "count": 2
+          }
+        ],
+        "count_by": "extension",
+        "input_bytes": 303
+      },
+      "wall_ms": 4.896,
+      "peak_rss_mib": 2.562,
+      "stdout_bytes": 130
+    },
+    {
+      "id": "file-css",
+      "input": "files.jsonl",
+      "input_sha256": "68b7bef2cf5b78de8b148d3b181ff682509d410dcb798b754e3ad1003bb52d5e",
+      "script": "rows = jsonl.read(run)\nselected = jsonl.at_least(rows, .bytes, 1024)\nout = jsonl.count_value(selected, .extension, \"css\")\nreturn report(run, out)\n",
+      "expected": {
+        "matched": 1,
+        "groups": 1,
+        "top": [
+          {
+            "key": "css",
+            "count": 1
+          }
+        ],
+        "rows": 6,
+        "input_bytes": 303
+      },
+      "summary": {
+        "rows": 6,
+        "matched": 1,
+        "groups": 1,
+        "top": [
+          {
+            "key": "css",
+            "count": 1
+          }
+        ],
+        "count_by": "extension",
+        "only_key": "css",
+        "at_least": {
+          "field": "bytes",
+          "value": 1024
+        },
+        "input_bytes": 303
+      },
+      "wall_ms": 4.874,
+      "peak_rss_mib": 2.562,
+      "stdout_bytes": 166
+    },
+    {
+      "id": "file-empty",
+      "input": "files.jsonl",
+      "input_sha256": "68b7bef2cf5b78de8b148d3b181ff682509d410dcb798b754e3ad1003bb52d5e",
+      "script": "rows = jsonl.read(run)\nout = jsonl.count_value(rows, .path, \"main.css\")\nreturn report(run, out)\n",
+      "expected": {
+        "matched": 0,
+        "groups": 0,
+        "top": [],
+        "rows": 6,
+        "input_bytes": 303
+      },
+      "summary": {
+        "rows": 6,
+        "matched": 0,
+        "groups": 0,
+        "top": [],
+        "count_by": "path",
+        "only_key": "main.css",
+        "input_bytes": 303
+      },
+      "wall_ms": 5.245,
+      "peak_rss_mib": 2.531,
+      "stdout_bytes": 101
+    },
+    {
+      "id": "file-paths",
+      "input": "files.jsonl",
+      "input_sha256": "68b7bef2cf5b78de8b148d3b181ff682509d410dcb798b754e3ad1003bb52d5e",
+      "script": "rows = jsonl.read(run)\nselected = jsonl.equals(rows, .extension, \"js\")\nout = jsonl.sum_by(selected, .path, .bytes, 3)\nreturn report(run, out)\n",
+      "expected": {
+        "matched": 2,
+        "groups": 2,
+        "top": [
+          {
+            "key": "app.js",
+            "sum": 4096
+          },
+          {
+            "key": "vendor.js",
+            "sum": 2048
+          }
+        ],
+        "rows": 6,
+        "input_bytes": 303
+      },
+      "summary": {
+        "rows": 6,
+        "matched": 2,
+        "groups": 2,
+        "top": [
+          {
+            "key": "app.js",
+            "sum": 4096
+          },
+          {
+            "key": "vendor.js",
+            "sum": 2048
+          }
+        ],
+        "sum_by": "path",
+        "value": "bytes",
+        "equals": {
+          "field": "extension",
+          "value": "js"
+        },
+        "input_bytes": 303
+      },
+      "wall_ms": 4.87,
+      "peak_rss_mib": 2.578,
+      "stdout_bytes": 195
+    },
+    {
+      "id": "file-filter",
+      "input": "files.jsonl",
+      "input_sha256": "68b7bef2cf5b78de8b148d3b181ff682509d410dcb798b754e3ad1003bb52d5e",
+      "script": "rows = jsonl.read(run)\nselected = jsonl.equals(rows, .extension, \"css\")\nout = jsonl.sum_by(selected, .extension, .bytes, 1)\nreturn report(run, out)\n",
+      "expected": {
+        "matched": 2,
+        "groups": 1,
+        "top": [
+          {
+            "key": "css",
+            "sum": 1984
+          }
+        ],
+        "rows": 6,
+        "input_bytes": 303
+      },
+      "summary": {
+        "rows": 6,
+        "matched": 2,
+        "groups": 1,
+        "top": [
+          {
+            "key": "css",
+            "sum": 1984
+          }
+        ],
+        "sum_by": "extension",
+        "value": "bytes",
+        "equals": {
+          "field": "extension",
+          "value": "css"
+        },
+        "input_bytes": 303
+      },
+      "wall_ms": 5.016,
+      "peak_rss_mib": 2.562,
+      "stdout_bytes": 167
+    },
+    {
+      "id": "file-limit",
+      "input": "files.jsonl",
+      "input_sha256": "68b7bef2cf5b78de8b148d3b181ff682509d410dcb798b754e3ad1003bb52d5e",
+      "script": "rows = jsonl.read(run)\nselected = jsonl.at_least(rows, .bytes, 8193)\nout = jsonl.count_by(selected, .extension, 2)\nreturn report(run, out)\n",
+      "expected": {
+        "matched": 0,
+        "groups": 0,
+        "top": [],
+        "rows": 6,
+        "input_bytes": 303
+      },
+      "summary": {
+        "rows": 6,
+        "matched": 0,
+        "groups": 0,
+        "top": [],
+        "count_by": "extension",
+        "at_least": {
+          "field": "bytes",
+          "value": 8193
+        },
+        "input_bytes": 303
+      },
+      "wall_ms": 5.109,
+      "peak_rss_mib": 2.547,
+      "stdout_bytes": 126
+    },
+    {
+      "id": "file-exact",
+      "input": "files.jsonl",
+      "input_sha256": "68b7bef2cf5b78de8b148d3b181ff682509d410dcb798b754e3ad1003bb52d5e",
+      "script": "rows = jsonl.read(run)\nselected = jsonl.equals(rows, .extension, \"js\")\nout = jsonl.count_value(selected, .path, \"vendor.js\")\nreturn report(run, out)\n",
+      "expected": {
+        "matched": 1,
+        "groups": 1,
+        "top": [
+          {
+            "key": "vendor.js",
+            "count": 1
+          }
+        ],
+        "rows": 6,
+        "input_bytes": 303
+      },
+      "summary": {
+        "rows": 6,
+        "matched": 1,
+        "groups": 1,
+        "top": [
+          {
+            "key": "vendor.js",
+            "count": 1
+          }
+        ],
+        "count_by": "path",
+        "only_key": "vendor.js",
+        "equals": {
+          "field": "extension",
+          "value": "js"
+        },
+        "input_bytes": 303
+      },
+      "wall_ms": 5.741,
+      "peak_rss_mib": 2.547,
+      "stdout_bytes": 175
+    },
+    {
+      "id": "tool-units",
+      "input": "usage.jsonl",
+      "input_sha256": "64c1bdbcdb47b2273caa18003bea98160c18210eb6f390ad02dc49f9369d4f7f",
+      "script": "rows = jsonl.read(run)\nselected = jsonl.at_least(rows, .units, 1)\nout = jsonl.sum_by(selected, .tool, .units, 3)\nreturn report(run, out)\n",
+      "expected": {
+        "matched": 5,
+        "groups": 4,
+        "top": [
+          {
+            "key": "build",
+            "sum": 10
+          },
+          {
+            "key": "lint",
+            "sum": 9
+          },
+          {
+            "key": "test",
+            "sum": 5
+          }
+        ],
+        "rows": 8,
+        "input_bytes": 490
+      },
+      "summary": {
+        "rows": 8,
+        "matched": 5,
+        "groups": 4,
+        "top": [
+          {
+            "key": "build",
+            "sum": 10
+          },
+          {
+            "key": "lint",
+            "sum": 9
+          },
+          {
+            "key": "test",
+            "sum": 5
+          }
+        ],
+        "sum_by": "tool",
+        "value": "units",
+        "at_least": {
+          "field": "units",
+          "value": 1
+        },
+        "input_bytes": 490
+      },
+      "wall_ms": 5.088,
+      "peak_rss_mib": 2.562,
+      "stdout_bytes": 202
+    },
+    {
+      "id": "tool-net",
+      "input": "usage.jsonl",
+      "input_sha256": "64c1bdbcdb47b2273caa18003bea98160c18210eb6f390ad02dc49f9369d4f7f",
+      "script": "rows = jsonl.read(run)\nout = jsonl.sum_by(rows, .tool, .units, 4)\nreturn report(run, out)\n",
+      "expected": {
+        "matched": 8,
+        "groups": 4,
+        "top": [
+          {
+            "key": "lint",
+            "sum": 9
+          },
+          {
+            "key": "build",
+            "sum": 8
+          },
+          {
+            "key": "format, lint",
+            "sum": 2
+          },
+          {
+            "key": "test",
+            "sum": 0
+          }
+        ],
+        "rows": 8,
+        "input_bytes": 490
+      },
+      "summary": {
+        "rows": 8,
+        "matched": 8,
+        "groups": 4,
+        "top": [
+          {
+            "key": "lint",
+            "sum": 9
+          },
+          {
+            "key": "build",
+            "sum": 8
+          },
+          {
+            "key": "format, lint",
+            "sum": 2
+          },
+          {
+            "key": "test",
+            "sum": 0
+          }
+        ],
+        "sum_by": "tool",
+        "value": "units",
+        "input_bytes": 490
+      },
+      "wall_ms": 4.851,
+      "peak_rss_mib": 2.562,
+      "stdout_bytes": 193
+    },
+    {
+      "id": "tool-adjust",
+      "input": "usage.jsonl",
+      "input_sha256": "64c1bdbcdb47b2273caa18003bea98160c18210eb6f390ad02dc49f9369d4f7f",
+      "script": "rows = jsonl.read(run)\nselected = jsonl.equals(rows, .stage, \"adjust\")\nout = jsonl.sum_by(selected, .tool, .units, 2)\nreturn report(run, out)\n",
+      "expected": {
+        "matched": 2,
+        "groups": 2,
+        "top": [
+          {
+            "key": "build",
+            "sum": -2
+          },
+          {
+            "key": "test",
+            "sum": -5
+          }
+        ],
+        "rows": 8,
+        "input_bytes": 490
+      },
+      "summary": {
+        "rows": 8,
+        "matched": 2,
+        "groups": 2,
+        "top": [
+          {
+            "key": "build",
+            "sum": -2
+          },
+          {
+            "key": "test",
+            "sum": -5
+          }
+        ],
+        "sum_by": "tool",
+        "value": "units",
+        "equals": {
+          "field": "stage",
+          "value": "adjust"
+        },
+        "input_bytes": 490
+      },
+      "wall_ms": 5.308,
+      "peak_rss_mib": 2.562,
+      "stdout_bytes": 185
+    },
+    {
+      "id": "tool-time",
+      "input": "usage.jsonl",
+      "input_sha256": "64c1bdbcdb47b2273caa18003bea98160c18210eb6f390ad02dc49f9369d4f7f",
+      "script": "rows = jsonl.read(run)\nselected = jsonl.at_least(rows, .duration_ms, 90)\nout = jsonl.sum_by(selected, .tool, .units, 2)\nreturn report(run, out)\n",
+      "expected": {
+        "matched": 3,
+        "groups": 3,
+        "top": [
+          {
+            "key": "lint",
+            "sum": 9
+          },
+          {
+            "key": "build",
+            "sum": 6
+          }
+        ],
+        "rows": 8,
+        "input_bytes": 490
+      },
+      "summary": {
+        "rows": 8,
+        "matched": 3,
+        "groups": 3,
+        "top": [
+          {
+            "key": "lint",
+            "sum": 9
+          },
+          {
+            "key": "build",
+            "sum": 6
+          }
+        ],
+        "sum_by": "tool",
+        "value": "units",
+        "at_least": {
+          "field": "duration_ms",
+          "value": 90
+        },
+        "input_bytes": 490
+      },
+      "wall_ms": 5.062,
+      "peak_rss_mib": 2.547,
+      "stdout_bytes": 185
+    },
+    {
+      "id": "tool-stage",
+      "input": "usage.jsonl",
+      "input_sha256": "64c1bdbcdb47b2273caa18003bea98160c18210eb6f390ad02dc49f9369d4f7f",
+      "script": "rows = jsonl.read(run)\nout = jsonl.sum_by(rows, .stage, .duration_ms, 3)\nreturn report(run, out)\n",
+      "expected": {
+        "matched": 8,
+        "groups": 3,
+        "top": [
+          {
+            "key": "check",
+            "sum": 282
+          },
+          {
+            "key": "compile",
+            "sum": 200
+          },
+          {
+            "key": "adjust",
+            "sum": 0
+          }
+        ],
+        "rows": 8,
+        "input_bytes": 490
+      },
+      "summary": {
+        "rows": 8,
+        "matched": 8,
+        "groups": 3,
+        "top": [
+          {
+            "key": "check",
+            "sum": 282
+          },
+          {
+            "key": "compile",
+            "sum": 200
+          },
+          {
+            "key": "adjust",
+            "sum": 0
+          }
+        ],
+        "sum_by": "stage",
+        "value": "duration_ms",
+        "input_bytes": 490
+      },
+      "wall_ms": 5.213,
+      "peak_rss_mib": 2.547,
+      "stdout_bytes": 178
+    },
+    {
+      "id": "tool-tie",
+      "input": "usage.jsonl",
+      "input_sha256": "64c1bdbcdb47b2273caa18003bea98160c18210eb6f390ad02dc49f9369d4f7f",
+      "script": "rows = jsonl.read(run)\nout = jsonl.count_by(rows, .tool, 2)\nreturn report(run, out)\n",
+      "expected": {
+        "matched": 8,
+        "groups": 4,
+        "top": [
+          {
+            "key": "build",
+            "count": 3
+          },
+          {
+            "key": "test",
+            "count": 3
+          }
+        ],
+        "rows": 8,
+        "input_bytes": 490
+      },
+      "summary": {
+        "rows": 8,
+        "matched": 8,
+        "groups": 4,
+        "top": [
+          {
+            "key": "build",
+            "count": 3
+          },
+          {
+            "key": "test",
+            "count": 3
+          }
+        ],
+        "count_by": "tool",
+        "input_bytes": 490
+      },
+      "wall_ms": 4.866,
+      "peak_rss_mib": 2.562,
+      "stdout_bytes": 129
+    },
+    {
+      "id": "tool-check",
+      "input": "usage.jsonl",
+      "input_sha256": "64c1bdbcdb47b2273caa18003bea98160c18210eb6f390ad02dc49f9369d4f7f",
+      "script": "rows = jsonl.read(run)\nselected = jsonl.equals(rows, .stage, \"check\")\nout = jsonl.count_by(selected, .tool, 3)\nreturn report(run, out)\n",
+      "expected": {
+        "matched": 4,
+        "groups": 3,
+        "top": [
+          {
+            "key": "test",
+            "count": 2
+          },
+          {
+            "key": "format, lint",
+            "count": 1
+          },
+          {
+            "key": "lint",
+            "count": 1
+          }
+        ],
+        "rows": 8,
+        "input_bytes": 490
+      },
+      "summary": {
+        "rows": 8,
+        "matched": 4,
+        "groups": 3,
+        "top": [
+          {
+            "key": "test",
+            "count": 2
+          },
+          {
+            "key": "format, lint",
+            "count": 1
+          },
+          {
+            "key": "lint",
+            "count": 1
+          }
+        ],
+        "count_by": "tool",
+        "equals": {
+          "field": "stage",
+          "value": "check"
+        },
+        "input_bytes": 490
+      },
+      "wall_ms": 5.237,
+      "peak_rss_mib": 2.578,
+      "stdout_bytes": 204
+    },
+    {
+      "id": "tool-comma",
+      "input": "usage.jsonl",
+      "input_sha256": "64c1bdbcdb47b2273caa18003bea98160c18210eb6f390ad02dc49f9369d4f7f",
+      "script": "rows = jsonl.read(run)\nout = jsonl.count_value(rows, .tool, \"format, lint\")\nreturn report(run, out)\n",
+      "expected": {
+        "matched": 1,
+        "groups": 1,
+        "top": [
+          {
+            "key": "format, lint",
+            "count": 1
+          }
+        ],
+        "rows": 8,
+        "input_bytes": 490
+      },
+      "summary": {
+        "rows": 8,
+        "matched": 1,
+        "groups": 1,
+        "top": [
+          {
+            "key": "format, lint",
+            "count": 1
+          }
+        ],
+        "count_by": "tool",
+        "only_key": "format, lint",
+        "input_bytes": 490
+      },
+      "wall_ms": 4.676,
+      "peak_rss_mib": 2.547,
+      "stdout_bytes": 137
+    },
+    {
+      "id": "tool-long",
+      "input": "usage.jsonl",
+      "input_sha256": "64c1bdbcdb47b2273caa18003bea98160c18210eb6f390ad02dc49f9369d4f7f",
+      "script": "rows = jsonl.read(run)\nselected = jsonl.at_least(rows, .duration_ms, 50)\nout = jsonl.count_value(selected, .tool, \"test\")\nreturn report(run, out)\n",
+      "expected": {
+        "matched": 1,
+        "groups": 1,
+        "top": [
+          {
+            "key": "test",
+            "count": 1
+          }
+        ],
+        "rows": 8,
+        "input_bytes": 490
+      },
+      "summary": {
+        "rows": 8,
+        "matched": 1,
+        "groups": 1,
+        "top": [
+          {
+            "key": "test",
+            "count": 1
+          }
+        ],
+        "count_by": "tool",
+        "only_key": "test",
+        "at_least": {
+          "field": "duration_ms",
+          "value": 50
+        },
+        "input_bytes": 490
+      },
+      "wall_ms": 4.992,
+      "peak_rss_mib": 2.547,
+      "stdout_bytes": 167
+    },
+    {
+      "id": "tool-zero",
+      "input": "usage.jsonl",
+      "input_sha256": "64c1bdbcdb47b2273caa18003bea98160c18210eb6f390ad02dc49f9369d4f7f",
+      "script": "rows = jsonl.read(run)\nselected = jsonl.equals(rows, .tool, \"test\")\nout = jsonl.sum_by(selected, .tool, .units, 1)\nreturn report(run, out)\n",
+      "expected": {
+        "matched": 3,
+        "groups": 1,
+        "top": [
+          {
+            "key": "test",
+            "sum": 0
+          }
+        ],
+        "rows": 8,
+        "input_bytes": 490
+      },
+      "summary": {
+        "rows": 8,
+        "matched": 3,
+        "groups": 1,
+        "top": [
+          {
+            "key": "test",
+            "sum": 0
+          }
+        ],
+        "sum_by": "tool",
+        "value": "units",
+        "equals": {
+          "field": "tool",
+          "value": "test"
+        },
+        "input_bytes": 490
+      },
+      "wall_ms": 5.054,
+      "peak_rss_mib": 2.547,
+      "stdout_bytes": 156
+    },
+    {
+      "id": "test-time",
+      "input": "ci.jsonl",
+      "input_sha256": "b734eb024e3ea038128a9c89a48a852333ad0505de0d674be74dcb84ad386409",
+      "script": "rows = jsonl.read(run)\nselected = jsonl.at_least(rows, .duration_ms, 0)\nout = jsonl.sum_by(selected, .status, .duration_ms, 3)\nreturn report(run, out)\n",
+      "expected": {
+        "matched": 6,
+        "groups": 3,
+        "top": [
+          {
+            "key": "failed",
+            "sum": 3701
+          },
+          {
+            "key": "passed",
+            "sum": 7
+          },
+          {
+            "key": "skipped",
+            "sum": 0
+          }
+        ],
+        "rows": 6,
+        "input_bytes": 377
+      },
+      "summary": {
+        "rows": 6,
+        "matched": 6,
+        "groups": 3,
+        "top": [
+          {
+            "key": "failed",
+            "sum": 3701
+          },
+          {
+            "key": "passed",
+            "sum": 7
+          },
+          {
+            "key": "skipped",
+            "sum": 0
+          }
+        ],
+        "sum_by": "status",
+        "value": "duration_ms",
+        "at_least": {
+          "field": "duration_ms",
+          "value": 0
+        },
+        "input_bytes": 377
+      },
+      "wall_ms": 4.906,
+      "peak_rss_mib": 2.562,
+      "stdout_bytes": 224
+    },
+    {
+      "id": "test-rare",
+      "input": "rare-failure.jsonl",
+      "input_sha256": "aad72b4016637b42215b4020a5d3173ab6b33510caa103756e056a942ba4dfc6",
+      "script": "rows = jsonl.read(run)\nselected = jsonl.equals(rows, .status, \"failed\")\nout = jsonl.sum_by(selected, .signature, .duration_ms, 2)\nreturn report(run, out)\n",
+      "expected": {
+        "matched": 11,
+        "groups": 6,
+        "top": [
+          {
+            "key": "schema-migration",
+            "sum": 8000
+          },
+          {
+            "key": "cache-timeout",
+            "sum": 413
+          }
+        ],
+        "rows": 11,
+        "input_bytes": 728
+      },
+      "summary": {
+        "rows": 11,
+        "matched": 11,
+        "groups": 6,
+        "top": [
+          {
+            "key": "schema-migration",
+            "sum": 8000
+          },
+          {
+            "key": "cache-timeout",
+            "sum": 413
+          }
+        ],
+        "sum_by": "signature",
+        "value": "duration_ms",
+        "equals": {
+          "field": "status",
+          "value": "failed"
+        },
+        "input_bytes": 728
+      },
+      "wall_ms": 5.366,
+      "peak_rss_mib": 2.578,
+      "stdout_bytes": 222
+    },
+    {
+      "id": "test-tie",
+      "input": "latency.jsonl",
+      "input_sha256": "bdffce2ca9412b862597c32677fcc266d5e85cf9e5e2dbeb72d672eac66a6c7e",
+      "script": "rows = jsonl.read(run)\nout = jsonl.sum_by(rows, .signature, .duration_ms, 1)\nreturn report(run, out)\n",
+      "expected": {
+        "matched": 6,
+        "groups": 2,
+        "top": [
+          {
+            "key": "auth",
+            "sum": 180
+          }
+        ],
+        "rows": 6,
+        "input_bytes": 336
+      },
+      "summary": {
+        "rows": 6,
+        "matched": 6,
+        "groups": 2,
+        "top": [
+          {
+            "key": "auth",
+            "sum": 180
+          }
+        ],
+        "sum_by": "signature",
+        "value": "duration_ms",
+        "input_bytes": 336
+      },
+      "wall_ms": 5.176,
+      "peak_rss_mib": 2.562,
+      "stdout_bytes": 128
+    },
+    {
+      "id": "test-count",
+      "input": "ci.jsonl",
+      "input_sha256": "b734eb024e3ea038128a9c89a48a852333ad0505de0d674be74dcb84ad386409",
+      "script": "rows = jsonl.read(run)\nselected = jsonl.at_least(rows, .duration_ms, 7)\nout = jsonl.count_by(selected, .status, 3)\nreturn report(run, out)\n",
+      "expected": {
+        "matched": 5,
+        "groups": 2,
+        "top": [
+          {
+            "key": "failed",
+            "count": 4
+          },
+          {
+            "key": "passed",
+            "count": 1
+          }
+        ],
+        "rows": 6,
+        "input_bytes": 377
+      },
+      "summary": {
+        "rows": 6,
+        "matched": 5,
+        "groups": 2,
+        "top": [
+          {
+            "key": "failed",
+            "count": 4
+          },
+          {
+            "key": "passed",
+            "count": 1
+          }
+        ],
+        "count_by": "status",
+        "at_least": {
+          "field": "duration_ms",
+          "value": 7
+        },
+        "input_bytes": 377
+      },
+      "wall_ms": 4.805,
+      "peak_rss_mib": 2.547,
+      "stdout_bytes": 179
+    },
+    {
+      "id": "test-failure",
+      "input": "ci.jsonl",
+      "input_sha256": "b734eb024e3ea038128a9c89a48a852333ad0505de0d674be74dcb84ad386409",
+      "script": "rows = jsonl.read(run)\nselected = jsonl.equals(rows, .status, \"failed\")\nout = jsonl.count_by(selected, .signature, 2)\nreturn report(run, out)\n",
+      "expected": {
+        "matched": 4,
+        "groups": 3,
+        "top": [
+          {
+            "key": "cache-timeout",
+            "count": 2
+          },
+          {
+            "key": "db-unavailable",
+            "count": 1
+          }
+        ],
+        "rows": 6,
+        "input_bytes": 377
+      },
+      "summary": {
+        "rows": 6,
+        "matched": 4,
+        "groups": 3,
+        "top": [
+          {
+            "key": "cache-timeout",
+            "count": 2
+          },
+          {
+            "key": "db-unavailable",
+            "count": 1
+          }
+        ],
+        "count_by": "signature",
+        "equals": {
+          "field": "status",
+          "value": "failed"
+        },
+        "input_bytes": 377
+      },
+      "wall_ms": 4.987,
+      "peak_rss_mib": 2.578,
+      "stdout_bytes": 197
+    },
+    {
+      "id": "test-publish",
+      "input": "six.jsonl",
+      "input_sha256": "a54205865f51c61a36809746be35683d8b4d2e3db27be751d4ba6b0089c06b2d",
+      "script": "rows = jsonl.read(run)\nselected = jsonl.equals(rows, .status, \"skipped\")\nout = jsonl.count_value(selected, .signature, \"publish\")\nreturn report(run, out)\n",
+      "expected": {
+        "matched": 1,
+        "groups": 1,
+        "top": [
+          {
+            "key": "publish",
+            "count": 1
+          }
+        ],
+        "rows": 6,
+        "input_bytes": 245
+      },
+      "summary": {
+        "rows": 6,
+        "matched": 1,
+        "groups": 1,
+        "top": [
+          {
+            "key": "publish",
+            "count": 1
+          }
+        ],
+        "count_by": "signature",
+        "only_key": "publish",
+        "equals": {
+          "field": "status",
+          "value": "skipped"
+        },
+        "input_bytes": 245
+      },
+      "wall_ms": 4.916,
+      "peak_rss_mib": 2.547,
+      "stdout_bytes": 178
+    },
+    {
+      "id": "test-skipped",
+      "input": "six.jsonl",
+      "input_sha256": "a54205865f51c61a36809746be35683d8b4d2e3db27be751d4ba6b0089c06b2d",
+      "script": "rows = jsonl.read(run)\nselected = jsonl.equals(rows, .status, \"skipped\")\nout = jsonl.count_by(selected, .signature, 5)\nreturn report(run, out)\n",
+      "expected": {
+        "matched": 6,
+        "groups": 6,
+        "top": [
+          {
+            "key": "auth",
+            "count": 1
+          },
+          {
+            "key": "build",
+            "count": 1
+          },
+          {
+            "key": "cart",
+            "count": 1
+          },
+          {
+            "key": "docs",
+            "count": 1
+          },
+          {
+            "key": "login",
+            "count": 1
+          }
+        ],
+        "rows": 6,
+        "input_bytes": 245
+      },
+      "summary": {
+        "rows": 6,
+        "matched": 6,
+        "groups": 6,
+        "top": [
+          {
+            "key": "auth",
+            "count": 1
+          },
+          {
+            "key": "build",
+            "count": 1
+          },
+          {
+            "key": "cart",
+            "count": 1
+          },
+          {
+            "key": "docs",
+            "count": 1
+          },
+          {
+            "key": "login",
+            "count": 1
+          }
+        ],
+        "count_by": "signature",
+        "equals": {
+          "field": "status",
+          "value": "skipped"
+        },
+        "input_bytes": 245
+      },
+      "wall_ms": 4.963,
+      "peak_rss_mib": 2.562,
+      "stdout_bytes": 256
+    },
+    {
+      "id": "test-passed",
+      "input": "auth-passed.jsonl",
+      "input_sha256": "df74d4d563d04e2d90e506276c04c9026b9dfe170b8e44611e6a74ab5e9db6b3",
+      "script": "rows = jsonl.read(run)\nselected = jsonl.equals(rows, .signature, \"auth\")\nout = jsonl.count_value(selected, .status, \"passed\")\nreturn report(run, out)\n",
+      "expected": {
+        "matched": 2,
+        "groups": 1,
+        "top": [
+          {
+            "key": "passed",
+            "count": 2
+          }
+        ],
+        "rows": 8,
+        "input_bytes": 446
+      },
+      "summary": {
+        "rows": 8,
+        "matched": 2,
+        "groups": 1,
+        "top": [
+          {
+            "key": "passed",
+            "count": 2
+          }
+        ],
+        "count_by": "status",
+        "only_key": "passed",
+        "equals": {
+          "field": "signature",
+          "value": "auth"
+        },
+        "input_bytes": 446
+      },
+      "wall_ms": 4.812,
+      "peak_rss_mib": 2.578,
+      "stdout_bytes": 173
+    },
+    {
+      "id": "test-missing",
+      "input": "cart-passed.jsonl",
+      "input_sha256": "11cb95252940ce9d07132820079491b169aebce76ee59b2a81e8cccce0c74266",
+      "script": "rows = jsonl.read(run)\nselected = jsonl.equals(rows, .status, \"skipped\")\nout = jsonl.count_value(selected, .signature, \"cart\")\nreturn report(run, out)\n",
+      "expected": {
+        "matched": 0,
+        "groups": 0,
+        "top": [],
+        "rows": 8,
+        "input_bytes": 446
+      },
+      "summary": {
+        "rows": 8,
+        "matched": 0,
+        "groups": 0,
+        "top": [],
+        "count_by": "signature",
+        "only_key": "cart",
+        "equals": {
+          "field": "status",
+          "value": "skipped"
+        },
+        "input_bytes": 446
+      },
+      "wall_ms": 4.875,
+      "peak_rss_mib": 2.547,
+      "stdout_bytes": 148
+    },
+    {
+      "id": "test-burst",
+      "input": "burst.jsonl",
+      "input_sha256": "69df468174b516ae78e7667c515c784d135c78a55b95b56259ddc3955d7d7700",
+      "script": "rows = jsonl.read(run)\nselected = jsonl.at_least(rows, .duration_ms, 80)\nout = jsonl.sum_by(selected, .signature, .duration_ms, 2)\nreturn report(run, out)\n",
+      "expected": {
+        "matched": 2,
+        "groups": 2,
+        "top": [
+          {
+            "key": "compile",
+            "sum": 99
+          },
+          {
+            "key": "publish",
+            "sum": 80
+          }
+        ],
+        "rows": 3,
+        "input_bytes": 177
+      },
+      "summary": {
+        "rows": 3,
+        "matched": 2,
+        "groups": 2,
+        "top": [
+          {
+            "key": "compile",
+            "sum": 99
+          },
+          {
+            "key": "publish",
+            "sum": 80
+          }
+        ],
+        "sum_by": "signature",
+        "value": "duration_ms",
+        "at_least": {
+          "field": "duration_ms",
+          "value": 80
+        },
+        "input_bytes": 177
+      },
+      "wall_ms": 4.797,
+      "peak_rss_mib": 2.547,
+      "stdout_bytes": 203
+    }
+  ]
+}

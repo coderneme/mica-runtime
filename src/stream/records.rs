@@ -1,7 +1,7 @@
 //! Project only the columns named by the script. An unselected value never
 //! becomes a JSON tree, and a group key is borrowed whenever possible.
 use super::{entry, keep_best, valid_key, visit, Analysis, Groups, GROUP_LIMIT};
-use crate::plan::{Columns, Predicate};
+use crate::plan::{Aggregate, Columns, Predicate};
 use anyhow::{ensure, Context, Result};
 use serde::{
     de::{Error, IgnoredAny, MapAccess, Visitor},
@@ -12,8 +12,14 @@ use std::{borrow::Cow, fmt, io::BufRead};
 #[derive(Deserialize)]
 struct Text<'a>(#[serde(borrow)] Cow<'a, str>);
 
-impl<'de> Visitor<'de> for &Columns {
-    type Value = (Cow<'de, str>, bool);
+struct Fields<'a> {
+    group: &'a str,
+    value: Option<&'a str>,
+    predicate: Option<&'a Predicate>,
+}
+
+impl<'de> Visitor<'de> for &Fields<'_> {
+    type Value = (Cow<'de, str>, bool, i64);
 
     fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
         f.write_str("an object with the fields selected by the script")
@@ -22,14 +28,25 @@ impl<'de> Visitor<'de> for &Columns {
     fn visit_map<M: MapAccess<'de>>(self, mut map: M) -> Result<Self::Value, M::Error> {
         let mut key = None;
         let mut keep = None;
+        let mut amount = None;
         while let Some(Text(name)) = map.next_key()? {
-            let group = name == self.count_by;
-            let target = match &self.predicate {
+            let group = name == self.group;
+            let addend = self.value == Some(name.as_ref());
+            let target = match self.predicate {
                 Some(Predicate::AtLeast { field, value }) if *field == name => {
-                    if keep.is_some() {
+                    let n = map.next_value::<i64>()?;
+                    if keep.replace(n >= *value).is_some() {
                         return Err(M::Error::custom("duplicate integer field"));
                     }
-                    keep = Some(map.next_value::<i64>()? >= *value);
+                    if addend {
+                        amount = Some(n);
+                    }
+                    continue;
+                }
+                _ if addend => {
+                    if amount.replace(map.next_value::<i64>()?).is_some() {
+                        return Err(M::Error::custom("duplicate sum field"));
+                    }
                     continue;
                 }
                 Some(Predicate::Equals { field, value }) if *field == name => Some(value),
@@ -57,7 +74,7 @@ impl<'de> Visitor<'de> for &Columns {
             }
         }
         let key = key.ok_or_else(|| M::Error::custom("missing grouping field"))?;
-        let keep = match (&self.predicate, keep) {
+        let keep = match (self.predicate, keep) {
             (_, Some(result)) => result,
             (None, _) => true,
             (Some(Predicate::AtLeast { .. }), _) => {
@@ -67,47 +84,104 @@ impl<'de> Visitor<'de> for &Columns {
                 return Err(M::Error::custom("missing text filter field"))
             }
         };
-        Ok((key, keep))
+        let amount = match self.value {
+            Some(_) => amount.ok_or_else(|| M::Error::custom("missing sum field"))?,
+            None => 1,
+        };
+        Ok((key, keep, amount))
     }
 }
 
+// A scan populates exactly one kind of total. Keep the old count wire format.
+#[derive(Serialize, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(rename_all = "snake_case")]
+enum Total {
+    Count(u32),
+    Sum(i64),
+}
+
 #[derive(Serialize)]
-pub(super) struct Count {
+pub(super) struct Item {
     key: String,
-    count: u32,
+    #[serde(flatten)]
+    total: Total,
 }
 
 pub(super) fn fold(
     reader: impl BufRead,
     cols: &Columns,
     limit: usize,
-) -> Result<Analysis<Count, &Columns>> {
-    let mut counts = Groups::<u32>::default();
+) -> Result<Analysis<Item, &Columns>> {
+    match &cols.aggregate {
+        Aggregate::Count { only_key, .. } => reduce(
+            reader,
+            cols,
+            limit,
+            only_key.as_deref(),
+            |count: &mut u32, _| *count += 1,
+            |n| Ok(Total::Count(n)),
+        ),
+        // MAX_ROWS signed 64-bit values always fit in i128. Range-check
+        // every final group before ranking, including groups outside top K.
+        Aggregate::Sum { .. } => reduce(
+            reader,
+            cols,
+            limit,
+            None,
+            |sum: &mut i128, value| *sum += i128::from(value),
+            |n| {
+                Ok(Total::Sum(
+                    i64::try_from(n).context("group sum outside signed 64-bit range")?,
+                ))
+            },
+        ),
+    }
+}
+
+fn reduce<'a, T: Default>(
+    reader: impl BufRead,
+    cols: &'a Columns,
+    limit: usize,
+    only_key: Option<&str>,
+    add: impl Fn(&mut T, i64),
+    finish: impl Fn(T) -> Result<Total>,
+) -> Result<Analysis<Item, &'a Columns>> {
+    let mut totals = Groups::<T>::default();
     let mut matched = 0;
+    let (group, value) = cols.aggregate.fields();
+    let fields = Fields {
+        group,
+        value,
+        predicate: cols.predicate.as_ref(),
+    };
     let input = visit(reader, |line, n| {
         let mut de = serde_json::Deserializer::from_slice(line);
-        let (key, keep) = (&mut de)
-            .deserialize_map(cols)
+        let (key, keep, amount) = (&mut de)
+            .deserialize_map(&fields)
             .with_context(|| format!("invalid record at row {n}"))?;
         de.end().with_context(|| format!("extra data at row {n}"))?;
-        // Select before grouping so a rare key can never lose a top-K tie.
-        if keep && cols.only_key.as_ref().is_none_or(|wanted| key == *wanted) {
-            *entry(&mut counts, key) += 1;
+        if keep && only_key.is_none_or(|wanted| key == wanted) {
+            add(entry(&mut totals, key), amount);
             matched += 1;
             ensure!(
-                counts.len() <= GROUP_LIMIT,
+                totals.len() <= GROUP_LIMIT,
                 "too many distinct groups (max {GROUP_LIMIT})"
             );
         }
         Ok(())
     })?;
-    let groups = counts.len();
-    let mut top = counts
+    let groups = totals.len();
+    let mut top = totals
         .into_iter()
-        .map(|(key, count)| Count { key, count })
-        .collect();
+        .map(|(key, n)| {
+            Ok(Item {
+                key,
+                total: finish(n)?,
+            })
+        })
+        .collect::<Result<Vec<_>>>()?;
     keep_best(&mut top, limit, |a, b| {
-        b.count.cmp(&a.count).then_with(|| a.key.cmp(&b.key))
+        b.total.cmp(&a.total).then_with(|| a.key.cmp(&b.key))
     });
     Ok(input.finish(matched, groups, top, cols))
 }
@@ -125,6 +199,72 @@ mod tests {
         };
         let report = fold(data.as_bytes(), &cols, p.limit)?;
         Ok(serde_json::to_value(report.summary)?)
+    }
+
+    #[test]
+    fn sum_by_size() {
+        let data = include_str!("../../examples/files.jsonl");
+        let script = include_str!("../../examples/size.mica");
+        let a = run(script, data).unwrap();
+        assert_eq!(
+            a,
+            serde_json::json!({
+                "rows":6, "matched":4, "groups":3, "input_bytes":data.len(),
+                "sum_by":"extension", "value":"bytes", "at_least":{"field":"bytes","value":1024},
+                "top":[{"key":"map","sum":8192},{"key":"js","sum":6144},{"key":"css","sum":1024}]
+            })
+        );
+        let other = data.replace("4096", "8192");
+        assert_eq!(run(SCRIPT, data).unwrap(), run(SCRIPT, &other).unwrap());
+        let b = run(script, &other).unwrap();
+        assert_eq!(b["top"][0], serde_json::json!({"key":"js","sum":10240}));
+        let empty = run(&script.replace("1024", "8193"), data).unwrap();
+        assert_eq!(empty["top"], serde_json::json!([]));
+        assert_eq!(empty["matched"], 0);
+        let same_key = script.replace(
+            "at_least(rows, .bytes, 1024)",
+            r#"equals(rows, .extension, "css")"#,
+        );
+        assert_eq!(run(&same_key, data).unwrap()["top"][0]["sum"], 1984);
+        let gate = script.replace(".bytes, 1024", ".n, 1");
+        let row = r#"{"n":1,"bytes":-3,"extension":"js"}"#;
+        assert_eq!(run(&gate, row).unwrap()["top"][0]["sum"], -3);
+        for bad in [
+            r#"{"n":0,"extension":"js"}"#,
+            r#"{"n":0,"extension":"js","bytes":0.5}"#,
+            r#"{"n":0,"extension":"js","bytes":null}"#,
+            r#"{"n":0,"extension":"js","bytes":1,"b\u0079tes":2}"#,
+            r#"{"n":0,"extension":"js","bytes":9223372036854775808}"#,
+            r#"{"n":1,"extension":0,"bytes":4}"#,
+        ] {
+            assert!(run(&gate, &format!("{row}\n{bad}"))
+                .unwrap_err()
+                .to_string()
+                .contains("row 2"));
+        }
+        assert!(run(script, r#"{"bytes":2,"bytes":3,"extension":"js"}"#).is_err());
+    }
+
+    #[test]
+    fn sum_range_and_ties() {
+        let script = "r = jsonl.read(run)\ns = jsonl.sum_by(r, .k, .v, 1)\nreturn report(run, s)";
+        let row = |k: &str, v: i64| format!("{{\"k\":\"{k}\",\"v\":{v}}}\n");
+        let zeros = row("b", 1) + &row("b", -1) + &row("a", 0) + &row("c", -2);
+        let report = run(script, &zeros).unwrap();
+        assert_eq!(report["matched"], 4);
+        assert_eq!(report["groups"], 3);
+        assert_eq!(report["top"], serde_json::json!([{"key":"a","sum":0}]));
+        let max = row("x", i64::MAX) + &row("x", 1);
+        assert!(run(script, &max).is_err());
+        let restored = max + &row("x", -1);
+        assert_eq!(run(script, &restored).unwrap()["top"][0]["sum"], i64::MAX);
+        let min = row("x", i64::MIN);
+        assert_eq!(run(script, &min).unwrap()["top"][0]["sum"], i64::MIN);
+        let hidden = row("b", 1) + &min + &row("x", -1);
+        assert!(run(script, &hidden)
+            .unwrap_err()
+            .to_string()
+            .contains("group sum"));
     }
 
     #[test]
