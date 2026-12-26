@@ -290,6 +290,23 @@ class Acceptance(unittest.TestCase):
         self.assertEqual(json.loads(sp.check_output([*cmd, script], input=ci)), full["top"])
         self.assertFalse((home / "jobs.sqlite").exists())
 
+    def test_select(self):
+        script = ROOT / "examples/paths.mica"
+        plan = self.cli("check", script)
+        self.assertEqual(plan, dict(at_least=dict(field="bytes", value=1024),
+                                    select=[dict(field="path", kind="text"), dict(field="bytes", kind="int")]))
+        args = [*self.args, "run", script]
+        row = b'{"path":"a","bytes":1024}\n'
+        self.assertEqual(sp.check_output(args, input=row * 2), row * 2)
+        self.assertEqual(sp.check_output(args, input=row.replace(b"1024", b"0")), b"")
+        for flags, fragment in [([], "row 2"), (["--top-only"], "stdin"), (["--manifest", "jobs.json"], "stdin")]:
+            r = sp.run([*args, *flags], input=row + b'{"bytes":0}\n', capture_output=True)
+            self.assertEqual((r.returncode, r.stdout), (1, b""))
+            self.assertIn(fragment, json.loads(r.stderr)["error"])
+        error = self.cli("submit", "rows", self.fixture.name, "--script", script, code=1)
+        self.assertIn("stdin", error["error"])
+        self.assertEqual(self.cli("status")["done"], 0)
+
     def test_short_queries(self):
         from independent import call, session
 

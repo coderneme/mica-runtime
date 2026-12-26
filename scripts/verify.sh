@@ -41,6 +41,7 @@ case "$mode" in
         cargo test --locked --bin mica -- --exact --test-threads=4 \
             plan::tests::pipelines plan::tests::duration_filter plan::tests::rejects_unsafe_or_malformed_plans \
             plan::tests::field_locations plan::tests::field_spelling plan::tests::numeric_arguments \
+            plan::tests::local_selection stream::select::tests::ordered_output stream::select::tests::check_every_row \
             plan::tests::short_queries plan::tests::combined_filters stream::records::tests::combined_filters \
             stream::records::tests::missing_fields plan::tests::sum_value_is_one_group stream::records::tests::sum_value_before_ranking \
             plan::tests::sum_columns_have_types stream::records::tests::sum_by_size stream::records::tests::sum_range_and_ties \
@@ -107,6 +108,7 @@ if [ "$extended" = false ]; then
     python3 tests/readme.py Walkthrough.test_top_tests
     python3 tests/readme.py Walkthrough.test_named_sum
     python3 tests/readme.py Walkthrough.test_handoff
+    python3 tests/readme.py Walkthrough.test_select_rows
     python3 tests/readme.py Walkthrough.test_sum_cost
     python3 tests/readme.py Walkthrough.test_filter_cost
     python3 tests/readme.py Walkthrough.test_jq_rankings
@@ -120,7 +122,7 @@ if [ "$extended" = false ]; then
         Acceptance.test_replay_mutation_cancel Acceptance.test_mcp_tools_and_invalid_source \
         Acceptance.test_junit_import Acceptance.test_peak_summary Acceptance.test_failure_rate \
         Acceptance.test_manifest_ownership Acceptance.test_manifest_all_or_nothing \
-        Acceptance.test_run_stdout Acceptance.test_run_requires_local_result Acceptance.test_inline_script Acceptance.test_top_only \
+        Acceptance.test_run_stdout Acceptance.test_run_requires_local_result Acceptance.test_inline_script Acceptance.test_select Acceptance.test_top_only \
         Acceptance.test_argument_diagnostics Acceptance.test_sum_resume Acceptance.test_named_sum_resume Acceptance.test_named_count Acceptance.test_text_selection Acceptance.test_record_columns Acceptance.test_failure_streaks Acceptance.test_count_and_duration \
         Acceptance.test_duration_filter Acceptance.test_combined_filters Acceptance.test_short_queries \
         Acceptance.test_batch_shares_scans_not_decisions Acceptance.test_mcp_tool_contract Acceptance.test_mcp_batch \

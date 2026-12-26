@@ -98,6 +98,63 @@ pub struct Plan {
     pub wait: bool,
 }
 
+// Only reports can enter storage or wait for a reply.
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+pub enum Local {
+    Report(Plan),
+    Rows(Selection),
+}
+
+#[derive(Debug, Serialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    Text,
+    Int,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Selected {
+    pub field: String,
+    pub kind: Kind,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Selection {
+    pub select: Vec<Selected>,
+    #[serde(flatten)]
+    pub filters: Predicates,
+}
+
+impl Selection {
+    fn parse(args: &[&str], filters: Predicates, n: usize) -> Result<Self> {
+        let mut select: Vec<Selected> = Vec::new();
+        for (i, arg) in args.iter().enumerate() {
+            let position = i + 1;
+            let (name, kind) = arg.split_once(':').unwrap_or((arg, ""));
+            let name = name.trim();
+            let role = "selected field";
+            let (field, kind) = match kind.trim() {
+                "text" => (
+                    field(name, n, position, role, filters.at_least.as_ref())?,
+                    Kind::Text,
+                ),
+                "int" => (
+                    field(name, n, position, role, filters.equals.as_ref())?,
+                    Kind::Int,
+                ),
+                _ => bail!("line {n}, argument {position}: expected .name: text or .name: int"),
+            };
+            ensure!(
+                !select.iter().any(|item| item.field == field),
+                "line {n}: duplicate selected field .{field}"
+            );
+            select.push(Selected { field, kind });
+        }
+        Ok(Self { select, filters })
+    }
+}
+
 fn identifier(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 40
@@ -156,6 +213,7 @@ fn call(expr: &str, first_field: usize) -> Result<(&str, Vec<&str>)> {
     let parts = match op {
         "jsonl.equals" | "jsonl.count_value" => first_field + 1,
         "jsonl.sum_value" => first_field + 2,
+        "jsonl.select" => usize::MAX,
         // Keep a fifth argument visible so it cannot merge with the limit.
         _ => 5,
     };
@@ -257,6 +315,13 @@ enum Stage<'a> {
 }
 
 pub fn compile(source: &str) -> Result<Plan> {
+    match compile_local(source)? {
+        Local::Report(plan) => Ok(plan),
+        Local::Rows(_) => bail!("jsonl.select needs run with stdin"),
+    }
+}
+
+pub fn compile_local(source: &str) -> Result<Local> {
     ensure!(source.len() <= LIMIT, "script exceeds 4096 bytes");
     let mut lines = source
         .lines()
@@ -267,7 +332,7 @@ pub fn compile(source: &str) -> Result<Plan> {
         })
         .peekable();
     // No valid binding starts with "jsonl.". A bare query consumes the input
-    // directly and terminates at its only aggregation.
+    // directly and ends at a single aggregation or projection.
     if lines
         .peek()
         .is_some_and(|(_, line)| line.starts_with("jsonl."))
@@ -276,18 +341,25 @@ pub fn compile(source: &str) -> Result<Plan> {
         let mut filters = Predicates::default();
         while let Some((n, line)) = lines.next() {
             let (op, args) = call(line, first).with_context(|| format!("line {n}"))?;
+            if op == "jsonl.select" {
+                let rows = Selection::parse(&args, filters, n)?;
+                if let Some((next, _)) = lines.next() {
+                    bail!("line {next}: statement after jsonl.select");
+                }
+                return Ok(Local::Rows(rows));
+            }
             if let Some((columns, limit)) = filters.step(op, &args, n, first)? {
                 if let Some((next, _)) = lines.next() {
                     bail!("line {next}: statement after aggregation");
                 }
-                return Ok(Plan {
+                return Ok(Local::Report(Plan {
                     query: Query::Records(columns),
                     limit,
                     wait: false,
-                });
+                }));
             }
         }
-        bail!("missing jsonl.count_by, jsonl.count_value, jsonl.sum_by or jsonl.sum_value");
+        bail!("missing jsonl.count_by, jsonl.count_value, jsonl.sum_by, jsonl.sum_value or jsonl.select");
     }
     let first = 2; // Argument 1 is the named stream.
     let mut names = Vec::new();
@@ -308,11 +380,11 @@ pub fn compile(source: &str) -> Result<Plan> {
             if let Some((next, _)) = lines.next() {
                 bail!("line {next}: statement after return");
             }
-            return Ok(Plan {
+            return Ok(Local::Report(Plan {
                 query,
                 limit,
                 wait: answer.is_some(),
-            });
+            }));
         }
         let (dst, rhs) = line.split_once('=').context("expected name = call(...)")?;
         let dst = dst.trim();
@@ -388,6 +460,30 @@ pub fn compile(source: &str) -> Result<Plan> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn local_selection() {
+        let script = include_str!("../examples/paths.mica");
+        assert!(matches!(compile_local(script), Ok(Local::Rows(_))));
+        assert!(compile(script).unwrap_err().to_string().contains("stdin"));
+        for src in [
+            "jsonl.select()",
+            "jsonl.select(.path)",
+            "jsonl.select(.bytes: number)",
+            "jsonl.select(.x: int, .x: text)",
+            "jsonl.select(.x: text, .x: text)",
+            "jsonl.equals(.path, \"x\")\njsonl.select(.path: int)",
+            "jsonl.at_least(.bytes, 1)\njsonl.select(.bytes: text)",
+            "jsonl.select(.x: int)\njsonl.count_by(.path, 2)",
+            "rows = jsonl.read(run)\nout = jsonl.select(rows, .x: int)\nreturn report(run, out)",
+        ] {
+            assert!(compile_local(src).is_err(), "{src}");
+        }
+        let err = compile_local("jsonl.select(.path: text, bytes: int)").unwrap_err();
+        assert!(err
+            .to_string()
+            .contains("argument 2 (selected field) needs a leading dot"));
+    }
+
     #[test]
     fn short_queries() {
         let named = include_str!("../examples/slow-checks.mica");

@@ -1,8 +1,10 @@
 //! Only the operator supplies the data directory. Scripts get a logical run.
 use crate::plan::{valid_key, Order, Plan, Query, Ranking};
 mod records;
+mod select;
 use anyhow::{ensure, Context, Result};
 use hashbrown::HashMap;
+pub use select::select;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -19,6 +21,9 @@ pub const MAX_INPUT: u64 = 32 * 1024 * 1024;
 const ROW_LIMIT: usize = 16384;
 const GROUP_LIMIT: usize = 2048;
 const MAX_ROWS: u32 = 500_000;
+
+#[derive(Deserialize)]
+struct Text<'a>(#[serde(borrow)] Cow<'a, str>);
 
 #[derive(Deserialize)]
 #[serde(rename_all = "lowercase")]

@@ -461,6 +461,49 @@ class Walkthrough(unittest.TestCase):
             for doc in docs:
                 self.assertIn(f"{peak:.3f} MiB", doc)
 
+    def test_select_rows(self):
+        from hashlib import sha256
+        from handoff import cases, line
+        from select_rows import SCRIPTS, verify
+
+        saved = json.loads(read("evidence/select-rows.json"))
+        self.assertEqual(saved["compared"], ["mica", "jq_staged"])
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(verify(Path(tmp)), saved["results"])
+        rejected = [r for r in saved["results"] if r["rejected"]]
+        self.assertEqual((len(saved["results"]), len(rejected)), (18, 8))
+        self.assertTrue(all(r["discarded_lines"] == r["delivered"] == 0 for r in rejected))
+        cost = json.loads(read("evidence/select-cost.json"))
+        self.assertEqual((saved["model_calls"], cost["model_calls"]), (0, 0))
+        self.assertEqual([(m["source"], m["copies"]) for m in cost["measurements"]],
+                         [(k, n) for k in SCRIPTS for n in (1, 256)])
+        for m in cost["measurements"]:
+            kind = m["source"]
+            _, data, expected = next(cases(kind))
+            data *= m["copies"]
+            expected *= m["copies"]
+            self.assertEqual(m["input_sha256"], sha256(data).hexdigest())
+            self.assertEqual((m["rows"], m["input_bytes"]), (data.count(b"\n"), len(data)))
+            self.assertEqual(m["delivered"], len(expected))
+            with tempfile.TemporaryDirectory() as home:
+                raw = sp.check_output([BIN, "--home", home, "run", ROOT / "examples" / SCRIPTS[kind]], input=data)
+            self.assertEqual(raw, b"".join(line(row) for row in expected))
+            modes = ["mica", "jq", "jq_staged", "python", "in_process"]
+            self.assertEqual(list(m["runs"]), modes)
+            values = []
+            for mode, runs in m["runs"].items():
+                self.assertEqual(len(runs), 4)
+                for r in runs:
+                    self.assertEqual(r["stdout_bytes"], len(raw))
+                    self.assertGreaterEqual(r["delivered_ms"], r["wall_ms"])
+                    self.assertEqual("peak_rss_mib" in r, mode != "in_process")
+                values.append(f'{median(r["delivered_ms"] for r in runs):.3f}')
+            for name in DOCUMENTS[:2]:
+                doc = read(name)
+                self.assertIn(f'| {" | ".join(values)} |', doc)
+                self.assertIn("python3 examples/select_rows.py --compare", doc)
+                self.assertIn(read("examples/paths.mica").strip(), doc)
+
     def test_handoff(self):
         from handoff import receive, report
 

@@ -1,16 +1,13 @@
 //! Project only the columns named by the script. An unselected value never
 //! becomes a JSON tree, and a group key is borrowed whenever possible.
-use super::{entry, keep_best, valid_key, visit, Analysis, Groups, GROUP_LIMIT};
+use super::{entry, keep_best, valid_key, visit, Analysis, Groups, Text, GROUP_LIMIT};
 use crate::plan::{Aggregate, Columns, Predicates};
 use anyhow::{ensure, Context, Result};
 use serde::{
     de::{Error, IgnoredAny, MapAccess, Visitor},
-    Deserialize, Deserializer, Serialize,
+    Deserializer, Serialize,
 };
 use std::{borrow::Cow, fmt, io::BufRead};
-
-#[derive(Deserialize)]
-struct Text<'a>(#[serde(borrow)] Cow<'a, str>);
 
 struct Fields<'a> {
     group: &'a str,

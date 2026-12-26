@@ -57,16 +57,22 @@ def receive(result, expected, *, diagnostic=None):
     return dict(rejected=False, delivered=len(expected))
 
 
+def producers(kind):
+    key, number, minimum = FIELDS[kind]
+    python = [sys.executable, "-S", "-B", HERE / "project_rows.py", kind]
+    # These names and bounds come from FIELDS, never from an input row.
+    select = f"select(.{number} >= {minimum}) | {{{key},{number}}}"
+    typed = (f'inputs | if (.{key}|type) == "string" and (.{number}|type) == "number" '
+             f'and (.{number}|floor) == .{number} then {select} else error("bad fields") end')
+    return python, select, typed
+
+
 def report(home, with_jq=False):
     records = []
     for kind, (key, number, minimum) in FIELDS.items():
         script = f"jsonl.at_least(.{number}, {minimum})\njsonl.sum_by(.{key}, .{number}, 20)"
         cmd = [BIN, "--home", home, "run", "-e", script]
-        python = [sys.executable, "-S", "-B", HERE / "project_rows.py", kind]
-        # These names and bounds come from FIELDS, never from an input row.
-        select = f"select(.{number} >= {minimum}) | {{{key},{number}}}"
-        typed = (f'inputs | if (.{key}|type) == "string" and (.{number}|type) == "number" '
-                 f'and (.{number}|floor) == .{number} then {select} else error("bad fields") end')
+        python, select, typed = producers(kind)
         summaries = {}
         for label, data, expected in cases(kind):
             record = dict(source=kind, case=label, expected=expected)

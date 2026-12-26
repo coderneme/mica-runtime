@@ -1,0 +1,126 @@
+{
+  "driver": "examples/select_rows.py",
+  "model_calls": 0,
+  "results": [
+    {
+      "source": "files",
+      "case": "original",
+      "rejected": false,
+      "delivered": 4
+    },
+    {
+      "source": "files",
+      "case": "reverse",
+      "rejected": false,
+      "delivered": 4
+    },
+    {
+      "source": "files",
+      "case": "repeat",
+      "rejected": false,
+      "delivered": 5
+    },
+    {
+      "source": "files",
+      "case": "empty",
+      "rejected": false,
+      "delivered": 0
+    },
+    {
+      "source": "files",
+      "case": "edge",
+      "rejected": false,
+      "delivered": 1
+    },
+    {
+      "source": "files",
+      "case": "missing",
+      "rejected": true,
+      "delivered": 0,
+      "discarded_lines": 0
+    },
+    {
+      "source": "files",
+      "case": "text",
+      "rejected": true,
+      "delivered": 0,
+      "discarded_lines": 0
+    },
+    {
+      "source": "files",
+      "case": "fraction",
+      "rejected": true,
+      "delivered": 0,
+      "discarded_lines": 0
+    },
+    {
+      "source": "files",
+      "case": "boolean",
+      "rejected": true,
+      "delivered": 0,
+      "discarded_lines": 0
+    },
+    {
+      "source": "usage",
+      "case": "original",
+      "rejected": false,
+      "delivered": 5
+    },
+    {
+      "source": "usage",
+      "case": "reverse",
+      "rejected": false,
+      "delivered": 5
+    },
+    {
+      "source": "usage",
+      "case": "repeat",
+      "rejected": false,
+      "delivered": 6
+    },
+    {
+      "source": "usage",
+      "case": "empty",
+      "rejected": false,
+      "delivered": 0
+    },
+    {
+      "source": "usage",
+      "case": "edge",
+      "rejected": false,
+      "delivered": 1
+    },
+    {
+      "source": "usage",
+      "case": "missing",
+      "rejected": true,
+      "delivered": 0,
+      "discarded_lines": 0
+    },
+    {
+      "source": "usage",
+      "case": "text",
+      "rejected": true,
+      "delivered": 0,
+      "discarded_lines": 0
+    },
+    {
+      "source": "usage",
+      "case": "fraction",
+      "rejected": true,
+      "delivered": 0,
+      "discarded_lines": 0
+    },
+    {
+      "source": "usage",
+      "case": "boolean",
+      "rejected": true,
+      "delivered": 0,
+      "discarded_lines": 0
+    }
+  ],
+  "compared": [
+    "mica",
+    "jq_staged"
+  ]
+}

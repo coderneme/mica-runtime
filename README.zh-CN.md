@@ -4,7 +4,7 @@
 
 给 Mica 一份逐行排列的 JSON 数据和几行脚本。它先检查类型，再读一遍输入，输出一份简短的答案。任务需要等人或模型判断时，可以保存进度，释放执行槽。
 
-**v0.21.0** · 实验阶段 · 本地 CLI 和 MCP 标准输入输出 · 无需 API 密钥
+**v0.22.0** · 实验阶段 · 本地 CLI 和 MCP 标准输入输出 · 无需 API 密钥
 
 **哪类文件最占空间？** [构建清单](examples/files.jsonl)里，JavaScript 文件数量最多。用[两行 Mica](examples/size-short.mica) 先选出至少 1 KiB 的文件，再按扩展名累计字节数，取前三名。
 
@@ -57,7 +57,7 @@ return report(run, counts)
 
 这个选项仅用于 `run` 从标准输入读取数据，脚本可来自文件或 `-e`。空结果是 `[]`。完整摘要通过校验和大小检查后才会输出数组。`--manifest` 需要保留每项的任务号，不能与此选项合用。
 
-调用方提供有结束点的数据流。每行大小、总字节、时间、行数、分组和摘要上限与持久化任务一致。工作目录默认为 `.mica`，用于协调四个扫描槽。新目录会留下四个空锁文件。从标准输入读取时，`run` 不复制输入、不保存任务，也不会创建或打开数据库。扫描器在两次读取之间检查时限，输入端停顿时仍可能占用一个槽。上游可能长时间等待时，建议先准备好输入。
+调用方提供有结束点的数据流。每行大小、总输入字节、时间和行数上限与持久化任务一致。生成摘要时还沿用分组和摘要大小限制。工作目录默认为 `.mica`，用于协调四个扫描槽。新目录会留下四个空锁文件。从标准输入读取时，`run` 不复制输入、不保存任务，也不会创建或打开数据库。扫描器在两次读取之间检查时限，输入端停顿时仍可能占用一个槽。上游可能长时间等待时，建议先准备好输入。
 
 **一条数据流，最后一行给出答案。** 每行写一个 `jsonl.` 调用。可以省略筛选，也可以按任意顺序各写一次 `at_least` 和 `equals`。要排名，最后用 `count_by` 或 `sum_by`。要查指定键，用 `count_value` 或 `sum_value`。比如要数出工具名恰好是 `format, lint` 的记录，一行就够了。
 
@@ -65,7 +65,7 @@ return report(run, counts)
 ./target/release/mica --home "$FILES_HOME" run -e 'jsonl.count_value(.tool, "format, lint")' < examples/usage.jsonl
 ```
 
-这份[日志](examples/usage.jsonl)里有一条匹配记录。引号中的逗号属于工具名。简写自动读取输入并返回摘要。需要 `await` 或 `ci.*` 时，用完整写法。一个脚本只能选一种写法。上面两行求和与下面的[完整脚本](examples/size.mica)生成相同的执行计划，可用 `mica check` 核对。
+这份[日志](examples/usage.jsonl)里有一条匹配记录。引号中的逗号属于工具名。简写自动读取输入。需要逐行结果时，用 [`select`](#下游需要逐行清单时) 收尾。需要 `await` 或 `ci.*` 时，用完整写法。一个脚本只能选一种写法。上面两行求和与下面的[完整脚本](examples/size.mica)生成相同的执行计划，可用 `mica check` 核对。
 
 ```text
 rows = jsonl.read(run)
@@ -130,26 +130,55 @@ return report(run, tools)'
 
 ### 下游需要逐行清单时
 
-构建工具只需要至少 1,024 字节的文件路径和大小，按原始顺序处理，重复项也要保留。对这份已知字段类型的输入，可以直接用 jq 或[逐行 Python 脚本](examples/project_rows.py)。
+构建工具要拿到每个至少 1,024 字节的文件，只需要路径和大小。两行脚本就能把[构建清单](examples/files.jsonl)交给下一步。
+
+```text
+jsonl.at_least(.bytes, 1024)
+jsonl.select(.path: text, .bytes: int)
+```
+
+```sh
+./target/release/mica --home "$FILES_HOME" run examples/paths.mica < examples/files.jsonl
+./target/release/mica --home "$FILES_HOME" run examples/slow-tools.mica < examples/usage.jsonl
+```
+
+[第一份脚本](examples/paths.mica)输出四行。把输入倒序，第一行变为 `app.js.map`。把原始首行再加一次，输出就有五行。按路径分组求和仍然只有四组，倒序前后的摘要也完全一样。
+
+```jsonl
+{"path":"app.js","bytes":4096}
+{"path":"app.css","bytes":1024}
+{"path":"vendor.js","bytes":2048}
+{"path":"app.js.map","bytes":8192}
+```
+
+[第二份脚本](examples/slow-tools.mica)保留耗时至少 50 毫秒的工具调用。下游会分别收到 `build` 的 130 和 70 毫秒两条记录。两份脚本都按输入顺序逐行输出 JSON，只保留列出的字段。
+
+**什么时候可以交给下游？** `jsonl.select` 必须是简写的最后一行。至少选一列，列名不能重复。每行的输出列和筛选列都必须恰好出现一次，即使这一行会被过滤。要求 `text` 为字符串，`int` 为有符号 64 位整数。路径可以超过分组键的 128 字节限制，仍受每行 16 KiB 的输入限制。空输入报错，有输入但无匹配时正常退出且输出零字节。
+
+[读取器](src/stream/select.rs)扫描一次，在内存中暂存编码后的输出，最多交付 32 MiB。首行也要等输入校验完毕才写出。遇到坏行时标准输出为空。写出过程本身仍可能出错，接收方应先检查退出状态再使用结果。仅支持 `check` 和标准输入上的 `run`。不能搭配 `--top-only`、清单、持久化任务或 MCP。
+
+**已有工具怎么选？** 已知字段类型时，短 jq 就够了。已有 Python 进程可直接调用[函数](examples/project_rows.py)。需要单独启动脚本并检查字段时，可以比较 Mica 和先收集再输出的 jq。
 
 ```sh
 jq -c 'select(.bytes >= 1024) | {path,bytes}' < examples/files.jsonl
 python3 -S -B examples/project_rows.py files < examples/files.jsonl
-```
-
-两者都交付四行，第一行是 `{"path":"app.js","bytes":4096}`。把输入倒序，第一行变为 `app.js.map`。按路径分组求和时，两个方向的 Mica 摘要逐字节相同。再追加原始首行，接收方需要五行，摘要仍只有四组。
-
-第二个例子保留耗时至少 50 毫秒的工具事件，只交付工具名和耗时。`build` 的 130 和 70 毫秒是两次调用，下游需要分别接收。**需要保留逐行明细时，优先直接用 jq 或 Python。** Mica 0.21.0 的聚合结果无法还原顺序和每次取值。
-
-```sh
-python3 -S -B examples/project_rows.py usage < examples/usage.jsonl
-python3 examples/handoff.py
 python3 examples/handoff.py --jq
+python3 examples/select_rows.py
+python3 examples/select_rows.py --compare
 ```
 
-[本地接收方](examples/handoff.py)等命令成功并核对所有字段后才接收结果。最后一条命令加上本地 jq 对照。[18 组小样例](evidence/handoff.json)包括 10 组有效输入与 8 组字段错误。短 jq 命令只用于有效输入。带类型检查的 jq 和 Python 在第二行遇到错误前都已输出一行。接收方丢弃这部分输出，下游收到零行。合法的空结果则成功交付零行。
+最后三条命令需要本地 jq。[原始对照](evidence/handoff.json)中，带字段检查的流式 jq 和 Python 在第二行发现错误前都已经写出一行。[本地接收方](examples/handoff.py)丢弃了这些内容。把 jq 改成先收集匹配行再输出的 `[inputs | …][]`，与 Mica [核对同一批 18 组输入](evidence/select-rows.json)。两者都正确交付 10 组有效输入，在 8 组错误输入上均未输出任何字节。只用小整数做跨工具比较，类型、重复字段检查和数值范围可能不同。
 
-这些样例在内存中暂存完整输出，仅使用小整数。大输入的暂存成本、超出精确表示范围的数值和真实工具效果仍未测量。
+**从准备好的文件到接收方核对通过，耗时多少？** 下表为四轮中位数，单位为毫秒。包含打开文件、运行脚本、暂存和逐行核对。前四列方法每次启动新进程，最后一列在已有进程中执行相同的 Python 函数。
+
+| 输入行数 | Mica | jq | 暂存后输出的 jq | 独立 Python | 进程内 Python |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 文件 · 6 | 6.274 | 6.413 | 5.971 | 23.956 | 0.425 |
+| 文件 · 1,536 | 8.386 | 11.094 | 12.370 | 29.794 | 5.477 |
+| 调用 · 8 | 6.668 | 6.244 | 6.214 | 25.107 | 0.417 |
+| 调用 · 2,048 | 9.398 | 13.784 | 15.605 | 34.484 | 7.370 |
+
+[复现程序](examples/select_rows.py)和[逐次记录](evidence/select-cost.json)使用 macOS arm64、Mica 0.22.0、jq 1.7.1 和 Python 3.14.4。较大输入是把原文件重复 256 次。最大的输出只有 45,056 字节。已有 Python 进程在四组中都最快。原始小文件上，先收集再输出的 jq 也略快于 Mica。样本很少，不能据此估算 Agent 编写、修正、模型费用或真实工具执行的节省。记录中的峰值内存仅覆盖子进程。
 
 ### 核对自己写的脚本
 
@@ -1180,7 +1209,7 @@ sh scripts/verify.sh source
 
 保存专项验收报告时，本地脚本的参数为 `--extended source NEW_REPORT_DIR`，[Linux 严格验收脚本](scripts/cloud.sh)的参数为 `--extended NEW_REPORT_DIR source`。两者都要求显式选择专项模式并指定新目录。Linux 验收要求宿主机支持 Unix 套接字，会保留平台信息和校验清单，并[核对测量结果](scripts/summarize.py)与本次程序是否一致。日常检查通过时，专项结果仍须单独列出。
 
-| 平台 | v0.21.0 的验证状态 |
+| 平台 | v0.22.0 的验证状态 |
 | --- | --- |
 | macOS arm64 · Rust 1.92 | 已验证 CLI、MCP 标准输入输出和正常重启。本版未重跑专项验收。 |
 | Linux x86_64 · musl | Linux 原生运行及云端验收仍待完成。 |
@@ -1264,7 +1293,7 @@ mica_demo status
 
 [查看存储实现](src/storage.rs) · [故障测试](tests/storage.py) · [数据库写满实验](scripts/storage_trial.py)
 
-**从 v0.1.0 或 v0.2.0 升级。** 请先关闭所有客户端，备份整个目录。v0.21.0 的持久化命令首次打开旧库时会迁移到格式 3。若需退回旧格式，请恢复备份。从 v0.3.0 到 v0.21.0 都使用格式 3。已保存的摘要保留原有字段。若需更换排序，请保留或找回输入文件，并用新任务号提交。旧记录没有输入内容摘要，仅凭这类记录无法回收文件。详见[从 v0.2.0 升到 v0.3.1 的实测结果](evidence/upgrade-03.json)和[验证脚本](scripts/check_upgrade.py)。归档时建议先验证完整备份，再启用新的工作目录。
+**从 v0.1.0 或 v0.2.0 升级。** 请先关闭所有客户端，备份整个目录。v0.22.0 的持久化命令首次打开旧库时会迁移到格式 3。若需退回旧格式，请恢复备份。从 v0.3.0 到 v0.22.0 都使用格式 3。已保存的摘要保留原有字段。若需更换排序，请保留或找回输入文件，并用新任务号提交。旧记录没有输入内容摘要，仅凭这类记录无法回收文件。详见[从 v0.2.0 升到 v0.3.1 的实测结果](evidence/upgrade-03.json)和[验证脚本](scripts/check_upgrade.py)。归档时建议先验证完整备份，再启用新的工作目录。
 
 ## 路线图
 

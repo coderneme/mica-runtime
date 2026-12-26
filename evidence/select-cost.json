@@ -1,0 +1,559 @@
+{
+  "driver": "examples/select_rows.py",
+  "model_calls": 0,
+  "platform": [
+    "Darwin",
+    "arm64"
+  ],
+  "version": "mica 0.22.0",
+  "binary_sha256": "3040edde0f24fabcead1d43e21e602a27a55f248981703663997ffcb6039c2c0",
+  "python": "3.14.4",
+  "jq": "jq-1.7.1",
+  "scope": "Inputs prepared. Rotate left each round. Fresh homes. wall_ms covers child launch through exit or a warm Python call. delivered_ms includes opening files, buffering and validating all rows. RSS is child only. No model, authoring time, external effects or cache flush.",
+  "measurements": [
+    {
+      "source": "files",
+      "copies": 1,
+      "rows": 6,
+      "input_bytes": 303,
+      "input_sha256": "68b7bef2cf5b78de8b148d3b181ff682509d410dcb798b754e3ad1003bb52d5e",
+      "delivered": 4,
+      "runs": {
+        "mica": [
+          {
+            "wall_ms": 5.858,
+            "peak_rss_mib": 2.531,
+            "stdout_bytes": 132,
+            "delivered_ms": 6.179
+          },
+          {
+            "wall_ms": 5.986,
+            "peak_rss_mib": 2.547,
+            "stdout_bytes": 132,
+            "delivered_ms": 6.266
+          },
+          {
+            "wall_ms": 6.45,
+            "peak_rss_mib": 2.531,
+            "stdout_bytes": 132,
+            "delivered_ms": 6.778
+          },
+          {
+            "wall_ms": 5.991,
+            "peak_rss_mib": 2.547,
+            "stdout_bytes": 132,
+            "delivered_ms": 6.283
+          }
+        ],
+        "jq": [
+          {
+            "wall_ms": 5.918,
+            "peak_rss_mib": 2.672,
+            "stdout_bytes": 132,
+            "delivered_ms": 6.259
+          },
+          {
+            "wall_ms": 6.278,
+            "peak_rss_mib": 2.656,
+            "stdout_bytes": 132,
+            "delivered_ms": 6.567
+          },
+          {
+            "wall_ms": 6.141,
+            "peak_rss_mib": 2.656,
+            "stdout_bytes": 132,
+            "delivered_ms": 6.576
+          },
+          {
+            "wall_ms": 5.79,
+            "peak_rss_mib": 2.656,
+            "stdout_bytes": 132,
+            "delivered_ms": 6.147
+          }
+        ],
+        "jq_staged": [
+          {
+            "wall_ms": 5.213,
+            "peak_rss_mib": 2.688,
+            "stdout_bytes": 132,
+            "delivered_ms": 5.595
+          },
+          {
+            "wall_ms": 5.513,
+            "peak_rss_mib": 2.672,
+            "stdout_bytes": 132,
+            "delivered_ms": 5.882
+          },
+          {
+            "wall_ms": 5.709,
+            "peak_rss_mib": 2.672,
+            "stdout_bytes": 132,
+            "delivered_ms": 6.06
+          },
+          {
+            "wall_ms": 6.066,
+            "peak_rss_mib": 2.672,
+            "stdout_bytes": 132,
+            "delivered_ms": 6.413
+          }
+        ],
+        "python": [
+          {
+            "wall_ms": 23.547,
+            "peak_rss_mib": 14.5,
+            "stdout_bytes": 132,
+            "delivered_ms": 23.982
+          },
+          {
+            "wall_ms": 23.968,
+            "peak_rss_mib": 14.5,
+            "stdout_bytes": 132,
+            "delivered_ms": 24.375
+          },
+          {
+            "wall_ms": 23.497,
+            "peak_rss_mib": 14.344,
+            "stdout_bytes": 132,
+            "delivered_ms": 23.93
+          },
+          {
+            "wall_ms": 23.483,
+            "peak_rss_mib": 14.344,
+            "stdout_bytes": 132,
+            "delivered_ms": 23.924
+          }
+        ],
+        "in_process": [
+          {
+            "wall_ms": 0.103,
+            "stdout_bytes": 132,
+            "delivered_ms": 0.465
+          },
+          {
+            "wall_ms": 0.084,
+            "stdout_bytes": 132,
+            "delivered_ms": 0.443
+          },
+          {
+            "wall_ms": 0.088,
+            "stdout_bytes": 132,
+            "delivered_ms": 0.407
+          },
+          {
+            "wall_ms": 0.078,
+            "stdout_bytes": 132,
+            "delivered_ms": 0.368
+          }
+        ]
+      }
+    },
+    {
+      "source": "files",
+      "copies": 256,
+      "rows": 1536,
+      "input_bytes": 77568,
+      "input_sha256": "f7bc664f6ce7e3e9a0dda89db0f8607c17c56f5278bd3b87ffd3bf3d62b1d164",
+      "delivered": 1024,
+      "runs": {
+        "mica": [
+          {
+            "wall_ms": 5.849,
+            "peak_rss_mib": 2.703,
+            "stdout_bytes": 33792,
+            "delivered_ms": 7.503
+          },
+          {
+            "wall_ms": 6.954,
+            "peak_rss_mib": 2.703,
+            "stdout_bytes": 33792,
+            "delivered_ms": 8.606
+          },
+          {
+            "wall_ms": 6.838,
+            "peak_rss_mib": 2.688,
+            "stdout_bytes": 33792,
+            "delivered_ms": 8.537
+          },
+          {
+            "wall_ms": 6.467,
+            "peak_rss_mib": 2.688,
+            "stdout_bytes": 33792,
+            "delivered_ms": 8.235
+          }
+        ],
+        "jq": [
+          {
+            "wall_ms": 8.895,
+            "peak_rss_mib": 2.672,
+            "stdout_bytes": 33792,
+            "delivered_ms": 10.673
+          },
+          {
+            "wall_ms": 9.348,
+            "peak_rss_mib": 2.672,
+            "stdout_bytes": 33792,
+            "delivered_ms": 11.108
+          },
+          {
+            "wall_ms": 9.387,
+            "peak_rss_mib": 2.672,
+            "stdout_bytes": 33792,
+            "delivered_ms": 11.079
+          },
+          {
+            "wall_ms": 9.454,
+            "peak_rss_mib": 2.672,
+            "stdout_bytes": 33792,
+            "delivered_ms": 11.174
+          }
+        ],
+        "jq_staged": [
+          {
+            "wall_ms": 10.569,
+            "peak_rss_mib": 3.281,
+            "stdout_bytes": 33792,
+            "delivered_ms": 12.361
+          },
+          {
+            "wall_ms": 10.543,
+            "peak_rss_mib": 3.281,
+            "stdout_bytes": 33792,
+            "delivered_ms": 12.378
+          },
+          {
+            "wall_ms": 10.408,
+            "peak_rss_mib": 3.266,
+            "stdout_bytes": 33792,
+            "delivered_ms": 12.204
+          },
+          {
+            "wall_ms": 10.62,
+            "peak_rss_mib": 3.281,
+            "stdout_bytes": 33792,
+            "delivered_ms": 12.381
+          }
+        ],
+        "python": [
+          {
+            "wall_ms": 28.289,
+            "peak_rss_mib": 14.406,
+            "stdout_bytes": 33792,
+            "delivered_ms": 30.065
+          },
+          {
+            "wall_ms": 28.065,
+            "peak_rss_mib": 14.688,
+            "stdout_bytes": 33792,
+            "delivered_ms": 29.988
+          },
+          {
+            "wall_ms": 27.778,
+            "peak_rss_mib": 14.672,
+            "stdout_bytes": 33792,
+            "delivered_ms": 29.6
+          },
+          {
+            "wall_ms": 27.655,
+            "peak_rss_mib": 14.641,
+            "stdout_bytes": 33792,
+            "delivered_ms": 29.427
+          }
+        ],
+        "in_process": [
+          {
+            "wall_ms": 3.716,
+            "stdout_bytes": 33792,
+            "delivered_ms": 5.618
+          },
+          {
+            "wall_ms": 3.636,
+            "stdout_bytes": 33792,
+            "delivered_ms": 5.314
+          },
+          {
+            "wall_ms": 3.883,
+            "stdout_bytes": 33792,
+            "delivered_ms": 5.53
+          },
+          {
+            "wall_ms": 3.766,
+            "stdout_bytes": 33792,
+            "delivered_ms": 5.424
+          }
+        ]
+      }
+    },
+    {
+      "source": "usage",
+      "copies": 1,
+      "rows": 8,
+      "input_bytes": 490,
+      "input_sha256": "64c1bdbcdb47b2273caa18003bea98160c18210eb6f390ad02dc49f9369d4f7f",
+      "delivered": 5,
+      "runs": {
+        "mica": [
+          {
+            "wall_ms": 5.766,
+            "peak_rss_mib": 2.547,
+            "stdout_bytes": 176,
+            "delivered_ms": 6.056
+          },
+          {
+            "wall_ms": 6.495,
+            "peak_rss_mib": 2.547,
+            "stdout_bytes": 176,
+            "delivered_ms": 6.824
+          },
+          {
+            "wall_ms": 6.482,
+            "peak_rss_mib": 2.547,
+            "stdout_bytes": 176,
+            "delivered_ms": 6.946
+          },
+          {
+            "wall_ms": 6.214,
+            "peak_rss_mib": 2.531,
+            "stdout_bytes": 176,
+            "delivered_ms": 6.512
+          }
+        ],
+        "jq": [
+          {
+            "wall_ms": 5.605,
+            "peak_rss_mib": 2.672,
+            "stdout_bytes": 176,
+            "delivered_ms": 5.931
+          },
+          {
+            "wall_ms": 6.744,
+            "peak_rss_mib": 2.672,
+            "stdout_bytes": 176,
+            "delivered_ms": 7.076
+          },
+          {
+            "wall_ms": 5.984,
+            "peak_rss_mib": 2.656,
+            "stdout_bytes": 176,
+            "delivered_ms": 6.39
+          },
+          {
+            "wall_ms": 5.728,
+            "peak_rss_mib": 2.656,
+            "stdout_bytes": 176,
+            "delivered_ms": 6.097
+          }
+        ],
+        "jq_staged": [
+          {
+            "wall_ms": 5.674,
+            "peak_rss_mib": 2.672,
+            "stdout_bytes": 176,
+            "delivered_ms": 6.054
+          },
+          {
+            "wall_ms": 6.244,
+            "peak_rss_mib": 2.672,
+            "stdout_bytes": 176,
+            "delivered_ms": 6.675
+          },
+          {
+            "wall_ms": 6.009,
+            "peak_rss_mib": 2.672,
+            "stdout_bytes": 176,
+            "delivered_ms": 6.374
+          },
+          {
+            "wall_ms": 5.602,
+            "peak_rss_mib": 2.672,
+            "stdout_bytes": 176,
+            "delivered_ms": 5.988
+          }
+        ],
+        "python": [
+          {
+            "wall_ms": 26.402,
+            "peak_rss_mib": 14.438,
+            "stdout_bytes": 176,
+            "delivered_ms": 26.875
+          },
+          {
+            "wall_ms": 24.36,
+            "peak_rss_mib": 14.547,
+            "stdout_bytes": 176,
+            "delivered_ms": 24.831
+          },
+          {
+            "wall_ms": 23.257,
+            "peak_rss_mib": 14.266,
+            "stdout_bytes": 176,
+            "delivered_ms": 23.785
+          },
+          {
+            "wall_ms": 25.007,
+            "peak_rss_mib": 14.344,
+            "stdout_bytes": 176,
+            "delivered_ms": 25.383
+          }
+        ],
+        "in_process": [
+          {
+            "wall_ms": 0.088,
+            "stdout_bytes": 176,
+            "delivered_ms": 0.426
+          },
+          {
+            "wall_ms": 0.085,
+            "stdout_bytes": 176,
+            "delivered_ms": 0.409
+          },
+          {
+            "wall_ms": 0.088,
+            "stdout_bytes": 176,
+            "delivered_ms": 0.491
+          },
+          {
+            "wall_ms": 0.098,
+            "stdout_bytes": 176,
+            "delivered_ms": 0.397
+          }
+        ]
+      }
+    },
+    {
+      "source": "usage",
+      "copies": 256,
+      "rows": 2048,
+      "input_bytes": 125440,
+      "input_sha256": "3f8e0f22f05fd928392087b1a2ef3e75009da5c37228e0a65be4c6522bdfc02e",
+      "delivered": 1280,
+      "runs": {
+        "mica": [
+          {
+            "wall_ms": 5.984,
+            "peak_rss_mib": 2.688,
+            "stdout_bytes": 45056,
+            "delivered_ms": 7.947
+          },
+          {
+            "wall_ms": 7.781,
+            "peak_rss_mib": 2.688,
+            "stdout_bytes": 45056,
+            "delivered_ms": 10.005
+          },
+          {
+            "wall_ms": 7.005,
+            "peak_rss_mib": 2.703,
+            "stdout_bytes": 45056,
+            "delivered_ms": 9.248
+          },
+          {
+            "wall_ms": 7.239,
+            "peak_rss_mib": 2.703,
+            "stdout_bytes": 45056,
+            "delivered_ms": 9.547
+          }
+        ],
+        "jq": [
+          {
+            "wall_ms": 10.09,
+            "peak_rss_mib": 2.688,
+            "stdout_bytes": 45056,
+            "delivered_ms": 12.154
+          },
+          {
+            "wall_ms": 11.067,
+            "peak_rss_mib": 2.672,
+            "stdout_bytes": 45056,
+            "delivered_ms": 13.173
+          },
+          {
+            "wall_ms": 12.237,
+            "peak_rss_mib": 2.672,
+            "stdout_bytes": 45056,
+            "delivered_ms": 14.771
+          },
+          {
+            "wall_ms": 11.782,
+            "peak_rss_mib": 2.672,
+            "stdout_bytes": 45056,
+            "delivered_ms": 14.395
+          }
+        ],
+        "jq_staged": [
+          {
+            "wall_ms": 12.046,
+            "peak_rss_mib": 3.422,
+            "stdout_bytes": 45056,
+            "delivered_ms": 14.071
+          },
+          {
+            "wall_ms": 13.43,
+            "peak_rss_mib": 3.469,
+            "stdout_bytes": 45056,
+            "delivered_ms": 15.749
+          },
+          {
+            "wall_ms": 13.253,
+            "peak_rss_mib": 3.422,
+            "stdout_bytes": 45056,
+            "delivered_ms": 15.462
+          },
+          {
+            "wall_ms": 13.513,
+            "peak_rss_mib": 3.438,
+            "stdout_bytes": 45056,
+            "delivered_ms": 15.916
+          }
+        ],
+        "python": [
+          {
+            "wall_ms": 31.108,
+            "peak_rss_mib": 14.828,
+            "stdout_bytes": 45056,
+            "delivered_ms": 33.138
+          },
+          {
+            "wall_ms": 33.421,
+            "peak_rss_mib": 14.547,
+            "stdout_bytes": 45056,
+            "delivered_ms": 35.921
+          },
+          {
+            "wall_ms": 31.526,
+            "peak_rss_mib": 14.719,
+            "stdout_bytes": 45056,
+            "delivered_ms": 34.053
+          },
+          {
+            "wall_ms": 32.582,
+            "peak_rss_mib": 14.641,
+            "stdout_bytes": 45056,
+            "delivered_ms": 34.915
+          }
+        ],
+        "in_process": [
+          {
+            "wall_ms": 4.978,
+            "stdout_bytes": 45056,
+            "delivered_ms": 6.964
+          },
+          {
+            "wall_ms": 5.163,
+            "stdout_bytes": 45056,
+            "delivered_ms": 7.287
+          },
+          {
+            "wall_ms": 5.253,
+            "stdout_bytes": 45056,
+            "delivered_ms": 7.452
+          },
+          {
+            "wall_ms": 5.286,
+            "stdout_bytes": 45056,
+            "delivered_ms": 7.515
+          }
+        ]
+      }
+    }
+  ]
+}

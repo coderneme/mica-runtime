@@ -9,7 +9,7 @@ use clap::{Args, Parser, Subcommand};
 use serde_json::{json, Value};
 use std::{
     fs,
-    io::{self, Read},
+    io::{self, Read, Write},
     path::{Path, PathBuf},
 };
 use store::{Job, Store};
@@ -41,12 +41,12 @@ struct Script {
 }
 
 impl Script {
-    fn compile(self) -> Result<plan::Plan> {
+    fn compile(self) -> Result<plan::Local> {
         let code = match self.script {
             Some(path) => file(&path, plan::LIMIT)?,
             None => self.code.context("missing script")?,
         };
-        plan::compile(&code)
+        plan::compile_local(&code)
     }
 }
 
@@ -54,7 +54,7 @@ impl Script {
 enum Command {
     /// Type-check a Mica script and show its execution plan.
     Check(Script),
-    /// Print a summary from stdin or process a manifest. No await or job history.
+    /// Print a summary or selected rows from stdin. Manifests support summaries only.
     Run {
         #[command(flatten)]
         script: Script,
@@ -169,7 +169,22 @@ fn run() -> Result<Option<Value>> {
             manifest,
             top_only,
         } => {
-            let plan = script.compile()?;
+            let plan = match script.compile()? {
+                plan::Local::Report(plan) => plan,
+                plan::Local::Rows(rows) => {
+                    ensure!(
+                        manifest.is_none() && !top_only,
+                        "jsonl.select needs stdin without --top-only"
+                    );
+                    storage::prepare_dir(&cli.home, "home")?;
+                    let output = {
+                        let _grant = slots::acquire(&cli.home, 1, wait)?;
+                        stream::select(&mut io::stdin().lock(), &rows)?
+                    };
+                    io::stdout().lock().write_all(&output)?;
+                    return Ok(None);
+                }
+            };
             ensure!(
                 !plan.wait,
                 "run cannot wait for a reply. Use submit for scripts with await"

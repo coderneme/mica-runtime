@@ -4,7 +4,7 @@
 
 Give Mica a stream of JSON objects and a few lines of typed code. It checks the script, reads the input once and prints a compact answer. A job that needs a later decision can save its progress and release its worker.
 
-**v0.21.0** · Experimental · Rust · Local CLI and MCP over stdio · No API key required
+**v0.22.0** · Experimental · Rust · Local CLI and MCP over stdio · No API key required
 
 **Which file type takes up the most space?** JavaScript has the most files in this [build inventory](examples/files.jsonl). These [two lines](examples/size-short.mica) keep files of at least 1 KiB, add the bytes by extension and return the top three.
 
@@ -57,7 +57,7 @@ Across [91 comparisons](tests/readme.py), output fell from **16,311** to **4,677
 
 Use this option with `run` reading data from stdin, with a script file or `-e`. An empty result is `[]`. Mica validates the full summary and checks its size before printing the array. A manifest needs job IDs, so `--manifest` and `--top-only` are mutually exclusive.
 
-The caller supplies a finite stream. Mica keeps the same row, byte, time, group and summary limits as a stored scan. The home (default `.mica`) coordinates four scan slots. A new home gets four empty lock files. When reading stdin, `run` leaves no input copy, job or database and never opens a pre-existing job store. A producer that stalls can hold a slot because the deadline is checked between reads. Finish the input before calling when the producer might wait.
+The caller supplies a finite stream. Input limits match a stored scan. Reports also share its group and summary limits. The home (default `.mica`) coordinates four scan slots. A new home gets four empty lock files. When reading stdin, `run` leaves no input copy, job or database and never opens a pre-existing job store. A producer that stalls can hold a slot because the deadline is checked between reads. Finish the input before calling when the producer might wait.
 
 **One stream, one final answer.** Write one `jsonl.` call per line. Use zero, one or both filters (`at_least` and `equals`), each once in either order. For a ranking, finish with `count_by` or `sum_by`. For one known key, use `count_value` or `sum_value`. A single call counts the tool whose name includes a comma.
 
@@ -65,7 +65,7 @@ The caller supplies a finite stream. Mica keeps the same row, byte, time, group 
 ./target/release/mica --home "$FILES_HOME" run -e 'jsonl.count_value(.tool, "format, lint")' < examples/usage.jsonl
 ```
 
-There is one match in the [log](examples/usage.jsonl). The comma inside quotes is part of the name. Short queries read the supplied input and return the summary implicitly. Use the full form for `await` or `ci.*`. Keep one form per script. Compare the two-line sum with this [full script](examples/size.mica) using `mica check`. The plans match.
+There is one match in the [log](examples/usage.jsonl). The comma inside quotes is part of the name. Short queries read the supplied input implicitly. For individual rows, finish with [`select`](#when-the-next-step-needs-individual-rows). Use the full form for `await` or `ci.*`. Keep one form per script. Compare the two-line sum with this [full script](examples/size.mica) using `mica check`. The plans match.
 
 ```text
 rows = jsonl.read(run)
@@ -130,26 +130,55 @@ Run `python3 examples/filters.py` to [compare both orders with Python](examples/
 
 ### When the next step needs individual rows
 
-A build tool wants just the paths and sizes of files of at least 1,024 bytes, in order, including repeats. For the supplied well-typed input, use jq or the [streaming Python script](examples/project_rows.py).
+A build tool needs just the path and size of every file of at least 1,024 bytes. Send it the matching rows from the [build inventory](examples/files.jsonl).
+
+```text
+jsonl.at_least(.bytes, 1024)
+jsonl.select(.path: text, .bytes: int)
+```
+
+```sh
+./target/release/mica --home "$FILES_HOME" run examples/paths.mica < examples/files.jsonl
+./target/release/mica --home "$FILES_HOME" run examples/slow-tools.mica < examples/usage.jsonl
+```
+
+The [first script](examples/paths.mica) prints four rows. Reverse the input and the first path becomes `app.js.map`. Append the original first row again and the receiver gets five rows. A sum by path still has four groups and gives byte-identical summaries in both directions.
+
+```jsonl
+{"path":"app.js","bytes":4096}
+{"path":"app.css","bytes":1024}
+{"path":"vendor.js","bytes":2048}
+{"path":"app.js.map","bytes":8192}
+```
+
+The [second script](examples/slow-tools.mica) keeps tool calls lasting at least 50 ms. The receiver gets two separate `build` events at 130 and 70 ms. Both scripts emit one JSON object per match in input order, keeping only the fields listed.
+
+**When can the next step use the result?** End a short query with `jsonl.select` and at least one distinct column. Each projected or filtered field must occur exactly once on every row, even on rows that will be skipped. Use `text` for strings and `int` for signed 64-bit integers. Paths can exceed the 128-byte grouping key limit within the 16 KiB input line limit. Empty input fails. A valid input with no matches succeeds with zero bytes.
+
+The [reader](src/stream/select.rs) makes one pass and stages encoded output in memory, delivering at most 32 MiB. Even the first row waits for validation to finish. A bad row leaves stdout empty. A write can still fail, so check the exit status before consuming the result. Use `check` or `run` with stdin. Selections are unavailable with `--top-only`, manifests, stored jobs or MCP.
+
+**Which tool fits?** For trusted input the short jq command suffices. In an existing Python process, call the [function](examples/project_rows.py) directly. For a new process that needs field checks, compare Mica with a jq expression that collects the selected rows first.
 
 ```sh
 jq -c 'select(.bytes >= 1024) | {path,bytes}' < examples/files.jsonl
 python3 -S -B examples/project_rows.py files < examples/files.jsonl
-```
-
-Both deliver four rows starting with `{"path":"app.js","bytes":4096}`. Reverse the input and the first path becomes `app.js.map`. Mica's sum by path gives byte-identical summaries in both directions. Append the original first row again and the receiver needs five rows while the summary still has four groups.
-
-A second receiver needs each tool event lasting at least 50 ms, with just the tool name and duration. The 130 and 70 ms entries for `build` represent two separate calls. **Use jq or Python when individual rows matter.** A Mica 0.21.0 aggregate loses ordering and individual amounts.
-
-```sh
-python3 -S -B examples/project_rows.py usage < examples/usage.jsonl
-python3 examples/handoff.py
 python3 examples/handoff.py --jq
+python3 examples/select_rows.py
+python3 examples/select_rows.py --compare
 ```
 
-The [local receiver](examples/handoff.py) waits for a successful exit and checks every field before accepting the result. The last command includes the local jq comparison. The [18 small examples](evidence/handoff.json) cover 10 valid inputs and 8 field errors. Only valid inputs use the short jq command. Both type-checking jq and Python wrote one line before detecting an error on row two. The receiver discarded that prefix, so zero lines reached the next step. A valid empty result delivers zero lines successfully.
+The last three commands use local jq. In the [original comparison](evidence/handoff.json), streaming Python and field-checking jq both wrote a line before detecting the error on row two. The [local receiver](examples/handoff.py) discarded it. Collecting matches in jq with `[inputs | …][]` before emitting any gives the same result as Mica on [all 18 fixtures](evidence/select-rows.json). Both delivered all 10 valid cases correctly and wrote zero bytes on the 8 invalid cases. The comparison uses small integers. Numeric range, type checks and handling of duplicate fields can differ.
 
-The examples buffer the entire output in memory and use small integers. Costs for large outputs, numbers outside the exact representation range and real tool effects remain unmeasured.
+**How long until the receiver has checked the output?** Median milliseconds over four rounds, including opening prepared files, running the script, buffering and checking every row. The first four methods start fresh processes. The last calls the same Python function in a running process.
+
+| Input rows | Mica | jq | Staged jq | Fresh Python | Warm Python |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Files · 6 | 6.274 | 6.413 | 5.971 | 23.956 | 0.425 |
+| Files · 1,536 | 8.386 | 11.094 | 12.370 | 29.794 | 5.477 |
+| Events · 8 | 6.668 | 6.244 | 6.214 | 25.107 | 0.417 |
+| Events · 2,048 | 9.398 | 13.784 | 15.605 | 34.484 | 7.370 |
+
+The [driver](examples/select_rows.py) and [individual measurements](evidence/select-cost.json) use macOS arm64, Mica 0.22.0, jq 1.7.1 and Python 3.14.4. Larger inputs repeat each file 256 times. The largest output is just 45,056 bytes. A warm Python function won all four comparisons. On the original tiny files staged jq was also slightly faster than Mica. Four rounds cannot establish agent authoring time, correction costs, model savings or real tool performance. Peak RSS covers only the child.
 
 ### Check your own answer
 
@@ -1180,7 +1209,7 @@ sh scripts/verify.sh source
 
 For extended measurement reports, the local runner takes `--extended source NEW_REPORT_DIR`. The [strict Linux runner](scripts/cloud.sh) takes `--extended NEW_REPORT_DIR source`. Both require the explicit flag before a report directory. The Linux runner requires Unix socket support, records the host and checksums, and [checks the measurements](scripts/summarize.py) against the executable. A daily pass provides no evidence for these trials.
 
-| Platform | Evidence available for v0.21.0 |
+| Platform | Evidence available for v0.22.0 |
 | --- | --- |
 | macOS arm64 · Rust 1.92 | Daily CLI, stdio and clean restart verified. Extended checks have not been repeated for this version. |
 | Linux x86_64 · musl | Native Linux and cloud verification are pending. |
@@ -1264,7 +1293,7 @@ To preview reclamation, run `mica_demo prune-input ci.jsonl` after every job usi
 
 [Inspect the storage code](src/storage.rs) · [Run the failure tests](tests/storage.py) · [Replay a full database](scripts/storage_trial.py)
 
-**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with a stored job command in v0.21.0 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.21.0 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
+**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with a stored job command in v0.22.0 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.22.0 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
 
 ## Roadmap
 

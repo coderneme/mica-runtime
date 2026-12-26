@@ -1,0 +1,2 @@
+jsonl.at_least(.duration_ms, 50)
+jsonl.select(.tool: text, .duration_ms: int)
