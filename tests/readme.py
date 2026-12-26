@@ -41,6 +41,7 @@ class Walkthrough(unittest.TestCase):
     def test_recorded_benchmark_and_script(self):
         data = json.loads(read("evidence/benchmark.json"))
         peak = json.loads(read("evidence/peak.json"))
+        scans = json.loads(read("evidence/scans.json"))
         source = "\n".join(line for line in read("examples/triage.mica").splitlines()
                            if not line.startswith("#"))
         for name in DOCUMENTS[:2]:
@@ -48,6 +49,13 @@ class Walkthrough(unittest.TestCase):
             self.assertIn(source, doc)
             self.assertIn(f'v{peak["version"]}', doc)
             self.assertIn(f'{peak["batch_peak_rss_mib"]:.3f} MiB', doc)
+            for layout in scans["layouts"].values():
+                for version, case in layout.items():
+                    self.assertIn("v" + version, doc)
+                    m = case["median"]
+                    row = (f'| {case["measured_scan_calls"]} | {m["cpu_ms"]:.3f} ms '
+                           f'| {m["wall_ms"]:.3f} ms | {m["batch_peak_rss_mib"]:.3f} MiB |')
+                    self.assertIn(row, doc)
             for case in peak["fixtures"].values():
                 self.assertIn(str(case["summary_bytes"]), doc)
             for mode in data["medians"].values():

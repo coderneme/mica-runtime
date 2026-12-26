@@ -1,0 +1,163 @@
+{
+  "platform": "darwin",
+  "driver": "examples/peak_batch.py",
+  "copies": 256,
+  "jobs_per_batch": 100,
+  "rows_per_file": 768,
+  "bytes_per_file": 45312,
+  "worker_limit": 4,
+  "scope": "Separate temporary homes. CPU and wall time in ms, RSS in MiB, one CLI batch process only. Preparation, Python and MCP readback excluded.",
+  "scan_count": "Counted calls to stream::analyze in a separate diagnostic build per version and layout. All timings use unmodified release builds.",
+  "order": "Alternating versions within each pair. Layout order reversed each round. No rounds discarded.",
+  "binaries": {
+    "0.4.0": "bf52778c64f8b4d262cd32641643feb907e89435210c2ed9375955b7d000538a",
+    "0.4.1": "f42846d2e23eab56e9e7a46dee592dc799555510618e31456170f3d9fe972a25"
+  },
+  "layouts": {
+    "2": {
+      "0.4.0": {
+        "measured_scan_calls": 100,
+        "rounds": [
+          {
+            "wall_ms": 49.778,
+            "cpu_ms": 72.891,
+            "batch_peak_rss_mib": 4.438
+          },
+          {
+            "wall_ms": 47.209,
+            "cpu_ms": 71.637,
+            "batch_peak_rss_mib": 4.438
+          },
+          {
+            "wall_ms": 48.72,
+            "cpu_ms": 74.615,
+            "batch_peak_rss_mib": 4.422
+          },
+          {
+            "wall_ms": 47.884,
+            "cpu_ms": 71.818,
+            "batch_peak_rss_mib": 4.438
+          }
+        ],
+        "median": {
+          "wall_ms": 48.302,
+          "cpu_ms": 72.355,
+          "batch_peak_rss_mib": 4.438
+        }
+      },
+      "0.4.1": {
+        "measured_scan_calls": 2,
+        "rounds": [
+          {
+            "wall_ms": 57.126,
+            "cpu_ms": 47.495,
+            "batch_peak_rss_mib": 4.203
+          },
+          {
+            "wall_ms": 50.107,
+            "cpu_ms": 41.443,
+            "batch_peak_rss_mib": 4.156
+          },
+          {
+            "wall_ms": 46.6,
+            "cpu_ms": 37.874,
+            "batch_peak_rss_mib": 4.188
+          },
+          {
+            "wall_ms": 46.379,
+            "cpu_ms": 38.235,
+            "batch_peak_rss_mib": 4.188
+          }
+        ],
+        "median": {
+          "wall_ms": 48.353,
+          "cpu_ms": 39.839,
+          "batch_peak_rss_mib": 4.188
+        }
+      }
+    },
+    "100": {
+      "0.4.0": {
+        "measured_scan_calls": 100,
+        "rounds": [
+          {
+            "wall_ms": 53.393,
+            "cpu_ms": 77.918,
+            "batch_peak_rss_mib": 4.391
+          },
+          {
+            "wall_ms": 51.148,
+            "cpu_ms": 74.059,
+            "batch_peak_rss_mib": 4.438
+          },
+          {
+            "wall_ms": 51.363,
+            "cpu_ms": 76.42,
+            "batch_peak_rss_mib": 4.484
+          },
+          {
+            "wall_ms": 53.019,
+            "cpu_ms": 77.151,
+            "batch_peak_rss_mib": 4.469
+          }
+        ],
+        "median": {
+          "wall_ms": 52.191,
+          "cpu_ms": 76.785,
+          "batch_peak_rss_mib": 4.454
+        }
+      },
+      "0.4.1": {
+        "measured_scan_calls": 100,
+        "rounds": [
+          {
+            "wall_ms": 51.773,
+            "cpu_ms": 75.851,
+            "batch_peak_rss_mib": 4.391
+          },
+          {
+            "wall_ms": 53.486,
+            "cpu_ms": 77.783,
+            "batch_peak_rss_mib": 4.438
+          },
+          {
+            "wall_ms": 54.33,
+            "cpu_ms": 76.419,
+            "batch_peak_rss_mib": 4.406
+          },
+          {
+            "wall_ms": 52.169,
+            "cpu_ms": 76.778,
+            "batch_peak_rss_mib": 4.391
+          }
+        ],
+        "median": {
+          "wall_ms": 52.828,
+          "cpu_ms": 76.599,
+          "batch_peak_rss_mib": 4.399
+        }
+      }
+    }
+  },
+  "arch": "arm64",
+  "checked_fixtures": {
+    "steady.jsonl": {
+      "first": {
+        "count": 256,
+        "duration_ms": 20480,
+        "max_duration_ms": 80,
+        "signature": "publish"
+      },
+      "summary_bytes": 184
+    },
+    "burst.jsonl": {
+      "first": {
+        "count": 512,
+        "duration_ms": 30720,
+        "max_duration_ms": 99,
+        "signature": "compile"
+      },
+      "summary_bytes": 184
+    }
+  }
+}

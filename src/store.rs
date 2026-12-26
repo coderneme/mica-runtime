@@ -3,17 +3,18 @@
 use crate::{plan, slots, storage, stream};
 use anyhow::{bail, ensure, Context, Result};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
+    collections::{BTreeMap, HashSet},
     fs,
     os::unix::fs::DirBuilderExt,
     path::{Path, PathBuf},
     time::Duration,
 };
 
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Job {
     pub id: String,
@@ -24,13 +25,12 @@ pub struct Store {
     db: Connection,
     wait: Duration,
 }
-struct Submission {
-    job: Job,
-    key: String,
+// A batch has one script. The input determines the evidence, while the
+// job ID, request key and reply deadline belong to each individual job.
+struct Evidence {
     summary: String,
     input_digest: String,
     waiting: bool,
-    ttl: Option<u64>,
 }
 fn validate_ttl(ttl: Option<u64>) -> Result<()> {
     if let Some(t) = ttl {
@@ -38,17 +38,20 @@ fn validate_ttl(ttl: Option<u64>) -> Result<()> {
     }
     Ok(())
 }
-fn prepare(
-    home: &Path,
-    job: Job,
-    source: &str,
-    plan: &plan::Plan,
-    ttl: Option<u64>,
-) -> Result<Submission> {
-    ensure!(stream::valid_id(&job.id), "invalid job id");
-    let scan = stream::analyze(home, &job.input, plan)?;
+fn scan(home: &Path, input: &str, plan: &plan::Plan) -> Result<Evidence> {
+    let scan = stream::analyze(home, input, plan)?;
+    let summary = serde_json::to_string(&scan.summary)?;
+    ensure!(summary.len() <= 8192, "summary over 8 KiB");
+    Ok(Evidence {
+        summary,
+        input_digest: scan.digest,
+        waiting: plan.wait && scan.summary.matched > 0,
+    })
+}
+
+fn request_key(job: &Job, digest: &str, source: &str, ttl: Option<u64>) -> String {
     let mut h = Sha256::new();
-    for s in ["mica/v1", &job.id, &job.input, &scan.digest, source] {
+    for s in ["mica/v1", &job.id, &job.input, digest, source] {
         h.update((s.len() as u64).to_be_bytes());
         h.update(s.as_bytes());
     }
@@ -57,18 +60,7 @@ fn prepare(
         h.update(b"ttl-v1");
         h.update(t.to_be_bytes());
     }
-    let key = format!("{:x}", h.finalize());
-    let waiting = plan.wait && scan.summary.matched > 0;
-    let summary = serde_json::to_string(&scan.summary)?;
-    ensure!(summary.len() <= 8192, "summary over 8 KiB");
-    Ok(Submission {
-        job,
-        key,
-        input_digest: scan.digest,
-        summary,
-        waiting,
-        ttl,
-    })
+    format!("{:x}", h.finalize())
 }
 
 impl Store {
@@ -168,7 +160,14 @@ impl Store {
                 WHERE state='waiting' AND expires_ms <= CAST(unixepoch('subsec') * 1000 AS INTEGER)",[])?;
         Ok(())
     }
-    fn persist(&mut self, s: Submission) -> Result<Value> {
+    fn persist(
+        &mut self,
+        job: &Job,
+        data: &Evidence,
+        source: &str,
+        ttl: Option<u64>,
+    ) -> Result<Value> {
+        let key = request_key(job, &data.input_digest, source, ttl);
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -176,50 +175,51 @@ impl Store {
         let current: Option<(String, String)> = tx
             .query_row(
                 "SELECT request,phase FROM visible_jobs WHERE id=?1",
-                [&s.job.id],
+                [&job.id],
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .optional()?;
-        if let Some((key, state)) = current {
+        if let Some((previous, state)) = current {
             ensure!(
-                key == s.key,
+                previous == key,
                 "job already exists with different input or program"
             );
             tx.commit()?;
-            return Ok(json!({"id":s.job.id,"created":false,"state":state,"request":key}));
+            return Ok(json!({"id":job.id,"created":false,"state":state,"request":key}));
         }
         let count: i64 = tx.query_row("SELECT count(*) FROM jobs", [], |r| r.get(0))?;
         ensure!(
             count < 10000,
             "job limit reached; archive this home before creating a new one"
         );
-        let state = if s.waiting { "waiting" } else { "done" };
+        let state = if data.waiting { "waiting" } else { "done" };
         tx.execute(
             "INSERT INTO jobs(id,input,request,state,summary,expires_ms,input_digest)
              VALUES(?1,?2,?3,?4,?5,CAST(unixepoch('subsec') * 1000 AS INTEGER)+?6,?7)",
             params![
-                s.job.id,
-                s.job.input,
-                s.key,
+                job.id,
+                job.input,
+                key,
                 state,
-                s.summary,
-                s.ttl.filter(|_| s.waiting).map(|t| t as i64 * 1000),
-                s.input_digest
+                data.summary,
+                ttl.filter(|_| data.waiting).map(|t| t as i64 * 1000),
+                data.input_digest
             ],
         )?;
         tx.commit()?;
-        Ok(json!({"id":s.job.id,"created":true,"state":state,"request":s.key}))
+        Ok(json!({"id":job.id,"created":true,"state":state,"request":key}))
     }
     pub fn submit(&mut self, job: Job, source: &str, ttl: Option<u64>) -> Result<Value> {
         validate_ttl(ttl)?;
         let p = plan::compile(source)?;
         let _inputs = storage::admit(&self.home, &self.db)?;
-        let sub = {
+        ensure!(stream::valid_id(&job.id), "invalid job id");
+        let evidence = {
             let _grant = slots::acquire(&self.home, 1, self.wait)?;
-            prepare(&self.home, job, source, &p, ttl)?
+            scan(&self.home, &job.input, &p)?
         };
-        let receipt = self.persist(sub)?;
-        let mut item = self.show(receipt["id"].as_str().context("missing id")?)?;
+        let receipt = self.persist(&job, &evidence, source, ttl)?;
+        let mut item = self.show(&job.id)?;
         item["created"] = receipt["created"].clone();
         Ok(item)
     }
@@ -233,53 +233,68 @@ impl Store {
         validate_ttl(ttl)?;
         ensure!((1..=4).contains(&workers), "workers must be 1..4");
         ensure!((1..=1000).contains(&jobs.len()), "expected 1..1000 jobs");
-        let mut seen = std::collections::HashSet::new();
-        for j in &jobs {
+        let mut seen = HashSet::new();
+        let mut by_input = BTreeMap::<&str, Vec<usize>>::new();
+        for (i, job) in jobs.iter().enumerate() {
             ensure!(
-                stream::valid_id(&j.id) && seen.insert(&j.id),
+                stream::valid_id(&job.id) && seen.insert(&job.id),
                 "invalid or duplicate job id in batch"
             );
+            by_input.entry(&job.input).or_default().push(i);
         }
+        let groups: Vec<_> = by_input.into_iter().collect();
         let p = plan::compile(source)?;
         let _inputs = storage::admit(&self.home, &self.db)?;
-        let mut items = vec![];
-        let mut errors = 0;
-        let mut created = 0;
-        let grants = slots::acquire(&self.home, workers.min(jobs.len()), self.wait)?;
-        let slots = grants.len();
-        // Worker lifetimes cover the entire batch. At most one bounded queue
-        // of ready summaries can build up while the writer fsyncs.
+        let mut items = vec![Value::Null; jobs.len()];
+        let (mut created, mut errors, mut scans) = (0, 0, 0);
+        let mut grants = slots::acquire(&self.home, workers.min(jobs.len()), self.wait)?;
+        // Preserve the original grant in worker_limit. Return unused slots
+        // before starting workers, even if every job uses the same input.
+        let worker_limit = grants.len();
+        grants.truncate(groups.len());
+        let workers = grants.len();
         let home = self.home.clone();
-        let (send, recv) = std::sync::mpsc::sync_channel(slots);
+        let (send, recv) = std::sync::mpsc::sync_channel(workers);
         std::thread::scope(|scope| {
             for (lane, grant) in grants.into_iter().enumerate() {
-                let (tx, plan, path, jobs) = (send.clone(), &p, home.as_path(), &jobs);
+                let (tx, plan, path, groups) = (send.clone(), &p, home.as_path(), &groups);
                 scope.spawn(move || {
                     let _grant = grant;
-                    for idx in (lane..jobs.len()).step_by(slots) {
-                        let result = prepare(path, jobs[idx].clone(), source, plan, ttl);
-                        if tx.send((idx, result)).is_err() {
+                    for (name, indices) in groups.iter().skip(lane).step_by(workers) {
+                        if tx.send((indices, scan(path, name, plan))).is_err() {
                             break;
                         }
                     }
                 });
             }
             drop(send);
-            items.resize(jobs.len(), Value::Null);
-            for (idx, result) in recv {
-                match result.and_then(|s| self.persist(s)) {
-                    Ok(r) => {
-                        created += usize::from(r["created"] == true);
-                        items[idx] = r;
-                    }
-                    Err(e) => {
-                        errors += 1;
-                        items[idx] = json!({"id":jobs[idx].id,"error":format!("{e:#}")});
-                    }
+            // The writer consumes each bounded summary once, retaining only
+            // the per-job receipts in manifest order. No cross-batch cache.
+            for (indices, result) in recv {
+                scans += 1;
+                for &i in indices {
+                    let job = &jobs[i];
+                    let receipt = match &result {
+                        Ok(data) => self
+                            .persist(job, data, source, ttl)
+                            .map_err(|e| format!("{e:#}")),
+                        Err(e) => Err(format!("{e:#}")),
+                    };
+                    items[i] = match receipt {
+                        Ok(r) => {
+                            created += usize::from(r["created"] == true);
+                            r
+                        }
+                        Err(error) => {
+                            errors += 1;
+                            json!({"id":job.id, "error":error})
+                        }
+                    };
                 }
             }
         });
-        Ok(json!({"created":created,"errors":errors,"worker_limit":slots,"items":items}))
+        Ok(json!({"created":created, "errors":errors, "items":items,
+            "worker_limit":worker_limit, "scan_workers":workers, "input_scans":scans}))
     }
     pub fn show(&self, id: &str) -> Result<Value> {
         self.observe_expiry()?;

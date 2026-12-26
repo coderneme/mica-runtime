@@ -8,7 +8,7 @@
 
 What happens if the agent loses its connection after reply **37** and retries **all 100**? Mica keeps the first 37 answers and commits the remaining 63. You can run that experiment on your own machine.
 
-**v0.4.0** · Experimental · Local CLI and MCP over stdio · No API key required
+**v0.4.1** · Experimental · Local CLI and MCP over stdio · No API key required
 
 ## Quickstart
 
@@ -29,7 +29,7 @@ Finish    100 done  /  0 waiting
 
 [Read the demo](examples/replay.py) · [Recorded output](evidence/replay.txt) · [Check the recovery test](tests/acceptance.py)
 
-The demo creates a temporary database and 100 job IDs from one tiny fixture. It removes its input copy, saves 37 replies and closes the server's standard input. After a clean exit, it starts a second process and checks **which IDs** commit on replay. The temporary directory is cleaned up on exit.
+The demo creates a temporary database and 100 job IDs from one tiny fixture. The four slots are the initial grant. One worker scans that single file. The demo removes its input copy, saves 37 replies and closes the server's standard input. After a clean exit, it starts a second process and checks **which IDs** commit on replay. The temporary directory is cleaned up on exit.
 
 **What if the process exits unexpectedly?** A separate v0.3.1 [storage trial](scripts/storage_trial.py) tested a failed database write and an abrupt exit. The [recorded run](evidence/storage.json) recovered the 37 committed answers, retried the remaining 63 and verified every answer. The quickstart runs only the clean restart.
 
@@ -176,6 +176,19 @@ In the v0.3.1 [regression test](src/protocol.rs), three clients stop in the midd
 
 ## Benchmarks
 
+**v0.4.1 · How much work can 100 jobs share?** When 50 jobs read each of two files, the batch now scans twice. Median CPU time fell **45%**. Elapsed time stayed near **48 ms**. Each job still gets its own database transaction.
+
+| Input files | Version | Scans | CPU time | Elapsed | Peak RSS |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 2 shared | v0.4.0 | 100 | 72.355 ms | 48.302 ms | 4.438 MiB |
+| 2 shared | v0.4.1 | 2 | 39.839 ms | 48.353 ms | 4.188 MiB |
+| 100 separate | v0.4.0 | 100 | 76.785 ms | 52.191 ms | 4.454 MiB |
+| 100 separate | v0.4.1 | 100 | 76.599 ms | 52.828 ms | 4.399 MiB |
+
+[Four paired runs on macOS arm64](evidence/scans.json) used 100 IDs and a four-slot limit. Both layouts used the same two synthetic reports, each expanded to 768 rows. With a separate filename per job, the CPU savings disappeared. The table shows medians for the CLI process including startup and persistence. A separate diagnostic build counted calls to `stream::analyze`. The [driver](examples/peak_batch.py) verified all 100 results over MCP after each timed run.
+
+To reproduce, use this version of the driver and point `MICA_BIN` at the release build of each version in turn (v0.4.0 is commit `02d0859`). Run `python3 examples/peak_batch.py --files 2 --copies 256`, then repeat with `--files 100`. Reverse the version and layout order each round. v0.4.1 also reports the scan count directly.
+
 **v0.4.0 · Checking the result.** In [one local run](evidence/peak.json) on macOS arm64, the CLI batch used four scan slots and peaked at **4.250 MiB** RSS. The [driver](examples/peak_batch.py) reused each three-row fixture 50 times. After the batch exited, a separate MCP client read all 100 results over stdio. All matched an independent single-pass maximum. Python and the later reads are outside the RSS measurement. This small check runs with the daily suite.
 
 **v0.3.1 · Historical comparison on larger inputs.** The [three recorded rounds](evidence/benchmark.json) ran on **macOS arm64**. Each round used 100 different synthetic reports with 4,096 rows each, **409,600 rows** and **24,530,999 bytes** in total. The [benchmark](scripts/benchmark.py) checked failure counts and the top five groups against an independent calculation for every report in every mode.
@@ -205,7 +218,7 @@ sh scripts/verify.sh source
 
 For extended measurement reports, the local runner takes `--extended source NEW_REPORT_DIR`. The [strict Linux runner](scripts/cloud.sh) takes `--extended NEW_REPORT_DIR source`. Both require the explicit flag before a report directory. The Linux runner requires Unix socket support, records the host and checksums, and [checks the measurements](scripts/summarize.py) against the executable. A daily pass provides no evidence for these trials.
 
-| Platform | Evidence available for v0.4.0 |
+| Platform | Evidence available for v0.4.1 |
 | --- | --- |
 | macOS arm64 · Rust 1.92 | Daily CLI, stdio and clean restart verified. Extended checks have not been repeated for this version. |
 | Linux x86_64 · musl | Native Linux and cloud verification are pending. |
@@ -222,9 +235,11 @@ mica_demo batch "$MICA_HOME/jobs.json" --workers 2
 mica_demo status
 ```
 
+**One scan per filename.** A batch runs one script. Jobs naming the same file share its scan result for that batch only. Different names get separate scans even when the bytes match. Each job keeps its own request, deadline, saved summary and decision. Receipts follow manifest order. A later batch reads the files again.
+
 Each item commits independently. If some fail, `batch` exits with code `2` and reports per-item errors. Fix the failures and retry the manifest. Unchanged successes return `created: false`. A second submission with the same ID must preserve the input filename, file contents, script source and TTL. Use a fresh ID when any of them changes.
 
-Up to four [scan slots](src/slots.rs) are shared across processes using the same home. A batch can start with a partial grant, reported as `worker_limit`. If all slots are busy, the default wait is five seconds. Use the global option `--slot-wait-ms 0` to fail immediately or set up to 60,000 ms. Waiting jobs consume no slots. Other homes, client processes and model requests have separate resource needs.
+Up to four [scan slots](src/slots.rs) are shared across processes using the same home. `worker_limit` reports the initial grant, which can be partial. Unused slots are released before scanning. `scan_workers` counts the threads started and `input_scans` counts attempted scans, including failures. If all slots are busy, the default wait is five seconds. Use the global option `--slot-wait-ms 0` to fail immediately or set up to 60,000 ms. Waiting jobs consume no slots. Other homes, client processes and model requests have separate resource needs.
 
 ### States and recovery
 
@@ -272,7 +287,7 @@ To preview reclamation, run `mica_demo prune-input ci.jsonl` after every job usi
 
 [Inspect the storage code](src/storage.rs) · [Run the failure tests](tests/storage.py) · [Replay a full database](scripts/storage_trial.py)
 
-**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with v0.4.0 migrates it to format 3. Restoring the backup is required to return to an earlier database format. v0.3.x already uses format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
+**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with v0.4.1 migrates it to format 3. Restoring the backup is required to return to an earlier database format. v0.3.x and v0.4.x share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
 
 ## Roadmap
 

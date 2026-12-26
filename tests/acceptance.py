@@ -91,6 +91,43 @@ class Acceptance(unittest.TestCase):
             self.assertEqual(cases["steady-" + op]["summary"], cases["burst-" + op]["summary"])
             self.assertNotIn("max_duration_ms", cases["steady-" + op]["summary"]["top"][0])
 
+    def test_batch_shares_scans_not_decisions(self):
+        other = self.inputs / "other.jsonl"
+        shutil.copyfile(self.fixture, other)
+        manifest = self.home / "jobs.json"
+
+        def submit(names, start=0):
+            jobs = [{"id": f"t{i}", "input": f} for i, f in enumerate(names, start)]
+            manifest.write_text(json.dumps(jobs))
+            result = self.cli("batch", manifest, "--ttl-seconds", "600")
+            self.assertEqual([r["id"] for r in result["items"]], [j["id"] for j in jobs])
+            self.assertEqual(result["errors"], 0)
+            return result
+
+        # Same bytes under two names still require two independent scans.
+        names = [other.name, self.fixture.name] * 2
+        batch = submit(names)
+        self.assertEqual((batch["input_scans"], batch["scan_workers"]), (2, 2))
+        self.assertEqual((batch["created"], batch["worker_limit"]), (4, 4))
+        keys = [r["request"] for r in batch["items"]]
+        self.assertEqual(len(set(keys)), 4)
+        single = self.cli("submit", "t0", other.name, "--ttl-seconds", "600")
+        self.assertFalse(single["created"])
+        self.assertEqual(single["request"], keys[0])
+        self.cli("resolve", "t0", keys[0], "keep this answer")
+        self.cli("cancel", "t1", keys[1])
+        retry = submit(names)
+        self.assertEqual(retry["created"], 0)
+        self.assertEqual([r["state"] for r in retry["items"]], ["done", "cancelled", "waiting", "waiting"])
+        self.assertEqual(self.cli("show", "t0")["answer"], "keep this answer")
+        self.assertEqual(self.cli("show", "t0")["expires_at_ms"], single["expires_at_ms"])
+        # The next batch must see the current contents of the same filename.
+        shutil.copyfile(ROOT / "examples/steady.jsonl", other)
+        new = submit([other.name, other.name], start=4)
+        self.assertEqual((new["input_scans"], new["scan_workers"]), (1, 1))
+        self.assertEqual(self.cli("show", "t4")["summary"]["rows"], 3)
+        self.assertEqual(self.cli("show", "t2")["summary"]["rows"], 6)
+
     def test_replay_mutation_cancel(self):
         task = self.cli("submit", "id", "ci.jsonl")
         self.assertFalse(self.cli("submit", "id", "ci.jsonl")["created"])

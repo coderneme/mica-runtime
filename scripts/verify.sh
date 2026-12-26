@@ -82,7 +82,8 @@ if [ "$extended" = false ]; then
         Storage.test_admin_operations_are_cli_only
     python3 tests/acceptance.py Acceptance.test_sync_and_no_failures \
         Acceptance.test_replay_mutation_cancel Acceptance.test_mcp_tools_and_invalid_source \
-        Acceptance.test_junit_import Acceptance.test_peak_summary
+        Acceptance.test_junit_import Acceptance.test_peak_summary \
+        Acceptance.test_batch_shares_scans_not_decisions
     python3 examples/peak_batch.py
     echo 'Daily checks passed. Extended trials and benchmarks were not run.'
     exit 0
