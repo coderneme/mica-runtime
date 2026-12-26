@@ -154,7 +154,13 @@ pub fn open_input(home: &Path, name: &str) -> Result<fs::File> {
     Ok(file)
 }
 pub fn scan(home: &Path, name: &str, plan: &Plan) -> Result<Evidence> {
-    let reader = BufReader::with_capacity(32768, open_input(home, name)?);
+    read_evidence(&mut open_input(home, name)?, plan)
+}
+
+// Keep one scanner for managed files and caller-supplied standard input.
+// The reader abstraction sits below the buffer, outside the per-row loop.
+pub fn read_evidence(input: &mut dyn Read, plan: &Plan) -> Result<Evidence> {
+    let reader = BufReader::with_capacity(32768, input);
     match &plan.query {
         Query::Ci(ranking) => fold_ci(reader, *ranking, plan.limit)?.encode(plan.wait),
         Query::Records(cols) => records::fold(reader, cols, plan.limit)?.encode(plan.wait),

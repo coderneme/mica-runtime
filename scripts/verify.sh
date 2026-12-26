@@ -85,7 +85,7 @@ uname -sm
 if [ "$extended" = false ]; then
     python3 tests/readme.py Walkthrough.test_local_links_and_json Walkthrough.test_independent_reports Walkthrough.test_batch_submission \
         Walkthrough.test_selected_receipts Walkthrough.test_recorded_benchmark_and_script \
-        Walkthrough.test_recorded_columns Walkthrough.test_recorded_streaks Walkthrough.test_reply_steps Walkthrough.test_recorded_resume \
+        Walkthrough.test_recorded_once Walkthrough.test_recorded_columns Walkthrough.test_recorded_streaks Walkthrough.test_reply_steps Walkthrough.test_recorded_resume \
         Walkthrough.test_recorded_pair Walkthrough.test_recorded_leaders Walkthrough.test_rare_failure Walkthrough.test_replay_and_diagram
     python3 tests/scheduling.py Scheduling.test_deadline_persistence_replay_and_conflict \
         Scheduling.test_expired_replies_are_not_accepted
@@ -94,6 +94,7 @@ if [ "$extended" = false ]; then
     python3 tests/acceptance.py Acceptance.test_sync_and_no_failures Acceptance.test_retained_bytes \
         Acceptance.test_replay_mutation_cancel Acceptance.test_mcp_tools_and_invalid_source \
         Acceptance.test_junit_import Acceptance.test_peak_summary Acceptance.test_failure_rate \
+        Acceptance.test_run_stdout Acceptance.test_run_requires_local_result \
         Acceptance.test_record_columns Acceptance.test_failure_streaks Acceptance.test_count_and_duration \
         Acceptance.test_duration_filter \
         Acceptance.test_batch_shares_scans_not_decisions Acceptance.test_mcp_tool_contract Acceptance.test_mcp_batch \

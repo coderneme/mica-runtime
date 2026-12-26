@@ -21,7 +21,7 @@ use store::{Job, Store};
     about = "Resumable JSONL summaries for agents. No outbound network."
 )]
 struct Cli {
-    /// Trusted private state directory. Inputs must be inside HOME/inputs.
+    /// Private directory for shared scan slots and stored jobs.
     #[arg(long, global = true, default_value = ".mica")]
     home: PathBuf,
     /// Maximum wait for a scan slot under this home (0..60000 ms).
@@ -32,10 +32,19 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Command {
-    /// Create a private store and inputs directory. Does not overwrite existing jobs.
-    Init,
     /// Type-check a .mica source file and show its execution plan.
     Check { script: PathBuf },
+    /// Read JSONL from stdin and print a summary. No await or job history.
+    Run { script: PathBuf },
+    #[command(flatten)]
+    Stored(Stored),
+}
+
+// Only these commands may open the job database.
+#[derive(Subcommand)]
+enum Stored {
+    /// Create a private store and inputs directory. Does not overwrite existing jobs.
+    Init,
     /// Stream an input and create or replay a task.
     Submit {
         id: String,
@@ -118,23 +127,37 @@ fn source(path: Option<PathBuf>) -> Result<String> {
 }
 fn run() -> Result<Option<Value>> {
     let cli = Cli::parse();
-    if let Command::Check { script } = &cli.command {
-        return Ok(Some(json!(plan::compile(&file(script, plan::LIMIT)?)?)));
-    }
-    let mut db = Store::init(
-        &cli.home,
-        std::time::Duration::from_millis(cli.slot_wait_ms),
-    )?;
-    Ok(Some(match cli.command {
-        Command::Check { .. } => unreachable!(),
-        Command::Init => json!({"home":db.home,"inputs":db.home.join("inputs")}),
-        Command::Submit {
+    let wait = std::time::Duration::from_millis(cli.slot_wait_ms);
+    let command = match cli.command {
+        Command::Stored(command) => command,
+        Command::Check { script } => {
+            return Ok(Some(json!(plan::compile(&file(&script, plan::LIMIT)?)?)));
+        }
+        Command::Run { script } => {
+            let plan = plan::compile(&file(&script, plan::LIMIT)?)?;
+            ensure!(
+                !plan.wait,
+                "run cannot wait for a reply. Use submit for scripts with await"
+            );
+            storage::prepare_dir(&cli.home, "home")?;
+            let summary = {
+                let _grant = slots::acquire(&cli.home, 1, wait)?;
+                stream::read_evidence(&mut io::stdin().lock(), &plan)?.summary
+            };
+            println!("{summary}");
+            return Ok(None);
+        }
+    };
+    let mut db = Store::init(&cli.home, wait)?;
+    Ok(Some(match command {
+        Stored::Init => json!({"home":db.home,"inputs":db.home.join("inputs")}),
+        Stored::Submit {
             id,
             input,
             script,
             ttl_seconds,
         } => db.submit(Job { id, input }, &source(script)?, ttl_seconds)?,
-        Command::Batch {
+        Stored::Batch {
             manifest,
             script,
             workers,
@@ -143,13 +166,13 @@ fn run() -> Result<Option<Value>> {
             let jobs = serde_json::from_str(&file(&manifest, 256 * 1024)?)?;
             db.batch(jobs, &source(script)?, workers, ttl_seconds)?
         }
-        Command::Status => db.status()?,
-        Command::Quota {
+        Stored::Status => db.status()?,
+        Stored::Quota {
             input_bytes,
             db_pages,
         } => db.quota(input_bytes, db_pages)?,
-        Command::PruneInput { input, apply } => db.prune(&input, apply.as_deref())?,
-        Command::Pending {
+        Stored::PruneInput { input, apply } => db.prune(&input, apply.as_deref())?,
+        Stored::Pending {
             after,
             limit,
             details,
@@ -157,9 +180,9 @@ fn run() -> Result<Option<Value>> {
             println!("{}", db.pending_json(&after, limit, details)?);
             return Ok(None);
         }
-        Command::Show { id } => db.show(&id)?,
-        Command::Cancel { id, request } => db.settle(&id, &request, None)?,
-        Command::Resolve {
+        Stored::Show { id } => db.show(&id)?,
+        Stored::Cancel { id, request } => db.settle(&id, &request, None)?,
+        Stored::Resolve {
             id,
             request,
             answer,
@@ -170,11 +193,11 @@ fn run() -> Result<Option<Value>> {
             };
             db.settle(&id, &request, Some(&text))?
         }
-        Command::Serve => {
+        Stored::Serve => {
             protocol::serve(&mut db, io::stdin().lock(), io::stdout().lock())?;
             return Ok(None);
         }
-        Command::Daemon => {
+        Stored::Daemon => {
             protocol::daemon(&mut db)?;
             return Ok(None);
         }

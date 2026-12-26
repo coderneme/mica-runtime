@@ -145,6 +145,50 @@ class Acceptance(unittest.TestCase):
         self.assertEqual([j["id"] for j in session.tool("pending", details=True)["items"]],
                          ["auth-wait", "cart-wait"])
 
+    def test_run_stdout(self):
+        home = self.home / "short"
+        example = ROOT / "examples/files.jsonl"
+        script = ROOT / "examples/files.mica"
+        shutil.copyfile(example, self.inputs / example.name)
+        expected = self.cli("submit", "files", example.name, "--script", script)["summary"]
+        data = example.read_bytes()
+        command = [EXE, "run", script, "--home", home]
+        for payload in (data, data.rstrip(b"\n")):
+            result = sp.run(command, input=payload, capture_output=True, check=True)
+            self.assertEqual(result.stderr, b"")
+            self.assertEqual(len(result.stdout.splitlines()), 1)
+            self.assertEqual(json.loads(result.stdout), dict(expected, input_bytes=len(payload)))
+            self.assertEqual({p.name: p.stat().st_size for p in home.iterdir()},
+                             {f".scan-{i}.lock": 0 for i in range(4)})
+
+        # Reuse an active home without changing a pending job or adding an input.
+        waiting = self.cli("submit", "review", self.fixture.name)
+        db = self.home / "jobs.sqlite"
+        before = db.read_bytes()
+        source = ROOT / "examples/summary.mica"
+        value = sp.check_output([*self.args, "run", source], input=self.fixture.read_bytes())
+        self.assertEqual(db.read_bytes(), before)
+        self.assertEqual(self.cli("show", "review")["request"], waiting["request"])
+        self.assertEqual(self.cli("status")["waiting"], 1)
+        stored = self.cli("submit", "rank", self.fixture.name, "--script", source)
+        self.assertEqual(json.loads(value), stored["summary"])
+
+    def test_run_requires_local_result(self):
+        home = self.home / "short"
+        cmd = [EXE, "--home", home, "run"]
+        # The plan alone must reject await, even if no rows would match.
+        for name, data in (("triage", b""), ("streaks", self.fixture.read_bytes())):
+            result = sp.run([*cmd, ROOT / f"examples/{name}.mica"], input=data, capture_output=True)
+            self.assertEqual((result.returncode, result.stdout), (1, b""))
+            self.assertIn("submit", json.loads(result.stderr)["error"])
+            self.assertFalse(home.exists())
+        data = (ROOT / "examples/files.jsonl").read_bytes()
+        result = sp.run([*cmd, ROOT / "examples/files.mica"], input=data + b'{"bytes":1}\n',
+                        capture_output=True)
+        self.assertEqual((result.returncode, result.stdout), (1, b""))
+        self.assertIn("row 7", json.loads(result.stderr)["error"])
+        self.assertFalse((home / "jobs.sqlite").exists())
+
     def test_record_columns(self):
         script = ROOT / "examples/files.mica"
         name = "files.jsonl"

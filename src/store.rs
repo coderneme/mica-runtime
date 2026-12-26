@@ -11,8 +11,6 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, HashSet},
-    fs,
-    os::unix::fs::DirBuilderExt,
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -60,23 +58,8 @@ const CHECK_REPLY: &str = "SELECT request,phase,answer FROM visible_jobs WHERE i
 
 impl Store {
     pub fn init(home: &Path, wait: Duration) -> Result<Self> {
-        ensure!(!home.as_os_str().is_empty(), "empty home");
-        fs::DirBuilder::new()
-            .mode(0o700)
-            .recursive(true)
-            .create(home)?;
-        ensure!(
-            home.symlink_metadata()?.is_dir(),
-            "home must be a real directory"
-        );
-        fs::DirBuilder::new()
-            .mode(0o700)
-            .recursive(true)
-            .create(home.join("inputs"))?;
-        ensure!(
-            home.join("inputs").symlink_metadata()?.is_dir(),
-            "inputs must be a directory"
-        );
+        storage::prepare_dir(home, "home")?;
+        storage::prepare_dir(&home.join("inputs"), "inputs")?;
         let dbname = home.join("jobs.sqlite");
         if let Ok(m) = dbname.symlink_metadata() {
             ensure!(

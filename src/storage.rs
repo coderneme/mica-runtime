@@ -8,12 +8,26 @@ use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File, OpenOptions},
     io::{self, Read},
-    os::unix::fs::{MetadataExt, OpenOptionsExt},
+    os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
     path::Path,
 };
 
 const MAX_DB_PAGES: u64 = 8192;
 const MAX_INPUT_BYTES: u64 = 1 << 40;
+
+// A short script needs the shared scan slots, but no inputs directory or store.
+pub fn prepare_dir(path: &Path, name: &str) -> Result<()> {
+    ensure!(!path.as_os_str().is_empty(), "empty {name}");
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .recursive(true)
+        .create(path)?;
+    ensure!(
+        path.symlink_metadata()?.is_dir(),
+        "{name} must be a real directory"
+    );
+    Ok(())
+}
 
 pub fn migrate(db: &Connection) -> Result<()> {
     db.execute_batch(

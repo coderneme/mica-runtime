@@ -240,6 +240,31 @@ class Walkthrough(unittest.TestCase):
         self.assertEqual(len(cells.findall("{*}circle")), 63)
         self.assertEqual(len(cells), 100)
 
+    def test_recorded_once(self):
+        data = json.loads(read("evidence/once.json"))
+        self.assertEqual(data["order"], ["run", "python", "submit", "initialized"])
+        for name in DOCUMENTS[:2]:
+            doc = read(name)
+            self.assertIn('run examples/files.mica < examples/files.jsonl', doc)
+            self.assertIn(f'python3 {data["driver"]}', doc)
+            for mode in data["order"]:
+                cells = []
+                for shape, copies in (("single", 1), ("repeated", 256)):
+                    case = data[shape]
+                    s = case["summary"]
+                    self.assertEqual((s["rows"], s["matched"], s["groups"]), (6*copies, 4*copies, 3))
+                    runs = case["runs"][mode]
+                    self.assertEqual(len(runs), 4)
+                    if mode in ("python", "run"):
+                        size = len(json.dumps(s, separators=(",", ":")).encode()) + 1
+                        self.assertTrue(all(r["stdout_bytes"] == size and r["home_bytes"] == 0
+                                            for r in runs))
+                    else:
+                        self.assertTrue(all(r["home_bytes"] == 28672 for r in runs))
+                    cells.extend(f"{median(r[k] for r in runs):.3f} {unit}"
+                                 for k, unit in (("wall_ms", "ms"), ("peak_rss_mib", "MiB")))
+                self.assertIn("| " + " | ".join(cells) + " |", doc)
+
     def test_recorded_columns(self):
         data = json.loads(read("evidence/columns.json"))
         v = data["verified"]

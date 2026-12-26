@@ -1,0 +1,392 @@
+{
+  "driver": "examples/once.py",
+  "platform": [
+    "Darwin",
+    "arm64"
+  ],
+  "python": "3.14.4",
+  "version": "mica 0.12.0",
+  "binary_sha256": "94af4104f5616b7db866804628ce9dc2866cdb3d9a7d93c18a9f735baf4564c0",
+  "scope": "Fresh child from launch to exit including stdout. Each stdin is a regular file. Setup and client validation excluded. Home sizes count logical bytes of retained files excluding prepared inputs, filesystem metadata and temporary files. Initialized uses a pre-created database. Startup controls are separate commands. No model calls. No cache flushing.",
+  "order": [
+    "run",
+    "python",
+    "submit",
+    "initialized"
+  ],
+  "rotation": "Rotate left after each round.",
+  "controls": {
+    "version": [
+      {
+        "wall_ms": 5.023,
+        "peak_rss_mib": 2.219,
+        "stdout_bytes": 12
+      },
+      {
+        "wall_ms": 4.354,
+        "peak_rss_mib": 2.203,
+        "stdout_bytes": 12
+      },
+      {
+        "wall_ms": 4.225,
+        "peak_rss_mib": 2.219,
+        "stdout_bytes": 12
+      },
+      {
+        "wall_ms": 4.116,
+        "peak_rss_mib": 2.203,
+        "stdout_bytes": 12
+      }
+    ],
+    "check": [
+      {
+        "wall_ms": 3.875,
+        "peak_rss_mib": 2.344,
+        "stdout_bytes": 90
+      },
+      {
+        "wall_ms": 3.921,
+        "peak_rss_mib": 2.344,
+        "stdout_bytes": 90
+      },
+      {
+        "wall_ms": 3.72,
+        "peak_rss_mib": 2.344,
+        "stdout_bytes": 90
+      },
+      {
+        "wall_ms": 3.804,
+        "peak_rss_mib": 2.359,
+        "stdout_bytes": 90
+      }
+    ],
+    "python_empty": [
+      {
+        "wall_ms": 14.136,
+        "peak_rss_mib": 11.875,
+        "stdout_bytes": 0
+      },
+      {
+        "wall_ms": 14.195,
+        "peak_rss_mib": 12.016,
+        "stdout_bytes": 0
+      },
+      {
+        "wall_ms": 13.841,
+        "peak_rss_mib": 11.875,
+        "stdout_bytes": 0
+      },
+      {
+        "wall_ms": 13.993,
+        "peak_rss_mib": 11.906,
+        "stdout_bytes": 0
+      }
+    ]
+  },
+  "single": {
+    "summary": {
+      "rows": 6,
+      "matched": 4,
+      "groups": 3,
+      "top": [
+        {
+          "key": "js",
+          "count": 2
+        },
+        {
+          "key": "css",
+          "count": 1
+        },
+        {
+          "key": "map",
+          "count": 1
+        }
+      ],
+      "count_by": "extension",
+      "at_least": {
+        "field": "bytes",
+        "value": 1024
+      },
+      "input_bytes": 303
+    },
+    "runs": {
+      "run": [
+        {
+          "wall_ms": 4.671,
+          "peak_rss_mib": 2.438,
+          "stdout_bytes": 196,
+          "home_bytes": 0,
+          "home_files": 4
+        },
+        {
+          "wall_ms": 4.253,
+          "peak_rss_mib": 2.484,
+          "stdout_bytes": 196,
+          "home_bytes": 0,
+          "home_files": 4
+        },
+        {
+          "wall_ms": 5.199,
+          "peak_rss_mib": 2.438,
+          "stdout_bytes": 196,
+          "home_bytes": 0,
+          "home_files": 4
+        },
+        {
+          "wall_ms": 5.202,
+          "peak_rss_mib": 2.438,
+          "stdout_bytes": 196,
+          "home_bytes": 0,
+          "home_files": 4
+        }
+      ],
+      "python": [
+        {
+          "wall_ms": 19.075,
+          "peak_rss_mib": 14.375,
+          "stdout_bytes": 196,
+          "home_bytes": 0,
+          "home_files": 0
+        },
+        {
+          "wall_ms": 19.715,
+          "peak_rss_mib": 14.375,
+          "stdout_bytes": 196,
+          "home_bytes": 0,
+          "home_files": 0
+        },
+        {
+          "wall_ms": 22.768,
+          "peak_rss_mib": 14.312,
+          "stdout_bytes": 196,
+          "home_bytes": 0,
+          "home_files": 0
+        },
+        {
+          "wall_ms": 22.234,
+          "peak_rss_mib": 14.484,
+          "stdout_bytes": 196,
+          "home_bytes": 0,
+          "home_files": 0
+        }
+      ],
+      "submit": [
+        {
+          "wall_ms": 5.879,
+          "peak_rss_mib": 4.109,
+          "stdout_bytes": 385,
+          "home_bytes": 28672,
+          "home_files": 6
+        },
+        {
+          "wall_ms": 5.84,
+          "peak_rss_mib": 4.094,
+          "stdout_bytes": 385,
+          "home_bytes": 28672,
+          "home_files": 6
+        },
+        {
+          "wall_ms": 5.381,
+          "peak_rss_mib": 4.109,
+          "stdout_bytes": 385,
+          "home_bytes": 28672,
+          "home_files": 6
+        },
+        {
+          "wall_ms": 6.981,
+          "peak_rss_mib": 4.109,
+          "stdout_bytes": 385,
+          "home_bytes": 28672,
+          "home_files": 6
+        }
+      ],
+      "initialized": [
+        {
+          "wall_ms": 4.777,
+          "peak_rss_mib": 3.938,
+          "stdout_bytes": 385,
+          "init_ms": 4.684,
+          "home_bytes": 28672,
+          "home_files": 6
+        },
+        {
+          "wall_ms": 4.681,
+          "peak_rss_mib": 3.938,
+          "stdout_bytes": 385,
+          "init_ms": 4.73,
+          "home_bytes": 28672,
+          "home_files": 6
+        },
+        {
+          "wall_ms": 6.154,
+          "peak_rss_mib": 3.891,
+          "stdout_bytes": 385,
+          "init_ms": 4.916,
+          "home_bytes": 28672,
+          "home_files": 6
+        },
+        {
+          "wall_ms": 6.025,
+          "peak_rss_mib": 3.891,
+          "stdout_bytes": 385,
+          "init_ms": 6.549,
+          "home_bytes": 28672,
+          "home_files": 6
+        }
+      ]
+    }
+  },
+  "repeated": {
+    "summary": {
+      "rows": 1536,
+      "matched": 1024,
+      "groups": 3,
+      "top": [
+        {
+          "key": "js",
+          "count": 512
+        },
+        {
+          "key": "css",
+          "count": 256
+        },
+        {
+          "key": "map",
+          "count": 256
+        }
+      ],
+      "count_by": "extension",
+      "at_least": {
+        "field": "bytes",
+        "value": 1024
+      },
+      "input_bytes": 77568
+    },
+    "runs": {
+      "run": [
+        {
+          "wall_ms": 5.872,
+          "peak_rss_mib": 2.453,
+          "stdout_bytes": 210,
+          "home_bytes": 0,
+          "home_files": 4
+        },
+        {
+          "wall_ms": 6.034,
+          "peak_rss_mib": 2.453,
+          "stdout_bytes": 210,
+          "home_bytes": 0,
+          "home_files": 4
+        },
+        {
+          "wall_ms": 5.285,
+          "peak_rss_mib": 2.453,
+          "stdout_bytes": 210,
+          "home_bytes": 0,
+          "home_files": 4
+        },
+        {
+          "wall_ms": 5.374,
+          "peak_rss_mib": 2.469,
+          "stdout_bytes": 210,
+          "home_bytes": 0,
+          "home_files": 4
+        }
+      ],
+      "python": [
+        {
+          "wall_ms": 24.276,
+          "peak_rss_mib": 14.547,
+          "stdout_bytes": 210,
+          "home_bytes": 0,
+          "home_files": 0
+        },
+        {
+          "wall_ms": 24.377,
+          "peak_rss_mib": 14.375,
+          "stdout_bytes": 210,
+          "home_bytes": 0,
+          "home_files": 0
+        },
+        {
+          "wall_ms": 24.191,
+          "peak_rss_mib": 14.375,
+          "stdout_bytes": 210,
+          "home_bytes": 0,
+          "home_files": 0
+        },
+        {
+          "wall_ms": 24.228,
+          "peak_rss_mib": 14.406,
+          "stdout_bytes": 210,
+          "home_bytes": 0,
+          "home_files": 0
+        }
+      ],
+      "submit": [
+        {
+          "wall_ms": 7.395,
+          "peak_rss_mib": 4.156,
+          "stdout_bytes": 399,
+          "home_bytes": 28672,
+          "home_files": 6
+        },
+        {
+          "wall_ms": 7.434,
+          "peak_rss_mib": 4.141,
+          "stdout_bytes": 399,
+          "home_bytes": 28672,
+          "home_files": 6
+        },
+        {
+          "wall_ms": 7.651,
+          "peak_rss_mib": 4.141,
+          "stdout_bytes": 399,
+          "home_bytes": 28672,
+          "home_files": 6
+        },
+        {
+          "wall_ms": 7.589,
+          "peak_rss_mib": 4.109,
+          "stdout_bytes": 399,
+          "home_bytes": 28672,
+          "home_files": 6
+        }
+      ],
+      "initialized": [
+        {
+          "wall_ms": 6.166,
+          "peak_rss_mib": 3.938,
+          "stdout_bytes": 399,
+          "init_ms": 5.676,
+          "home_bytes": 28672,
+          "home_files": 6
+        },
+        {
+          "wall_ms": 6.063,
+          "peak_rss_mib": 3.938,
+          "stdout_bytes": 399,
+          "init_ms": 5.911,
+          "home_bytes": 28672,
+          "home_files": 6
+        },
+        {
+          "wall_ms": 6.137,
+          "peak_rss_mib": 3.953,
+          "stdout_bytes": 399,
+          "init_ms": 6.029,
+          "home_bytes": 28672,
+          "home_files": 6
+        },
+        {
+          "wall_ms": 6.197,
+          "peak_rss_mib": 3.906,
+          "stdout_bytes": 399,
+          "init_ms": 6.437,
+          "home_bytes": 28672,
+          "home_files": 6
+        }
+      ]
+    }
+  }
+}

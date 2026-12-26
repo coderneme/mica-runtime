@@ -4,9 +4,9 @@
 
 # Small scripts for agents
 
-**Mica** runs typed scripts over JSON Lines. Read a file once, keep a small result and release the worker. If a decision needs a person or a model, the process can exit while the job waits. A later process can pick up the reply.
+**Mica** runs typed scripts over JSON Lines. Read a stream once, print a small result or save it for later. If a decision needs a person or a model, the process can exit while the job waits. A later process can pick up the reply.
 
-**v0.11.0** · Experimental · Rust · Local CLI and MCP over stdio · No API key required
+**v0.12.0** · Experimental · Rust · Local CLI and MCP over stdio · No API key required
 
 Which file extensions account for the most build outputs of at least 1 KiB? This is the entire [program](examples/files.mica).
 
@@ -26,6 +26,16 @@ From the source tree, use a Unix shell, Rust 1.89+ with Cargo and a C compiler f
 ```sh
 cargo build --release --locked --bin mica
 FILES_HOME=$(mktemp -d)
+./target/release/mica --home "$FILES_HOME" run examples/files.mica < examples/files.jsonl
+```
+
+The command prints one JSON object with `rows: 6`, `matched: 4` and three entries in `top`. Use **`mica run SCRIPT < input.jsonl`** when the caller only needs stdout. Errors go to stderr and a bad row produces no partial summary.
+
+The caller supplies a finite stream. Mica keeps the same row, byte, time, group and summary limits as a stored scan. The home (default `.mica`) coordinates four scan slots. A new home gets four empty lock files. `run` leaves no input copy, job or database and never opens a pre-existing job store. A producer that stalls can hold a slot because the deadline is checked between reads. Finish the input before calling when the producer might wait.
+
+**Want to keep the result?** Continue in the same shell. `submit` gives the job an ID and saves its summary in SQLite. Use it for any script with `await`. The CLI rejects `await` in `run` before reading stdin, even if the filter would match nothing.
+
+```sh
 mica_files() { ./target/release/mica --home "$FILES_HOME" "$@"; }
 mica_files init
 cp examples/files.jsonl "$FILES_HOME/inputs/"
@@ -42,7 +52,7 @@ Look for `"state":"done"` and `summary.top`. The [reader](src/stream/records.rs)
 
 ### Pick up a reply after a restart
 
-Replace the final line with these two to hand the summary to the caller. A zero count finishes locally. The caller chooses whether to consult a person, a rule or a model.
+For a stored job, replace the final line with these two to hand the summary to the caller. A zero count finishes locally. The caller chooses whether to consult a person, a rule or a model.
 
 ```text
 reply = await llm.analyze(counts)
@@ -342,6 +352,21 @@ In the v0.3.1 [regression test](src/protocol.rs), three clients stop in the midd
 
 ## Benchmarks
 
+### One script, one answer
+
+For a single build inventory, [Mica](examples/files.mica) and [Python](examples/count_files.py) read the same data on stdin and write the same 196 bytes to stdout. Both start a fresh process. The two `submit` cases read a prepared copy under `inputs/` and return the same summary inside a job record. Their main database occupies 28,672 bytes after exit. `run` leaves four zero-byte scan locks. File sizes exclude filesystem metadata.
+
+| v0.12.0 · macOS arm64 | 6 rows | Peak RSS | 1,536 rows | Peak RSS |
+| --- | ---: | ---: | ---: | ---: |
+| `mica run` | 4.935 ms | 2.438 MiB | 5.623 ms | 2.453 MiB |
+| Python 3.14.4 `-S -B` | 20.974 ms | 14.375 MiB | 24.252 ms | 14.390 MiB |
+| `mica submit` · fresh store | 5.859 ms | 4.109 MiB | 7.511 ms | 4.141 MiB |
+| `mica submit` · initialized store | 5.401 ms | 3.915 MiB | 6.152 ms | 3.938 MiB |
+
+[Four rotating rounds](evidence/once.json), medians from launch through stdout and exit. The larger file repeats the six rows 256 times, keeping group count fixed. Setup and result checks are outside the timed interval. Separate median controls took 4.29 ms for `mica --version`, 3.84 ms for `mica check`, 5.79 ms for `mica init` and 14.06 ms for an empty Python process. These controls include startup and can vary by run. They cannot isolate the cost of parsing or a database write.
+
+Run `python3 examples/once.py` after building with `cargo build --release --locked --bin mica --example control`. The [driver](examples/once.py) checks every result and uses fresh processes with ordinary filesystem caches. For many inputs, avoid starting one process per file. The batch below gives Python a chance to amortize startup.
+
 ### What does the script cost over 100 files?
 
 The [driver](examples/columns.py) appends three rows to each copy of the build inventory, giving 100 files with distinct answers. All 900 rows fit in small files. The [Python counter](examples/count_files.py) reads the same files and prints summaries. Mica creates a database, commits one waiting job per file and prints receipts. The driver checks every saved summary against Python, removes the temporary inputs before readback and replays 100 distinct replies after a clean restart.
@@ -352,7 +377,7 @@ The [driver](examples/columns.py) appends three rows to each copy of the build i
 | Mica · 1 worker | 38.972 ms | 4.500 MiB |
 | Mica · 4 workers | 38.678 ms | 4.500 MiB |
 
-**The one-off Python counter finished sooner.** Mica used less process memory and retained 19,900 bytes of summaries. The first 37 replies survived, the next 63 committed once and zero were committed twice. The main database occupied 77,824 bytes after replay.
+**Python finished this 100-file batch sooner.** Mica used less process memory and retained 19,900 bytes of summaries. The first 37 replies survived, the next 63 committed once and zero were committed twice. The main database occupied 77,824 bytes after replay.
 
 [Three runs per method](evidence/columns.json), rotating order. Each cell is a median over fresh processes from startup to exit. Readback and replay are measured separately. The batch numbers exclude setup, the client and external tools. The two programs perform different storage work. This comparison covers 100 logical jobs. It cannot predict whole-machine memory for 100 agents, model costs or end-to-end speed. Run `python3 examples/columns.py` after the release build to reproduce it.
 
@@ -598,7 +623,7 @@ sh scripts/verify.sh source
 
 For extended measurement reports, the local runner takes `--extended source NEW_REPORT_DIR`. The [strict Linux runner](scripts/cloud.sh) takes `--extended NEW_REPORT_DIR source`. Both require the explicit flag before a report directory. The Linux runner requires Unix socket support, records the host and checksums, and [checks the measurements](scripts/summarize.py) against the executable. A daily pass provides no evidence for these trials.
 
-| Platform | Evidence available for v0.11.0 |
+| Platform | Evidence available for v0.12.0 |
 | --- | --- |
 | macOS arm64 · Rust 1.92 | Daily CLI, stdio and clean restart verified. Extended checks have not been repeated for this version. |
 | Linux x86_64 · musl | Native Linux and cloud verification are pending. |
@@ -640,7 +665,7 @@ Use one private local directory per trusted operator. The CLI defaults to `.mica
 
 | Resource | Current bound |
 | --- | --- |
-| Job ID and input name | 1–80 ASCII characters, starting with a letter or digit, then letters, digits, `.`, `_` or `-`. Inputs require a flat `.jsonl` name. No symbolic or multiple hard links. |
+| Job ID and input name | 1–80 ASCII characters, starting with a letter or digit, then letters, digits, `.`, `_` or `-`. Stored jobs require a flat `.jsonl` name. No symbolic or multiple hard links. |
 | Input | 32 MiB, 500,000 rows, 16 KiB per row including the line ending, 2,048 distinct matching keys (simultaneously open groups for streaks) |
 | Scan | 30 seconds checked between reads. A blocked OS read can take longer. |
 | Program / summary / answer | 4 KiB / 8 KiB / 4 KiB |
@@ -681,7 +706,7 @@ To preview reclamation, run `mica_demo prune-input ci.jsonl` after every job usi
 
 [Inspect the storage code](src/storage.rs) · [Run the failure tests](tests/storage.py) · [Replay a full database](scripts/storage_trial.py)
 
-**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with v0.11.0 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.11.0 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
+**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with v0.12.0 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.12.0 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
 
 ## Roadmap
 
