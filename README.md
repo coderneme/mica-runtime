@@ -6,7 +6,7 @@
 
 **Mica** runs typed scripts over JSON Lines. Read a stream once, print a small result or save it for later. If a decision needs a person or a model, the process can exit while the job waits. A later process can pick up the reply.
 
-**v0.13.0** · Experimental · Rust · Local CLI and MCP over stdio · No API key required
+**v0.14.0** · Experimental · Rust · Local CLI and MCP over stdio · No API key required
 
 Which file extensions account for the most build outputs of at least 1 KiB? This is the entire [program](examples/files.mica).
 
@@ -17,7 +17,7 @@ counts = jsonl.count_by(large, .extension, 3)
 return report(run, counts)
 ```
 
-The [six files](examples/files.jsonl) give **js × 2, css × 1, map × 1**. You can ask the same question about a different dataset by changing the selectors in the script. Mica currently supports flat records, a single numeric filter, grouped counts and one optional wait. The [CI examples](#triage-your-first-run) add specialized rankings.
+The [six files](examples/files.jsonl) give **js × 2, css × 1, map × 1**. You can ask the same question about a different dataset by changing the selectors in the script. Mica currently supports flat records, one optional integer or text filter, grouped counts and one optional wait. The [CI examples](#triage-your-first-run) add specialized rankings.
 
 ## Quickstart
 
@@ -43,12 +43,32 @@ mica_files check examples/files.mica
 mica_files submit sizes files.jsonl --script examples/files.mica
 ```
 
-Look for `"state":"done"` and `summary.top`. The [reader](src/stream/records.rs) skips unselected values. A group keeps one string and a 32-bit counter. The summary includes the chosen fields, the threshold and the totals **before** the top K cut.
+Look for `"state":"done"` and `summary.top`. The [reader](src/stream/records.rs) skips unselected values. A group keeps one string and a 32-bit counter. The summary includes the chosen fields, any filter and the totals **before** the top K cut.
 
 * `jsonl.read(run)` reads one object per line from the input supplied by the host. A selector is a dot followed by an ASCII identifier of up to 40 characters, starting with a letter or underscore.
-* `jsonl.at_least` is optional. It compares a signed 64-bit integer to an inclusive lower bound. `jsonl.count_by` uses a different, nonblank text field (up to 128 UTF-8 bytes, no control characters). Pick 1–20 groups. Ties go to the lexically smaller key.
+* Choose one filter or leave it out. `jsonl.at_least` compares a signed 64-bit integer to an inclusive lower bound. `jsonl.equals` compares text.
+* `jsonl.count_by` groups by a nonblank text field (up to 128 UTF-8 bytes, no control characters). Pick 1–20 groups. Ties go to the lexically smaller key.
 * The [checker](src/plan.rs) rejects incompatible field uses before scanning. Each selected field must occur exactly once with the right type on **every** row, including filtered rows. The scanner reports the first invalid row.
 * For a second example, use `.duration_ms`, `7` and `.status` on [ci.jsonl](examples/ci.jsonl). The [same three operations](tests/acceptance.py) count four failures and one pass.
+
+### Which tests were skipped?
+
+A run with no failures can still have skipped tests. This [four-line script](examples/skipped.mica) reads only the status and the name.
+
+```text
+rows = jsonl.read(run)
+skipped = jsonl.equals(rows, .status, "skipped")
+tests = jsonl.count_by(skipped, .signature, 5)
+return report(run, tests)
+```
+
+```sh
+mica_files run examples/skipped.mica < examples/ci.jsonl
+```
+
+The [sample](examples/ci.jsonl) has one skip, `e2e`. Try the same question on the build inventory. Select `.extension, "js"` and group by `.path` to get `app.js` and `vendor.js`, once each.
+
+`jsonl.equals` takes a JSON string of up to 128 UTF-8 bytes after decoding. It compares the decoded text exactly, including case and spaces. An empty string is valid. The same text field can also serve as a grouping key if every value meets the key rules. The summary keeps the field and the value in `equals` so a later reader knows what matched.
 
 ### One script, several files
 
@@ -365,6 +385,20 @@ In the v0.3.1 [regression test](src/protocol.rs), three clients stop in the midd
 
 ## Benchmarks
 
+### What can a text filter find?
+
+**15 of 100 synthetic reports had skips and no failures.** Another 24 had failures and no skips, 60 had both and one had neither. The [fixture generator](examples/streaks.py) enumerates ten histories each for two tests. These counts describe the test cases. A script that waited on skips left 75 jobs for review. After a clean exit, 37 replies were preserved and 38 were newly committed. None committed twice.
+
+For a timing comparison we asked all three methods to count **failures**. The [generic script](examples/skipped.mica) with `"failed"` and a [Python counter](examples/count_status.py) wrote identical JSON, 233 bytes for one file and 20,746 bytes for 100. The specialized CI script reported the same counts and also summed durations.
+
+| v0.14.0 · macOS arm64 | 1 file · stdin | Peak RSS | 100 files · one process | Peak RSS |
+| --- | ---: | ---: | ---: | ---: |
+| `jsonl.equals` | 4.977 ms | 2.516 MiB | 6.438 ms | 2.891 MiB |
+| `ci.failed` | 4.001 ms | 2.469 MiB | 5.763 ms | 2.875 MiB |
+| Python 3.14.4 `-S -B` | 19.500 ms | 14.344 MiB | 22.180 ms | 14.781 MiB |
+
+[Three rounds](evidence/equality.json), rotating order. Each cell shows the median. The 100 files total just 420 rows, so startup matters. Each timing includes output and normal exit. It excludes input preparation, verification and the separate stored run. No model was called. After the release build run `python3 examples/equality.py` to [reproduce both checks](examples/equality.py).
+
 ### When does sharing a process pay off?
 
 The same [four lines](examples/files.mica) process 1, 10 or 100 different build inventories, nine rows each. Each file has a different winner. The [driver](examples/many.py) changes the order of the inputs and checks every result against a separate Python count.
@@ -651,7 +685,7 @@ sh scripts/verify.sh source
 
 For extended measurement reports, the local runner takes `--extended source NEW_REPORT_DIR`. The [strict Linux runner](scripts/cloud.sh) takes `--extended NEW_REPORT_DIR source`. Both require the explicit flag before a report directory. The Linux runner requires Unix socket support, records the host and checksums, and [checks the measurements](scripts/summarize.py) against the executable. A daily pass provides no evidence for these trials.
 
-| Platform | Evidence available for v0.13.0 |
+| Platform | Evidence available for v0.14.0 |
 | --- | --- |
 | macOS arm64 · Rust 1.92 | Daily CLI, stdio and clean restart verified. Extended checks have not been repeated for this version. |
 | Linux x86_64 · musl | Native Linux and cloud verification are pending. |
@@ -735,7 +769,7 @@ To preview reclamation, run `mica_demo prune-input ci.jsonl` after every job usi
 
 [Inspect the storage code](src/storage.rs) · [Run the failure tests](tests/storage.py) · [Replay a full database](scripts/storage_trial.py)
 
-**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with a stored job command in v0.13.0 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.13.0 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
+**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with a stored job command in v0.14.0 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.14.0 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
 
 ## Roadmap
 

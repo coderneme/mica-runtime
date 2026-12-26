@@ -1,0 +1,4 @@
+rows = jsonl.read(run)
+skipped = jsonl.equals(rows, .status, "skipped")
+tests = jsonl.count_by(skipped, .signature, 5)
+return report(run, tests)

@@ -1,0 +1,153 @@
+{
+  "driver": "examples/equality.py",
+  "platform": [
+    "Darwin",
+    "arm64"
+  ],
+  "version": "mica 0.14.0",
+  "python": "3.14.4",
+  "binary_sha256": "0b284ee975638e8f39a26a95fd1d4faa727e88bd13e995a7d25ba3a64ae04404",
+  "order": [
+    "equals",
+    "ci",
+    "python"
+  ],
+  "rotation": "Rotate left each round.",
+  "scope": "Count failures on stdin or on 100 files. One process through stdout and normal exit. One scan slot. Python uses -S -B. CI also sums duration. Separate stored run selects skips with four slots. Setup, verification, the caller and model costs excluded. No model calls.",
+  "single": {
+    "files": 1,
+    "rows": 6,
+    "input_bytes": 377,
+    "runs": {
+      "equals": [
+        {
+          "wall_ms": 4.963,
+          "peak_rss_mib": 2.516,
+          "stdout_bytes": 233
+        },
+        {
+          "wall_ms": 5.023,
+          "peak_rss_mib": 2.516,
+          "stdout_bytes": 233
+        },
+        {
+          "wall_ms": 4.977,
+          "peak_rss_mib": 2.516,
+          "stdout_bytes": 233
+        }
+      ],
+      "ci": [
+        {
+          "wall_ms": 4.001,
+          "peak_rss_mib": 2.484,
+          "stdout_bytes": 273
+        },
+        {
+          "wall_ms": 4.88,
+          "peak_rss_mib": 2.469,
+          "stdout_bytes": 273
+        },
+        {
+          "wall_ms": 3.997,
+          "peak_rss_mib": 2.469,
+          "stdout_bytes": 273
+        }
+      ],
+      "python": [
+        {
+          "wall_ms": 19.749,
+          "peak_rss_mib": 14.344,
+          "stdout_bytes": 233
+        },
+        {
+          "wall_ms": 19.445,
+          "peak_rss_mib": 14.469,
+          "stdout_bytes": 233
+        },
+        {
+          "wall_ms": 19.5,
+          "peak_rss_mib": 14.281,
+          "stdout_bytes": 233
+        }
+      ]
+    }
+  },
+  "many": {
+    "files": 100,
+    "rows": 420,
+    "input_bytes": 23640,
+    "runs": {
+      "equals": [
+        {
+          "wall_ms": 6.438,
+          "peak_rss_mib": 2.891,
+          "stdout_bytes": 20746
+        },
+        {
+          "wall_ms": 6.679,
+          "peak_rss_mib": 2.891,
+          "stdout_bytes": 20746
+        },
+        {
+          "wall_ms": 6.301,
+          "peak_rss_mib": 2.906,
+          "stdout_bytes": 20746
+        }
+      ],
+      "ci": [
+        {
+          "wall_ms": 5.763,
+          "peak_rss_mib": 2.859,
+          "stdout_bytes": 20206
+        },
+        {
+          "wall_ms": 6.413,
+          "peak_rss_mib": 2.875,
+          "stdout_bytes": 20206
+        },
+        {
+          "wall_ms": 5.738,
+          "peak_rss_mib": 2.875,
+          "stdout_bytes": 20206
+        }
+      ],
+      "python": [
+        {
+          "wall_ms": 22.213,
+          "peak_rss_mib": 14.781,
+          "stdout_bytes": 20746
+        },
+        {
+          "wall_ms": 21.905,
+          "peak_rss_mib": 14.641,
+          "stdout_bytes": 20746
+        },
+        {
+          "wall_ms": 22.18,
+          "peak_rss_mib": 14.812,
+          "stdout_bytes": 20746
+        }
+      ]
+    },
+    "selection": {
+      "only_failures": 24,
+      "only_skips": 15,
+      "both": 60,
+      "neither": 1,
+      "waiting": 75,
+      "batch": {
+        "wall_ms": 35.456,
+        "cpu_ms": 29.358,
+        "batch_peak_rss_mib": 4.578
+      },
+      "restart": {
+        "preserved": 37,
+        "replayed": 75,
+        "distinct_replies": 75,
+        "verified": 100,
+        "new_commits": 38,
+        "duplicate_commits": 0
+      }
+    }
+  }
+}

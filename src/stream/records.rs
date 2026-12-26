@@ -1,7 +1,7 @@
 //! Project only the columns named by the script. An unselected value never
 //! becomes a JSON tree, and a group key is borrowed whenever possible.
 use super::{entry, keep_best, valid_key, visit, Analysis, Groups, GROUP_LIMIT};
-use crate::plan::Columns;
+use crate::plan::{Columns, Predicate};
 use anyhow::{ensure, Context, Result};
 use serde::{
     de::{Error, IgnoredAny, MapAccess, Visitor},
@@ -23,29 +23,51 @@ impl<'de> Visitor<'de> for &Columns {
         let mut key = None;
         let mut keep = None;
         while let Some(Text(name)) = map.next_key()? {
-            if name == self.count_by {
+            let group = name == self.count_by;
+            let target = match &self.predicate {
+                Some(Predicate::AtLeast { field, value }) if *field == name => {
+                    if keep.is_some() {
+                        return Err(M::Error::custom("duplicate integer field"));
+                    }
+                    keep = Some(map.next_value::<i64>()? >= *value);
+                    continue;
+                }
+                Some(Predicate::Equals { field, value }) if *field == name => Some(value),
+                _ if group => None,
+                _ => {
+                    map.next_value::<IgnoredAny>()?;
+                    continue;
+                }
+            };
+            // A text column can supply both the predicate and the grouping key.
+            let Text(text) = map.next_value()?;
+            if let Some(value) = target {
+                if keep.replace(text == *value).is_some() {
+                    return Err(M::Error::custom("duplicate text filter field"));
+                }
+            }
+            if group {
                 if key.is_some() {
                     return Err(M::Error::custom("duplicate grouping field"));
                 }
-                let Text(text) = map.next_value()?;
                 if !valid_key(&text) {
                     return Err(M::Error::custom("invalid group name"));
                 }
                 key = Some(text);
-            } else if let Some(min) = self.at_least.as_ref().filter(|m| m.field == name) {
-                if keep.is_some() {
-                    return Err(M::Error::custom("duplicate integer field"));
-                }
-                keep = Some(map.next_value::<i64>()? >= min.value);
-            } else {
-                map.next_value::<IgnoredAny>()?;
             }
         }
         let key = key.ok_or_else(|| M::Error::custom("missing grouping field"))?;
-        if self.at_least.is_some() && keep.is_none() {
-            return Err(M::Error::custom("missing integer field"));
-        }
-        Ok((key, keep.unwrap_or(true)))
+        let keep = match (&self.predicate, keep) {
+            (_, Some(result)) => result,
+            (None, _) => true,
+            (Some(Predicate::AtLeast { .. }), _) => {
+                return Err(M::Error::custom("missing integer field"))
+            }
+            (Some(Predicate::Equals { .. }), _) => {
+                return Err(M::Error::custom("missing text filter field"))
+            }
+        };
+        Ok((key, keep))
     }
 }
 
@@ -123,6 +145,39 @@ mod tests {
         assert_eq!(all["matched"], 6);
         assert_eq!(all["top"], serde_json::json!([{"key":"failed","count":4}]));
         assert!(all.get("at_least").is_none());
+    }
+
+    #[test]
+    fn text_matches() {
+        let src = include_str!("../../examples/skipped.mica");
+        let data = r#"{"status":"skipped","signature":"b","extra":{"status":"passed"}}
+{"signature":"a","status":"sk\u0069pped"}
+{"status":"Skipped","signature":"c"}
+{"status":" skipped","signature":"d"}
+{"status":"","signature":"e"}"#;
+        let s = run(&src.replace("5)", "1)"), data).unwrap();
+        assert_eq!(
+            s,
+            serde_json::json!({"rows":5, "matched":2, "groups":2, "input_bytes":data.len(),
+            "top":[{"key":"a","count":1}],"count_by":"signature","equals":{"field":"status","value":"skipped"}})
+        );
+        let blank = run(&src.replace("\"skipped\"", "\"\""), data).unwrap();
+        assert_eq!(blank["top"], serde_json::json!([{"key":"e","count":1}]));
+        let same = src.replace(".signature", ".status");
+        let v = run(&same, include_str!("../../examples/ci.jsonl")).unwrap();
+        assert_eq!(v["top"], serde_json::json!([{"key":"skipped","count":1}]));
+        assert!(run(&same, data).is_err()); // Blank grouping key even on a nonmatch.
+        for bad in [
+            r#"{"signature":"test"}"#,
+            r#"{"status":"passed"}"#,
+            r#"{"status":null,"signature":"x"}"#,
+            r#"{"status":0,"signature":"x"}"#,
+            r#"{"status":"passed","signature":0}"#,
+            r#"{"status":"passed","st\u0061tus":"skipped","signature":"x"}"#,
+        ] {
+            let err = run(src, &format!("{data}\n{bad}")).unwrap_err();
+            assert!(err.to_string().contains("row 6"), "{bad}");
+        }
     }
 
     #[test]

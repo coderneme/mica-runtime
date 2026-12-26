@@ -238,6 +238,33 @@ class Acceptance(unittest.TestCase):
         self.assertIn("row 7", json.loads(result.stderr)["error"])
         self.assertFalse((home / "jobs.sqlite").exists())
 
+    def test_text_selection(self):
+        path = ROOT / "examples/skipped.mica"
+        src = path.read_text()
+        run = json.loads(sp.check_output([*self.args, "run", path], input=self.fixture.read_bytes()))
+        self.assertEqual(run, dict(rows=6, matched=1, groups=1, input_bytes=self.fixture.stat().st_size,
+                                   equals=dict(field="status", value="skipped"), count_by="signature",
+                                   top=[dict(key="e2e", count=1)]))
+        other = src.replace('.status, "skipped"', '.extension, "js"').replace(".signature", ".path")
+        shutil.copyfile(ROOT / "examples/files.jsonl", self.inputs / "files.jsonl")
+        wait = src.replace("return report(run, tests)",
+                           "reply = await llm.analyze(tests)\nreturn report(run, tests, reply)")
+        client = MCP(self.args)
+        try:
+            files = client.tool("submit", id="js", input="files.jsonl", script=other)
+            self.assertEqual(files["summary"]["top"], [dict(key=p, count=1) for p in ("app.js", "vendor.js")])
+            empty = client.tool("submit", id="none", input="ci.jsonl",
+                                script=wait.replace('"skipped"', '"missing"'))
+            self.assertEqual((empty["state"], empty["summary"]["top"]), ("done", []))
+            job = client.tool("submit", id="missed", input="ci.jsonl", script=wait)
+            self.assertEqual((job["state"], job["summary"]), ("waiting", run))
+        finally:
+            client.close()
+        self.assertEqual(self.cli("show", "missed")["summary"], run)
+        for first in (True, False):
+            result = self.cli("resolve", "missed", job["request"], "review e2e")
+            self.assertEqual(result["committed"], first)
+
     def test_record_columns(self):
         script = ROOT / "examples/files.mica"
         name = "files.jsonl"

@@ -196,7 +196,9 @@ impl Input {
 }
 
 fn valid_key(name: &str) -> bool {
-    !name.trim().is_empty() && name.len() <= 128 && !name.chars().any(char::is_control)
+    !name.trim().is_empty()
+        && name.len() <= crate::plan::TEXT_LIMIT
+        && !name.chars().any(char::is_control)
 }
 
 type Groups<T> = HashMap<String, T, std::hash::RandomState>;

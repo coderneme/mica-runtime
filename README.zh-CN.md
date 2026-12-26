@@ -6,7 +6,7 @@
 
 **Mica** 用 Rust 执行有类型检查的 JSONL 脚本。把输入读一遍，就能直接输出一份小摘要，也可以保存进度供以后使用。任务需要等人或模型决定时，进程可以退出，稍后再接着处理。
 
-**v0.13.0** · 实验阶段 · 本地 CLI 和 MCP 标准输入输出 · 无需 API 密钥
+**v0.14.0** · 实验阶段 · 本地 CLI 和 MCP 标准输入输出 · 无需 API 密钥
 
 构建产物里，哪些扩展名的文件最常达到 1 KiB？这是[完整脚本](examples/files.mica)。
 
@@ -17,7 +17,7 @@ counts = jsonl.count_by(large, .extension, 3)
 return report(run, counts)
 ```
 
-[六个文件](examples/files.jsonl)中有四个符合条件，分别是 **js 两个、css 一个、map 一个**。换一批记录时，在脚本里换字段名即可。当前支持读取顶层字段、一次可选的整数筛选、分组计数和一次可选的等待。[CI 示例](#诊断第一份报告)另有几种专用排序。
+[六个文件](examples/files.jsonl)中有四个符合条件，分别是 **js 两个、css 一个、map 一个**。换一批记录时，在脚本里换字段名即可。当前支持读取顶层字段、一次可选的整数或文本筛选、分组计数和一次可选的等待。[CI 示例](#诊断第一份报告)另有几种专用排序。
 
 ## 快速上手
 
@@ -43,12 +43,32 @@ mica_files check examples/files.mica
 mica_files submit sizes files.jsonl --script examples/files.mica
 ```
 
-提交后查看 `"state":"done"` 和 `summary.top`。[读取器](src/stream/records.rs)会跳过未选择的值。每个分组只保留一个字符串和一个 32 位计数。摘要记录选择的字段、门槛，以及**截取前 K 项之前**的匹配行数和组数。
+提交后查看 `"state":"done"` 和 `summary.top`。[读取器](src/stream/records.rs)会跳过未选择的值。每个分组只保留一个字符串和一个 32 位计数。摘要记录选择的字段、筛选条件，以及**截取前 K 项之前**的匹配行数和组数。
 
 * `jsonl.read(run)` 每行读取一个对象。宿主提供输入文件。字段写成一个点加上最多 40 个 ASCII 字母、数字或下划线，首字符不能是数字。
-* `jsonl.at_least` 可省略。它比较有符号 64 位整数，包含下界。`jsonl.count_by` 按另一个文本字段分组，值不能全为空白，最多 128 个 UTF-8 字节，不含控制字符。取前 1–20 组，次数相同时按键名字典序升序排列。
+* 可以省略筛选，也可以选一种条件。`jsonl.at_least` 比较有符号 64 位整数，包含下界。`jsonl.equals` 比较文本。
+* `jsonl.count_by` 按文本字段分组，值不能全为空白，最多 128 个 UTF-8 字节，不含控制字符。取前 1–20 组，次数相同时按键名字典序升序排列。
 * [检查器](src/plan.rs)在扫描前拒绝同一字段同时用作整数和文本。每个选中的字段在**每一行**都必须出现一次且类型正确，包括会被过滤的行。扫描器会指出第一处错误所在的行号。
 * 把字段和门槛换成 `.duration_ms`、`7` 和 `.status`，就能用[同样三步](tests/acceptance.py)统计 [ci.jsonl](examples/ci.jsonl) 中耗时至少 7 ms 的记录，得到失败四次、通过一次。
+
+### 哪些测试被跳过了？
+
+即使没有失败，也可能有测试没跑。这段[四行脚本](examples/skipped.mica)只取测试状态和名称。
+
+```text
+rows = jsonl.read(run)
+skipped = jsonl.equals(rows, .status, "skipped")
+tests = jsonl.count_by(skipped, .signature, 5)
+return report(run, tests)
+```
+
+```sh
+mica_files run examples/skipped.mica < examples/ci.jsonl
+```
+
+[样例](examples/ci.jsonl)里只有 `e2e` 被跳过了一次。换成前面的构建产物清单，把筛选条件改成 `.extension, "js"`，再按 `.path` 分组，就能找到 `app.js` 和 `vendor.js`，各一次。
+
+`jsonl.equals` 的比较值写成 JSON 字符串，解码后最多 128 个 UTF-8 字节，允许空字符串。按解码后的文本精确比较，区分大小写、保留前后空格。只要每行的值都符合分组键规则，同一个文本字段可以同时用于筛选和分组。摘要在 `equals` 中保留字段名和比较值，重启后也能看出筛选条件。
 
 ### 同一段脚本，处理多份文件
 
@@ -365,6 +385,20 @@ v0.3.1 的[回归测试](src/protocol.rs)让三个客户端各发出半条消息
 
 ## 性能实测
 
+### 按文本筛选能找出什么？
+
+**100 份合成报告中，15 份有跳过项却没有失败。** 另有 24 份只出现失败、60 份两者都有、1 份两者都没有。[样本生成器](examples/streaks.py)给两个测试各安排十种执行历史，枚举全部组合。这些比例只描述样本。让脚本在发现跳过项时等待回复，共有 75 份进入待办。正常退出再打开后，已保存的 37 份回复都在，其余 38 份各提交一次，重复提交为零。
+
+为比较耗时，三种方法都统计**失败次数**。把[通用脚本](examples/skipped.mica)的比较值换成 `"failed"`，它和 [Python 计数器](examples/count_status.py)输出的 JSON 逐字节一致，单份输出 233 字节，100 份输出 20,746 字节。CI 专用脚本的计数相同，还汇总了耗时。
+
+| v0.14.0 · macOS arm64 | 1 份 · 标准输入 | 峰值 RSS | 100 份 · 单进程 | 峰值 RSS |
+| --- | ---: | ---: | ---: | ---: |
+| `jsonl.equals` | 4.977 ms | 2.516 MiB | 6.438 ms | 2.891 MiB |
+| `ci.failed` | 4.001 ms | 2.469 MiB | 5.763 ms | 2.875 MiB |
+| Python 3.14.4 `-S -B` | 19.500 ms | 14.344 MiB | 22.180 ms | 14.781 MiB |
+
+[三轮原始数据](evidence/equality.json)轮换执行顺序，表中各项取中位数。100 份文件合计只有 420 行，启动成本占比较大。计时从启动到输出并正常退出，不含准备输入、核对结果或单独进行的持久化测量。全程未调用模型。用 release 版本运行 `python3 examples/equality.py` 即可[复现两组结果](examples/equality.py)。
+
 ### 什么时候值得共用一个进程？
 
 用[同样四行脚本](examples/files.mica)处理 1、10 和 100 份构建产物清单，每份 9 行，排名第一的扩展名各不相同。[测量脚本](examples/many.py)打乱输入顺序，用独立的 Python 计数逐项核对结果。
@@ -651,7 +685,7 @@ sh scripts/verify.sh source
 
 保存专项验收报告时，本地脚本的参数为 `--extended source NEW_REPORT_DIR`，[Linux 严格验收脚本](scripts/cloud.sh)的参数为 `--extended NEW_REPORT_DIR source`。两者都要求显式选择专项模式并指定新目录。Linux 验收要求宿主机支持 Unix 套接字，会保留平台信息和校验清单，并[核对测量结果](scripts/summarize.py)与本次程序是否一致。日常检查通过时，专项结果仍须单独列出。
 
-| 平台 | v0.13.0 的验证状态 |
+| 平台 | v0.14.0 的验证状态 |
 | --- | --- |
 | macOS arm64 · Rust 1.92 | 已验证 CLI、MCP 标准输入输出和正常重启。本版未重跑专项验收。 |
 | Linux x86_64 · musl | Linux 原生运行及云端验收仍待完成。 |
@@ -735,7 +769,7 @@ mica_demo status
 
 [查看存储实现](src/storage.rs) · [故障测试](tests/storage.py) · [数据库写满实验](scripts/storage_trial.py)
 
-**从 v0.1.0 或 v0.2.0 升级。** 请先关闭所有客户端，备份整个目录。v0.13.0 的持久化命令首次打开旧库时会迁移到格式 3。若需退回旧格式，请恢复备份。从 v0.3.0 到 v0.13.0 都使用格式 3。已保存的摘要保留原有字段。若需更换排序，请保留或找回输入文件，并用新任务号提交。旧记录没有输入内容摘要，仅凭这类记录无法回收文件。详见[从 v0.2.0 升到 v0.3.1 的实测结果](evidence/upgrade-03.json)和[验证脚本](scripts/check_upgrade.py)。归档时建议先验证完整备份，再启用新的工作目录。
+**从 v0.1.0 或 v0.2.0 升级。** 请先关闭所有客户端，备份整个目录。v0.14.0 的持久化命令首次打开旧库时会迁移到格式 3。若需退回旧格式，请恢复备份。从 v0.3.0 到 v0.14.0 都使用格式 3。已保存的摘要保留原有字段。若需更换排序，请保留或找回输入文件，并用新任务号提交。旧记录没有输入内容摘要，仅凭这类记录无法回收文件。详见[从 v0.2.0 升到 v0.3.1 的实测结果](evidence/upgrade-03.json)和[验证脚本](scripts/check_upgrade.py)。归档时建议先验证完整备份，再启用新的工作目录。
 
 ## 路线图
 

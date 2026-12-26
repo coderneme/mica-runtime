@@ -240,6 +240,31 @@ class Walkthrough(unittest.TestCase):
         self.assertEqual(len(cells.findall("{*}circle")), 63)
         self.assertEqual(len(cells), 100)
 
+    def test_recorded_equality(self):
+        data = json.loads(read("evidence/equality.json"))
+        case = data["many"]
+        self.assertEqual((case["files"], case["rows"], case["input_bytes"]), (100, 420, 23640))
+        review = case["selection"]
+        self.assertEqual((review["only_skips"], review["only_failures"], review["both"],
+                          review["neither"], review["waiting"]), (15, 24, 60, 1, 75))
+        self.assertEqual(review["restart"], dict(preserved=37, replayed=75, distinct_replies=75,
+                                               verified=100, new_commits=38, duplicate_commits=0))
+        self.assertEqual(data["order"], ["equals", "ci", "python"])
+        for name in DOCUMENTS[:2]:
+            doc = read(name)
+            self.assertIn(read("examples/skipped.mica"), doc)
+            self.assertIn(f'python3 {data["driver"]}', doc)
+            for mode in data["order"]:
+                cells = []
+                for size, length in (("single", 233), ("many", 20746)):
+                    runs = data[size]["runs"][mode]
+                    self.assertEqual(len(runs), 3)
+                    if mode != "ci":
+                        self.assertTrue(all(r["stdout_bytes"] == length for r in runs))
+                    cells.extend(f"{median(r[k] for r in runs):.3f} {unit}"
+                                 for k, unit in (("wall_ms", "ms"), ("peak_rss_mib", "MiB")))
+                self.assertIn("| " + " | ".join(cells) + " |", doc)
+
     def test_recorded_many(self):
         data = json.loads(read("evidence/many.json"))
         self.assertEqual(data["order"], ["separate", "manifest", "python", "batch"])

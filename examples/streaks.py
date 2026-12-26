@@ -41,11 +41,11 @@ def streaks(rows, size):
                 matched=sum(g["count"] for g in top), groups=len(top), top=top[:5])
 
 
-def resume(args, rows):
+def resume(args, rows, key="signature"):
     replies = []
     for r in rows:
         if r["state"] == "waiting":
-            names = ", ".join(g["signature"] for g in r["summary"]["top"])
+            names = ", ".join(g[key] for g in r["summary"]["top"])
             replies.append(call("resolve", id=r["id"], request=r["request"],
                                 answer=f'Check {names} in {r["input"]}'))
 

@@ -6,6 +6,7 @@ use std::num::NonZeroU32;
 
 pub const DEFAULT: &str = include_str!("../examples/triage.mica");
 pub const LIMIT: usize = 4096;
+pub const TEXT_LIMIT: usize = 128;
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Eq, Clone, Copy)]
 #[serde(rename_all = "snake_case")]
@@ -33,16 +34,17 @@ pub struct Filter {
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
-pub struct Minimum {
-    pub field: String,
-    pub value: i64,
+#[serde(rename_all = "snake_case")]
+pub enum Predicate {
+    AtLeast { field: String, value: i64 },
+    Equals { field: String, value: String },
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
 pub struct Columns {
     pub count_by: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub at_least: Option<Minimum>,
+    #[serde(flatten)]
+    pub predicate: Option<Predicate>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -90,7 +92,8 @@ fn call(expr: &str) -> Result<(&str, Vec<&str>)> {
         .strip_suffix(')')
         .and_then(|s| s.split_once('('))
         .context("expected a tool call")?;
-    let args: Vec<_> = args.split(',').map(str::trim).collect();
+    // Only the third and final argument can be a string, including commas.
+    let args: Vec<_> = args.splitn(3, ',').map(str::trim).collect();
     ensure!(args.iter().all(|s| !s.is_empty()), "empty argument");
     Ok((op.trim(), args))
 }
@@ -106,7 +109,7 @@ fn top_k(k: &str) -> Result<usize> {
 enum Stage<'a> {
     Start,
     Ci(&'a str, Filter),
-    Records(&'a str, Option<Minimum>),
+    Records(&'a str, Option<Predicate>),
     Summary(&'a str, Query, usize, Option<&'a str>),
 }
 
@@ -150,19 +153,39 @@ pub fn compile(source: &str) -> Result<Plan> {
         stage = match (stage, op, args.as_slice()) {
             (Stage::Start, "jsonl.read", ["run"]) => Stage::Records(dst, None),
             (Stage::Records(src, None), "jsonl.at_least", [input, col, value]) if src == *input => {
-                let cond = Minimum {
+                let cond = Predicate::AtLeast {
                     field: field(col)?,
                     value: value.parse().context("expected a signed 64-bit integer")?,
                 };
                 Stage::Records(dst, Some(cond))
             }
-            (Stage::Records(src, at_least), "jsonl.count_by", [input, col, k]) if src == *input => {
+            (Stage::Records(src, None), "jsonl.equals", [input, col, literal]) if src == *input => {
+                let value: String = serde_json::from_str(literal)
+                    .with_context(|| format!("line {n}: expected a JSON string"))?;
+                ensure!(
+                    value.len() <= TEXT_LIMIT,
+                    "line {n}: text exceeds {TEXT_LIMIT} bytes"
+                );
+                Stage::Records(
+                    dst,
+                    Some(Predicate::Equals {
+                        field: field(col)?,
+                        value,
+                    }),
+                )
+            }
+            (Stage::Records(src, predicate), "jsonl.count_by", [input, col, k])
+                if src == *input =>
+            {
                 let count_by = field(col)?;
                 ensure!(
-                    at_least.as_ref().is_none_or(|c| c.field != count_by),
+                    !matches!(&predicate, Some(Predicate::AtLeast { field, .. }) if *field == count_by),
                     "line {n}: one field cannot be both text and integer"
                 );
-                let query = Query::Records(Columns { count_by, at_least });
+                let query = Query::Records(Columns {
+                    count_by,
+                    predicate,
+                });
                 Stage::Summary(dst, query, top_k(k)?, None)
             }
             (Stage::Start, "ci.read", ["run"]) => Stage::Ci(dst, Filter::default()),
@@ -219,6 +242,51 @@ pub fn compile(source: &str) -> Result<Plan> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn text_literals() {
+        let script = include_str!("../examples/skipped.mica");
+        let literal = |s: &str| script.replace(r#""skipped""#, s);
+        let src = literal(r#""\u8df3\u8fc7, \"(a)\" = #""#);
+        let p = compile(&src).unwrap();
+        assert_eq!(
+            serde_json::to_value(p).unwrap(),
+            serde_json::json!({
+                "equals":{"field":"status","value":"跳过, \"(a)\" = #"},
+                "count_by":"signature","limit":5,"wait":false
+            })
+        );
+        let text = |s: &str| literal(&serde_json::to_string(s).unwrap());
+        assert!(compile(&text("")).is_ok());
+        assert!(compile(&text(&"文".repeat(42))).is_ok());
+        assert!(compile(&text(&"文".repeat(43))).is_err());
+        assert!(compile(&text(&"x".repeat(TEXT_LIMIT))).is_ok());
+        for bad in [
+            "0",
+            "null",
+            "skipped",
+            r#""a", "b""#,
+            r#""unterminated"#,
+            r#""\q""#,
+        ] {
+            assert!(compile(&literal(bad)).is_err(), "{bad}");
+        }
+        for bad in [
+            script.replace(".status", ".test.status"),
+            script.replace(
+                "tests = jsonl.count_by(skipped",
+                "r = jsonl.at_least(skipped, .n, 1)\ntests = jsonl.count_by(r",
+            ),
+            script.replace(
+                "tests = jsonl.count_by(skipped",
+                "r = jsonl.equals(skipped, .status, \"a\")\ntests = jsonl.count_by(r",
+            ),
+            script.replace("5)", "5, 1)"),
+            script.replace("report(run, tests)", "report(run, tests, tests, tests)"),
+        ] {
+            assert!(compile(&bad).is_err(), "{bad}");
+        }
+    }
+
     #[test]
     fn columns_have_types() {
         let src = include_str!("../examples/files.mica");
