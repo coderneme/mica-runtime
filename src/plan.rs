@@ -40,13 +40,32 @@ pub struct Condition<T> {
     pub value: T,
 }
 
-// One slot per type makes the plan independent of filter order.
+// Store conditions by field name, regardless of the order of the calls.
+// Preserve the original wire format for every previously accepted script.
+fn conditions<T: Serialize, S: serde::Serializer>(
+    items: &[Condition<T>],
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    match items {
+        [one] => one.serialize(serializer),
+        many => many.serialize(serializer),
+    }
+}
+
 #[derive(Debug, Default, Serialize, PartialEq, Eq)]
 pub struct Predicates {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub at_least: Option<Condition<i64>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub equals: Option<Condition<String>>,
+    #[serde(skip_serializing_if = "Vec::is_empty", serialize_with = "conditions")]
+    pub at_least: Vec<Condition<i64>>,
+    #[serde(skip_serializing_if = "Vec::is_empty", serialize_with = "conditions")]
+    pub equals: Vec<Condition<String>>,
+}
+
+fn add<T>(items: &mut Vec<Condition<T>>, test: Condition<T>, op: &str, n: usize) -> Result<()> {
+    match items.binary_search_by(|c| c.field.cmp(&test.field)) {
+        Ok(_) => bail!("line {n}: duplicate {op} on .{}", test.field),
+        Err(index) => items.insert(index, test),
+    }
+    Ok(())
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -136,13 +155,10 @@ impl Selection {
             let role = "selected field";
             let (field, kind) = match kind.trim() {
                 "text" => (
-                    field(name, n, position, role, filters.at_least.as_ref())?,
+                    field(name, n, position, role, &filters.at_least)?,
                     Kind::Text,
                 ),
-                "int" => (
-                    field(name, n, position, role, filters.equals.as_ref())?,
-                    Kind::Int,
-                ),
+                "int" => (field(name, n, position, role, &filters.equals)?, Kind::Int),
                 _ => bail!("line {n}, argument {position}: expected .name: text or .name: int"),
             };
             ensure!(
@@ -185,11 +201,11 @@ fn field<T>(
     line: usize,
     position: usize,
     role: &str,
-    other_type: Option<&Condition<T>>,
+    other_type: &[Condition<T>],
 ) -> Result<String> {
     if let Some(name) = text.strip_prefix('.').filter(|s| identifier(s)) {
         ensure!(
-            other_type.is_none_or(|other| other.field != name),
+            other_type.iter().all(|other| other.field != name),
             "line {line}: one field cannot be both text and integer"
         );
         return Ok(name.to_owned());
@@ -243,27 +259,22 @@ impl Predicates {
         first: usize,
     ) -> Result<Option<(Columns, usize)>> {
         let second = first + 1;
-        let key = |col| field(col, n, first, "group key", self.at_least.as_ref());
+        let key = |col| field(col, n, first, "group key", &self.at_least);
         let (aggregate, last, position) = match (op, args) {
             ("jsonl.at_least", [col, value]) => {
-                ensure!(
-                    self.at_least.is_none(),
-                    "line {n}: duplicate jsonl.at_least"
-                );
-                self.at_least = Some(Condition {
-                    field: field(col, n, first, "filter field", self.equals.as_ref())?,
-                    value: value.parse().ok().with_context(|| {
-                        format!("line {n}, argument {second} (lower bound) must be a signed 64-bit integer")
-                    })?,
-                });
+                let field = field(col, n, first, "filter field", &self.equals)?;
+                let value = value.parse().ok().with_context(|| {
+                    format!(
+                        "line {n}, argument {second} (lower bound) must be a signed 64-bit integer"
+                    )
+                })?;
+                add(&mut self.at_least, Condition { field, value }, op, n)?;
                 return Ok(None);
             }
             ("jsonl.equals", [col, literal]) => {
-                ensure!(self.equals.is_none(), "line {n}: duplicate jsonl.equals");
-                self.equals = Some(Condition {
-                    field: field(col, n, first, "filter field", self.at_least.as_ref())?,
-                    value: text_literal(literal, n)?,
-                });
+                let field = field(col, n, first, "filter field", &self.at_least)?;
+                let value = text_literal(literal, n)?;
+                add(&mut self.equals, Condition { field, value }, op, n)?;
                 return Ok(None);
             }
             ("jsonl.count_by" | "jsonl.count_value", [col, last]) => (
@@ -276,7 +287,7 @@ impl Predicates {
             ("jsonl.sum_by" | "jsonl.sum_value", [col, value, last]) => (
                 Aggregate::Sum {
                     sum_by: key(col)?,
-                    value: field(value, n, second, "value to sum", self.equals.as_ref())?,
+                    value: field(value, n, second, "value to sum", &self.equals)?,
                 },
                 *last,
                 second + 1,
@@ -591,6 +602,54 @@ jsonl.count_by(.tool, 5)
     }
 
     #[test]
+    fn conditions_belong_to_fields() -> Result<()> {
+        let rules = [
+            r#"jsonl.equals(.tool, "test")"#,
+            "jsonl.at_least(.units, 1)",
+            r#"jsonl.equals(.stage, "check")"#,
+            "jsonl.at_least(.duration_ms, 50)",
+        ];
+        let src = rules.join("\n");
+        let reverse = rules.into_iter().rev().collect::<Vec<_>>().join("\n");
+        let end = "jsonl.sum_by(.tool, .units, 1)";
+        let a = compile(&format!("{src}\n{end}"))?;
+        assert_eq!(a, compile(&format!("{reverse}\n{end}"))?);
+        let full = r#"rows = jsonl.read(run)
+tests = jsonl.equals(rows, .tool, "test")
+paid = jsonl.at_least(tests, .units, 1)
+checks = jsonl.equals(paid, .stage, "check")
+slow = jsonl.at_least(checks, .duration_ms, 50)
+cost = jsonl.sum_by(slow, .tool, .units, 1)
+return report(run, cost)"#;
+        assert_eq!(a, compile(full)?);
+        let wire = serde_json::to_value(&a)?;
+        assert_eq!(
+            wire["at_least"],
+            serde_json::json!([
+                {"field":"duration_ms","value":50},{"field":"units","value":1}
+            ])
+        );
+        assert_eq!(
+            wire["equals"],
+            serde_json::json!([
+                {"field":"stage","value":"check"},{"field":"tool","value":"test"}
+            ])
+        );
+        for conflict in [
+            r#"jsonl.equals(.units, "one")"#,
+            "jsonl.at_least(.stage, 1)",
+            "jsonl.sum_by(.duration_ms, .units, 1)",
+            "jsonl.sum_by(.stage, .tool, 1)",
+            "jsonl.select(.tool: int)",
+            "jsonl.select(.units: text)",
+        ] {
+            let err = compile_local(&format!("{src}\n{conflict}")).unwrap_err();
+            assert!(err.to_string().contains("both text and integer"), "{err}");
+        }
+        Ok(())
+    }
+
+    #[test]
     fn combined_filters() {
         let src = include_str!("../examples/slow-checks.mica");
         let reverse = src.replace(
@@ -618,14 +677,17 @@ jsonl.count_by(.tool, 5)
             let err = compile(&conflict).unwrap_err();
             assert!(err.to_string().contains("both text and integer"), "{err}");
         }
-        for (op, args) in [("equals", ".tool, \"test\""), ("at_least", ".units, 1")] {
+        for (op, field, value) in [
+            ("equals", "stage", "\"test\""),
+            ("at_least", "duration_ms", "1"),
+        ] {
             let third = src.replace(
                 "tools = jsonl.count_by(slow",
-                &format!("more = jsonl.{op}(slow, {args})\ntools = jsonl.count_by(more"),
+                &format!("more = jsonl.{op}(slow, .{field}, {value})\ntools = jsonl.count_by(more"),
             );
             assert_eq!(
                 compile(&third).unwrap_err().to_string(),
-                format!("line 4: duplicate jsonl.{op}")
+                format!("line 4: duplicate jsonl.{op} on .{field}")
             );
         }
         assert!(compile(&src.replace("count_by(slow", "count_by(checks")).is_err());

@@ -1,0 +1,4 @@
+jsonl.equals(.stage, "check")
+jsonl.at_least(.duration_ms, 50)
+jsonl.at_least(.units, 1)
+jsonl.count_value(.tool, "test")

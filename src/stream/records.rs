@@ -1,7 +1,7 @@
 //! Project only the columns named by the script. An unselected value never
 //! becomes a JSON tree, and a group key is borrowed whenever possible.
 use super::{entry, keep_best, valid_key, visit, Analysis, Groups, Text, GROUP_LIMIT};
-use crate::plan::{Aggregate, Columns, Predicates};
+use crate::plan::{Aggregate, Columns, Condition};
 use anyhow::{ensure, Context, Result};
 use serde::{
     de::{Error, IgnoredAny, MapAccess, Visitor},
@@ -9,13 +9,61 @@ use serde::{
 };
 use std::{borrow::Cow, fmt, io::BufRead};
 
+// The script is immutable. Reuse these per-scan slots across rows so even
+// a failed predicate cannot hide a missing or duplicate field.
+struct Checks<'a, T> {
+    role: &'static str,
+    slots: Vec<(&'a Condition<T>, bool)>,
+}
+
+impl<'a, T> Checks<'a, T> {
+    fn new(role: &'static str, items: &'a [Condition<T>]) -> Self {
+        Self {
+            role,
+            slots: items.iter().map(|c| (c, false)).collect(),
+        }
+    }
+
+    fn read<E: Error>(&mut self, name: &str) -> Result<Option<&'a T>, E> {
+        let Ok(i) = self
+            .slots
+            .binary_search_by(|(c, _)| c.field.as_str().cmp(name))
+        else {
+            return Ok(None);
+        };
+        let (condition, seen) = &mut self.slots[i];
+        if *seen {
+            return Err(E::custom(format_args!(
+                "duplicate {} field .{name}",
+                self.role
+            )));
+        }
+        *seen = true;
+        Ok(Some(&condition.value))
+    }
+
+    fn finish<E: Error>(&mut self) -> Result<(), E> {
+        for (condition, seen) in &mut self.slots {
+            if !*seen {
+                return Err(E::custom(format_args!(
+                    "missing {} field .{}",
+                    self.role, condition.field
+                )));
+            }
+            *seen = false;
+        }
+        Ok(())
+    }
+}
+
 struct Fields<'a> {
     group: &'a str,
     value: Option<&'a str>,
-    filters: &'a Predicates,
+    minimums: Checks<'a, i64>,
+    targets: Checks<'a, String>,
 }
 
-impl<'de> Visitor<'de> for &Fields<'_> {
+impl<'de> Visitor<'de> for &mut Fields<'_> {
     type Value = (Cow<'de, str>, bool, i64);
 
     fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
@@ -25,17 +73,14 @@ impl<'de> Visitor<'de> for &Fields<'_> {
     fn visit_map<M: MapAccess<'de>>(self, mut map: M) -> Result<Self::Value, M::Error> {
         let mut key = None;
         let mut amount = None;
-        let mut meets_min = None;
-        let mut matches_text = None;
+        let mut keep = true;
         while let Some(Text(name)) = map.next_key()? {
             let addend = self.value == Some(name.as_ref());
-            let minimum = self.filters.at_least.as_ref().filter(|c| c.field == name);
+            let minimum = self.minimums.read::<M::Error>(&name)?;
             if minimum.is_some() || addend {
                 let n = map.next_value::<i64>()?;
                 if let Some(min) = minimum {
-                    if meets_min.replace(n >= min.value).is_some() {
-                        return Err(M::Error::custom("duplicate integer field"));
-                    }
+                    keep &= n >= *min;
                 }
                 if addend && amount.replace(n).is_some() {
                     return Err(M::Error::custom("duplicate sum field"));
@@ -43,16 +88,14 @@ impl<'de> Visitor<'de> for &Fields<'_> {
                 continue;
             }
             let group = name == self.group;
-            let target = self.filters.equals.as_ref().filter(|c| c.field == name);
+            let target = self.targets.read::<M::Error>(&name)?;
             if target.is_none() && !group {
                 map.next_value::<IgnoredAny>()?;
                 continue;
             }
             let Text(text) = map.next_value()?;
             if let Some(wanted) = target {
-                if matches_text.replace(text == wanted.value).is_some() {
-                    return Err(M::Error::custom("duplicate text filter field"));
-                }
+                keep &= text == wanted.as_str();
             }
             if group {
                 if key.is_some() {
@@ -69,19 +112,13 @@ impl<'de> Visitor<'de> for &Fields<'_> {
             M::Error::custom(format_args!("missing {role} field .{field}"))
         };
         let key = key.ok_or_else(|| missing("grouping", self.group))?;
-        let meets_min = match &self.filters.at_least {
-            Some(c) => meets_min.ok_or_else(|| missing("integer", &c.field))?,
-            None => true,
-        };
-        let matches_text = match &self.filters.equals {
-            Some(c) => matches_text.ok_or_else(|| missing("text filter", &c.field))?,
-            None => true,
-        };
+        self.minimums.finish::<M::Error>()?;
+        self.targets.finish::<M::Error>()?;
         let amount = match self.value {
             Some(field) => amount.ok_or_else(|| missing("sum", field))?,
             None => 1,
         };
-        Ok((key, meets_min && matches_text, amount))
+        Ok((key, keep, amount))
     }
 }
 
@@ -140,15 +177,16 @@ fn reduce<T: Default>(
     let mut matched = 0;
     let (group, value) = cols.aggregate.fields();
     let only_key = cols.only_key.as_deref();
-    let fields = Fields {
+    let mut fields = Fields {
         group,
         value,
-        filters: &cols.filters,
+        minimums: Checks::new("integer", &cols.filters.at_least),
+        targets: Checks::new("text filter", &cols.filters.equals),
     };
     let input = visit(reader, |line, n| {
         let mut de = serde_json::Deserializer::from_slice(line);
         let (key, keep, amount) = (&mut de)
-            .deserialize_map(&fields)
+            .deserialize_map(&mut fields)
             .with_context(|| format!("invalid record at row {n}"))?;
         de.end().with_context(|| format!("extra data at row {n}"))?;
         if keep && only_key.is_none_or(|wanted| key == wanted) {

@@ -1,0 +1,52 @@
+{
+  "driver": "examples/paid_check.py",
+  "cases": [
+    {
+      "case": "original",
+      "input_bytes": 490,
+      "separate_test_counts": [
+        1,
+        1
+      ],
+      "staged_bytes": 86,
+      "matched": 0,
+      "decision": "clear"
+    },
+    {
+      "case": "moved",
+      "input_bytes": 490,
+      "separate_test_counts": [
+        1,
+        1
+      ],
+      "staged_bytes": 86,
+      "matched": 1,
+      "decision": "review"
+    }
+  ],
+  "rejected_row": 9,
+  "rejected_stdout_bytes": 0,
+  "question_bytes": 195,
+  "input_sent_bytes": 0,
+  "manual_bytes": {
+    "mica": {
+      "instructions": 223,
+      "answer": 122,
+      "host_reply": 6,
+      "fresh": 546,
+      "reused": 323
+    },
+    "python": {
+      "instructions": 83,
+      "answer": 155,
+      "host_reply": 6,
+      "fresh": 439,
+      "reused": 356
+    }
+  },
+  "model_calls": 0,
+  "first_try_accuracy": null,
+  "generation_tokens": null,
+  "retries": null,
+  "model_cost": null
+}

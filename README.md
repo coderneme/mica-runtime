@@ -22,7 +22,7 @@ Both inputs give the same 196-byte [count report](examples/files.mica). The size
 
 ## Quickstart
 
-From the source tree, use a Unix shell, Rust 1.89+ with Cargo and a C compiler for bundled SQLite. Cargo needs a populated cache or access to its dependencies. The CLI runs independently. The replay examples use Python 3.10+ and its standard library.
+Clone with `git clone https://github.com/coderneme/mica.git` and open the `mica` directory. Use a Unix shell, Rust 1.89+ with Cargo and a C compiler for bundled SQLite. Cargo needs a populated cache or access to its dependencies. The CLI runs independently. The replay examples use Python 3.10+ and its standard library.
 
 ```sh
 cargo build --release --locked --bin mica
@@ -59,7 +59,7 @@ Use this option with `run` reading data from stdin, with a script file or `-e`. 
 
 The caller supplies a finite stream. Input limits match a stored scan. Reports also share its group and summary limits. The home (default `.mica`) coordinates four scan slots. A new home gets four empty lock files. When reading stdin, `run` leaves no input copy, job or database and never opens a pre-existing job store. A producer that stalls can hold a slot because the deadline is checked between reads. Finish the input before calling when the producer might wait.
 
-**One stream, one final answer.** Write one `jsonl.` call per line. Use zero, one or both filters (`at_least` and `equals`), each once in either order. For a ranking, finish with `count_by` or `sum_by`. For one known key, use `count_value` or `sum_value`. A single call counts the tool whose name includes a comma.
+**One stream, one final answer.** Write one `jsonl.` call per line. Use any number of `at_least` and `equals` filters in any order, one per field. For a ranking, finish with `count_by` or `sum_by`. For one known key, use `count_value` or `sum_value`. A single call counts the tool whose name includes a comma.
 
 ```sh
 ./target/release/mica --home "$FILES_HOME" run -e 'jsonl.count_value(.tool, "format, lint")' < examples/usage.jsonl
@@ -87,7 +87,7 @@ mica_files submit sizes files.jsonl --script examples/files.mica
 Look for `"state":"done"` and `summary.top`. The [reader](src/stream/records.rs) skips unselected values. A group owns one string and either a 32-bit count or a 128-bit accumulator for signed sums. The summary reports the chosen fields, the filter, and the number of matching rows and distinct groups **before** the top K cut.
 
 * `jsonl.read(run)` reads one object per line from the input supplied by the host. A selector is a dot followed by an ASCII identifier of up to 40 characters, starting with a letter or underscore.
-* Use either filter, both or neither. `jsonl.at_least` compares a signed 64-bit integer to an inclusive lower bound. `jsonl.equals` compares text. Each may appear once, in either order. A row must satisfy every condition.
+* Use either filter, both or neither. `jsonl.at_least` compares a signed 64-bit integer to an inclusive lower bound. `jsonl.equals` compares text. Repeat either operation on different fields. A row must satisfy every condition. For each operation, the plan and report omit unused filters, keep one condition as an object and list multiple conditions in field-name order. The original 30 exercises still use the smaller subset.
 * `jsonl.count_by` groups by a nonblank text field (up to 128 UTF-8 bytes, no control characters). Pick 1–20 groups. Ties go to the lexically smaller key.
 * `jsonl.sum_by(stream, .key, .value, k)` adds a signed 64-bit integer per matching row. Rank by descending sum, then ascending key, with the same key and K limits as `count_by`. The output records `sum_by` and `value`. Each entry in `top` has a key and a sum. All final group sums must fit a signed 64-bit integer, including groups outside the ranking. A large intermediate sum may cancel out.
 * A filter can read the same integer that you sum. A row contributes to `matched` even if the addend is zero. With `await`, matching rows whose values cancel still cause a wait. An empty selection finishes locally.
@@ -127,6 +127,33 @@ Run `python3 examples/filters.py` to [compare both orders with Python](examples/
 **Already inside Python?** Keep the [function](examples/count_filtered.py) in that process for these inputs. If each query starts a command, [compare the two launch costs](#one-command-or-a-function-call).
 
 **Already using jq?** Its ranking takes 85 bytes on this input. [See what 19 more bytes tell you](#when-five-names-hide-a-sixth).
+
+### Did the slow call cost anything?
+
+A host wants to review a `test` call only if it happened during `check`, lasted at least 50 ms **and** cost at least one unit. The [log](examples/usage.jsonl) has a slow call and a paid call. Are they the same one?
+
+```text
+jsonl.equals(.stage, "check")
+jsonl.at_least(.duration_ms, 50)
+jsonl.at_least(.units, 1)
+jsonl.count_value(.tool, "test")
+```
+
+| Charge assignment | 62 ms call | 40 ms call | Slow calls | Paid calls | Same call | Host decision |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Original | 0 | 5 | 1 | 1 | 0 | Clear |
+| Move the five units | 5 | 0 | 1 | 1 | 1 | Review |
+
+The [existing helper](examples/count_filtered.py) produces identical separate reports for these two logs. Neither report preserves which call had both properties. The [script](examples/paid-check.mica) checks one row at a time. The host requests review when `Program::matched` returns a positive count. An error leaves the decision open, even if an earlier row matched.
+
+```sh
+./target/release/mica --home "$FILES_HOME" run examples/paid-check.mica < examples/usage.jsonl
+python3 examples/paid_check.py
+```
+
+The [replay](examples/paid_check.py) checks both decisions against a direct Python function and two consecutive Mica scripts. A single script skips the 86 bytes of intermediate JSONL on each log. A ninth row missing `units` stops it without output.
+
+**What would the agent need to send?** In this [handwritten example](evidence/paid-check.json) the host keeps all 490 input bytes. For the original log, count the 195-byte question, tool instructions, answer and six-byte host reply in UTF-8. Python needs 439 bytes on first use and Mica 546. With instructions already available, the totals are 356 and 323. The Python function expects valid parsed rows. Keep it when the rule is fixed. These are byte counts for two particular answers. No model ran.
 
 ### When the next step needs individual rows
 
@@ -186,7 +213,7 @@ A long-running Rust application can [compile a script once](src/lib.rs) and reus
 
 ```toml
 [dependencies]
-mica = { package = "mica-runtime", path = "../mica-runtime" }
+mica = { package = "mica-runtime", path = "../mica" }
 ```
 
 The package name remains `mica-runtime`. Existing projects can keep their dependency and `use mica_runtime::Program;`.

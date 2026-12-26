@@ -305,9 +305,29 @@ class Walkthrough(unittest.TestCase):
                 self.assertIn("| " + " | ".join(values) + " |", doc)
                 self.assertIn("python3 examples/embedded.py", doc)
                 self.assertIn("\n# Mica\n", doc)
-                self.assertIn('mica = { package = "mica-runtime", path = "../mica-runtime" }', doc)
+                self.assertIn('mica = { package = "mica-runtime", path = "../mica" }', doc)
                 self.assertIn("use mica::Program;", doc)
                 self.assertIn("use mica_runtime::Program;", doc)
+
+    def test_same_call(self):
+        from paid_check import trial
+
+        saved = json.loads(read("evidence/paid-check.json"))
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertEqual(saved, trial(Path(folder)))
+        self.assertEqual([item["decision"] for item in saved["cases"]], ["clear", "review"])
+        for item in saved["cases"]:
+            self.assertEqual(item["separate_test_counts"], [1, 1])
+            self.assertEqual(item["staged_bytes"], 86)
+        self.assertEqual(saved["rejected_stdout_bytes"], 0)
+        for name in DOCUMENTS[:2]:
+            doc = read(name)
+            self.assertIn("git clone https://github.com/coderneme/mica.git", doc)
+            self.assertIn(read("examples/paid-check.mica"), doc)
+            self.assertIn("python3 examples/paid_check.py", doc)
+            for entry in saved["manual_bytes"].values():
+                for item in ("fresh", "reused"):
+                    self.assertIn(str(entry[item]), doc)
 
     def test_decision(self):
         from decision import action, stages

@@ -53,10 +53,10 @@ impl<'a> Layout<'a> {
                 },
             );
         }
-        if let Some(f) = &plan.filters.at_least {
+        for f in &plan.filters.at_least {
             add(&f.field, ReadAs::Int(Some(f.value)));
         }
-        if let Some(f) = &plan.filters.equals {
+        for f in &plan.filters.equals {
             add(&f.field, ReadAs::Text(Some(&f.value)));
         }
         Self { index, fields }

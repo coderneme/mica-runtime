@@ -113,6 +113,57 @@ mod tests {
     }
 
     #[test]
+    fn charge_and_duration_must_match_on_one_row() -> Result<()> {
+        let usage = include_str!("../examples/usage.jsonl");
+        let rule = Program::compile(include_str!("../examples/paid-check.mica"))?;
+        assert_eq!(rule.matched(usage.as_bytes())?, 0);
+        let row = r#"{"stage":"check","tool":"test","duration_ms":50,"units":1}"#;
+        let paid = format!("{usage}{row}\n");
+        assert_eq!(rule.matched(paid.as_bytes())?, 1);
+        let report: serde_json::Value = serde_json::from_slice(&rule.run(paid.as_bytes())?)?;
+        assert_eq!(report["matched"], 1);
+        // Even a non-check row following a hit must validate every field.
+        for tail in [
+            r#"{"stage":"other","tool":"test","duration_ms":3}"#,
+            r#"{"stage":"other","tool":"test","duration_ms":3,"units":null}"#,
+            r#"{"stage":"other","tool":"test","duration_ms":3,"units":1,"un\u0069ts":1}"#,
+        ] {
+            let bad = format!("{paid}{tail}");
+            let err = rule.matched(bad.as_bytes()).unwrap_err();
+            assert!(err.to_string().contains("row 10"));
+            assert_eq!(
+                format!("{err:#}"),
+                format!("{:#}", rule.run(bad.as_bytes()).unwrap_err())
+            );
+        }
+        assert_eq!(rule.matched(usage.as_bytes())?, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn trace_billed_calls_in_one_stage() -> Result<()> {
+        let usage = include_bytes!("../examples/usage.jsonl");
+        let filters = r#"jsonl.equals(.tool, "test")
+jsonl.equals(.stage, "check")
+jsonl.at_least(.units, 1)
+jsonl.at_least(.duration_ms, 40)"#;
+        let trace = Program::compile(&format!(
+            "{filters}\njsonl.select(.tool: text, .duration_ms: int)"
+        ))?;
+        assert_eq!(
+            trace.run(usage.as_slice())?,
+            b"{\"tool\":\"test\",\"duration_ms\":40}\n"
+        );
+        let bill = Program::compile(&format!("{filters}\njsonl.sum_by(.tool, .units, 1)"))?;
+        let report: serde_json::Value = serde_json::from_slice(&bill.run(usage.as_slice())?)?;
+        assert_eq!(report["top"], serde_json::json!([{"key":"test","sum":5}]));
+        let bad = br#"{"stage":"other","duration_ms":1,"units":0}"#;
+        assert!(bill.run(bad.as_slice()).is_err());
+        assert!(trace.run(bad.as_slice()).is_err());
+        Ok(())
+    }
+
+    #[test]
     fn a_later_pass_changes_the_decision() -> Result<()> {
         let program = Program::compile(
             "rows = ci.read(run)\nopen = ci.failure_streaks(rows, 1)\nreturn report(run, open)",

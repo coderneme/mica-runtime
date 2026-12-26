@@ -22,7 +22,7 @@ jsonl.sum_by(.extension, .bytes, 3)
 
 ## 快速上手
 
-从项目根目录运行。构建需要 Unix 环境、Rust 1.89 及以上版本、Cargo 和用于编译内置 SQLite 的 C 编译器。Cargo 需要依赖缓存或下载依赖的网络访问。编译好的 CLI 可以独立运行。重放演示使用 Python 3.10 及以上版本的标准库。
+执行 `git clone https://github.com/coderneme/mica.git`，进入 `mica` 目录后运行。构建需要 Unix 环境、Rust 1.89 及以上版本、Cargo 和用于编译内置 SQLite 的 C 编译器。Cargo 需要依赖缓存或下载依赖的网络访问。编译好的 CLI 可以独立运行。重放演示使用 Python 3.10 及以上版本的标准库。
 
 ```sh
 cargo build --release --locked --bin mica
@@ -59,7 +59,7 @@ return report(run, counts)
 
 调用方提供有结束点的数据流。每行大小、总输入字节、时间和行数上限与持久化任务一致。生成摘要时还沿用分组和摘要大小限制。工作目录默认为 `.mica`，用于协调四个扫描槽。新目录会留下四个空锁文件。从标准输入读取时，`run` 不复制输入、不保存任务，也不会创建或打开数据库。扫描器在两次读取之间检查时限，输入端停顿时仍可能占用一个槽。上游可能长时间等待时，建议先准备好输入。
 
-**一条数据流，最后一行给出答案。** 每行写一个 `jsonl.` 调用。可以省略筛选，也可以按任意顺序各写一次 `at_least` 和 `equals`。要排名，最后用 `count_by` 或 `sum_by`。要查指定键，用 `count_value` 或 `sum_value`。比如要数出工具名恰好是 `format, lint` 的记录，一行就够了。
+**一条数据流，最后一行给出答案。** 每行写一个 `jsonl.` 调用。可以省略筛选，也可以按任意顺序使用 `at_least` 和 `equals`，每个字段限一个筛选条件。要排名，最后用 `count_by` 或 `sum_by`。要查指定键，用 `count_value` 或 `sum_value`。比如要数出工具名恰好是 `format, lint` 的记录，一行就够了。
 
 ```sh
 ./target/release/mica --home "$FILES_HOME" run -e 'jsonl.count_value(.tool, "format, lint")' < examples/usage.jsonl
@@ -87,7 +87,7 @@ mica_files submit sizes files.jsonl --script examples/files.mica
 提交后查看 `"state":"done"` 和 `summary.top`。[读取器](src/stream/records.rs)会跳过未选择的值。每个分组保留一个字符串和一个 32 位计数或 128 位求和累加器。摘要记录选择的字段、筛选条件，以及**截取前 K 项之前**的匹配行数和组数。
 
 * `jsonl.read(run)` 每行读取一个对象。宿主提供输入文件。字段写成一个点加上最多 40 个 ASCII 字母、数字或下划线，首字符不能是数字。
-* 可以省略筛选，也可以用任一种或同时用两种。`jsonl.at_least` 比较有符号 64 位整数，包含下界。`jsonl.equals` 比较文本。两种筛选各限一次，顺序不限，记录必须满足所有条件。
+* 可以省略筛选，也可以用任一种或同时用两种。`jsonl.at_least` 比较有符号 64 位整数，包含下界。`jsonl.equals` 比较文本。两种筛选都可以在不同字段上重复使用，记录必须满足所有条件。执行计划和报告按操作分别记录条件。未使用时省略，单个条件保留对象格式，多个条件按字段名排序后组成数组。原有 30 道练习仍沿用之前的语法范围。
 * `jsonl.count_by` 按文本字段分组，值不能全为空白，最多 128 个 UTF-8 字节，不含控制字符。取前 1–20 组，次数相同时按键名字典序升序排列。
 * `jsonl.sum_by(stream, .key, .value, k)` 按文本键分组，累加每条匹配记录的有符号 64 位整数。按总和降序排列，同分时按键名升序。分组名和 K 的限制与 `count_by` 相同。摘要中的 `sum_by` 和 `value` 标明字段，`top` 中每项包含键名和总和。每组最终总和都必须在有符号 64 位范围内，未上榜的组也一样。中间结果可以先超出这个范围再相消。
 * 同一整数可以同时用于筛选和求和。即使加数为零，这一行也计入 `matched`。有 `await` 时，匹配记录相消到零仍要等待。没有匹配记录才直接完成。
@@ -127,6 +127,33 @@ return report(run, tools)'
 **已经在用 Python 进程？** 处理这几份输入时，直接调用[这个函数](examples/count_filtered.py)更快。如果每次都要启动一条命令，可以[比较两种启动方式](#启动命令还是调用函数)。
 
 **已经在用 jq？** 这份输入的排名只占 85 字节。[再加 19 字节能知道什么](#前五名相同却多了一组)？
+
+### 慢的那次调用，真的计费了吗？
+
+宿主只想送审检查阶段里耗时至少 50 毫秒、计费至少 1 个单位的 `test` 调用。[日志](examples/usage.jsonl)里有一次慢调用，也有一次付费调用。关键在于这两个条件是否落在**同一条记录**上。
+
+```text
+jsonl.equals(.stage, "check")
+jsonl.at_least(.duration_ms, 50)
+jsonl.at_least(.units, 1)
+jsonl.count_value(.tool, "test")
+```
+
+| 计费归属 | 62 毫秒那次 | 40 毫秒那次 | 慢调用数 | 计费调用数 | 同时命中 | 宿主决定 |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| 原始记录 | 0 | 5 | 1 | 1 | 0 | 通过 |
+| 把 5 个单位移给另一次调用 | 5 | 0 | 1 | 1 | 1 | 送审 |
+
+用[已有函数](examples/count_filtered.py)分别统计耗时和计费，两份日志会得到完全相同的两份报告。只看报告无法知道哪次调用同时满足条件。[这段脚本](examples/paid-check.mica)在每一行检查全部条件。宿主在 `Program::matched` 返回正数时送审。出现错误就暂不决定，即使之前已有记录命中。
+
+```sh
+./target/release/mica --home "$FILES_HOME" run examples/paid-check.mica < examples/usage.jsonl
+python3 examples/paid_check.py
+```
+
+[复现程序](examples/paid_check.py)用直接调用的 Python 函数和分两段执行的 Mica 脚本核对了两次决定。合成一段脚本后，每份日志都省去了 86 字节的中间 JSONL。追加一条缺少 `units` 的第九行时，单段脚本报错，没有输出。
+
+**Agent 需要传多少内容？** 这份[手写对照](evidence/paid-check.json)把全部 490 字节原始记录留在宿主。以原始日志为例，计入 195 字节的题目、工具说明、答案和 6 字节的宿主回传。首次使用，Python 共 439 字节，Mica 共 546 字节。复用说明后，分别为 356 和 323 字节。Python 函数假设输入是已解析的有效记录，规则固定时可直接保留。这里只统计两份特定答案的 UTF-8 字节数，没有调用模型。
 
 ### 下游需要逐行清单时
 
@@ -186,7 +213,7 @@ python3 examples/select_rows.py --compare
 
 ```toml
 [dependencies]
-mica = { package = "mica-runtime", path = "../mica-runtime" }
+mica = { package = "mica-runtime", path = "../mica" }
 ```
 
 包名仍是 `mica-runtime`。已有项目可保留原依赖和 `use mica_runtime::Program;`。
