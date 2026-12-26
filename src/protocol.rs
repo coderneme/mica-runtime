@@ -47,7 +47,7 @@ const TOOLS: &[Tool] = &[
         name: "mica_pending",
         description: "List waiting ids and request keys in lexical order, up to 100 at a time.",
         required: &[],
-        optional: &["after"],
+        optional: &["after", "limit", "details"],
     },
     Tool {
         name: "mica_resolve",
@@ -76,6 +76,14 @@ fn property(key: &str) -> Value {
         "request" => "Copy the request from submit, show or pending.",
         "answer" => "Final diagnosis, 1 to 4096 UTF-8 bytes.",
         "after" => "Return ids sorting after this id.",
+        "limit" => return json!({
+            "type":"integer", "minimum":1, "maximum":100, "default":100,
+            "description":"Maximum number of waiting jobs in the page."
+        }),
+        "details" => return json!({
+            "type":"boolean", "default":false,
+            "description":"Include saved jobs as in mica_show, up to 24 KiB of items. Pass next_after as after until it is null."
+        }),
         "ttl_seconds" => return json!({
             "type":"integer", "minimum":1, "maximum":604800,
             "description":"Optional reply deadline after submission, in seconds."
@@ -105,10 +113,10 @@ fn invoke(store: &mut Store, tool: &Tool, args: &Value) -> Result<Value> {
     for (k, v) in map {
         ensure!(
             tool.keys().any(|key| key == k)
-                && if k == "ttl_seconds" {
-                    v.is_u64()
-                } else {
-                    v.is_string()
+                && match k.as_str() {
+                    "ttl_seconds" | "limit" => v.is_u64(),
+                    "details" => v.is_boolean(),
+                    _ => v.is_string(),
                 },
             "unexpected argument or type"
         );
@@ -125,7 +133,11 @@ fn invoke(store: &mut Store, tool: &Tool, args: &Value) -> Result<Value> {
         ),
         "mica_show" => store.show(arg("id")?),
         "mica_status" => store.status(),
-        "mica_pending" => store.pending(args["after"].as_str().unwrap_or(""), 100),
+        "mica_pending" => store.pending(
+            args["after"].as_str().unwrap_or(""),
+            usize::try_from(args["limit"].as_u64().unwrap_or(100))?,
+            args["details"].as_bool().unwrap_or(false),
+        ),
         "mica_resolve" => store.settle(arg("id")?, arg("request")?, Some(arg("answer")?)),
         "mica_cancel" => store.settle(arg("id")?, arg("request")?, None),
         _ => bail!("unknown tool"),

@@ -1,0 +1,82 @@
+{
+  "version": "0.5.0",
+  "binary_sha256": "f009ac172dfc4f4aa7dd4c70d5fd39e40d1be9888b4337095633c6fba3a1f9e1",
+  "scope": "Actual tools/call lines in both directions, including newlines. Initialization, setup and decisions excluded.",
+  "waiting": {
+    "100": {
+      "individual": {
+        "calls": 101,
+        "request_bytes": 10691,
+        "response_bytes": 70199,
+        "total_bytes": 80890,
+        "largest_response_bytes": 10203
+      },
+      "details": {
+        "calls": 2,
+        "request_bytes": 235,
+        "response_bytes": 51252,
+        "total_bytes": 51487,
+        "largest_response_bytes": 27669,
+        "page_lengths": [
+          54,
+          46
+        ]
+      }
+    },
+    "63": {
+      "individual": {
+        "calls": 64,
+        "request_bytes": 6766,
+        "response_bytes": 44259,
+        "total_bytes": 51025,
+        "largest_response_bytes": 6466
+      },
+      "details": {
+        "calls": 2,
+        "request_bytes": 235,
+        "response_bytes": 32382,
+        "total_bytes": 32617,
+        "largest_response_bytes": 27669,
+        "page_lengths": [
+          54,
+          9
+        ]
+      }
+    }
+  },
+  "driver": "examples/recovery.py",
+  "individual_only_baseline": {
+    "version": "0.4.3",
+    "binary_sha256": "519eb39aa4078fd0d36a90000de4306e896ae9a6584a15c7a258677345e967e3",
+    "scope": "Actual tools/call lines in both directions, including newlines. Initialization, setup and decisions excluded.",
+    "waiting": {
+      "100": {
+        "individual": {
+          "calls": 101,
+          "request_bytes": 10691,
+          "response_bytes": 70199,
+          "total_bytes": 80890,
+          "largest_response_bytes": 10203
+        }
+      },
+      "63": {
+        "individual": {
+          "calls": 64,
+          "request_bytes": 6766,
+          "response_bytes": 44259,
+          "total_bytes": 51025,
+          "largest_response_bytes": 6466
+        }
+      }
+    }
+  },
+  "separate_rss_check": {
+    "platform": "macOS arm64",
+    "version": "0.5.0",
+    "waiting": 100,
+    "scope": "Peak RSS in MiB of one stdio server per method. One run with a prepared transcript, excluding Python. All returned jobs matched.",
+    "reproduction": "Use examples/replay_cost.py session() on the same 100 waiting jobs before answering any. In one session call mica_pending once, then mica_show for ci-000 through ci-099. In a fresh session call mica_pending twice with details true, first without after, then with after ci-053.",
+    "individual_peak_rss_mib": 4.125,
+    "details_peak_rss_mib": 4.172
+  }
+}

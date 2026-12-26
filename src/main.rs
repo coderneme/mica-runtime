@@ -65,6 +65,9 @@ enum Command {
         after: String,
         #[arg(long, default_value_t = 100)]
         limit: usize,
+        /// Include saved summaries and a next_after cursor, up to 24 KiB of items.
+        #[arg(long)]
+        details: bool,
     },
     /// Complete a waiting job. Read the answer on stdin when omitted.
     Resolve {
@@ -146,7 +149,11 @@ fn run() -> Result<Option<Value>> {
             db_pages,
         } => db.quota(input_bytes, db_pages)?,
         Command::PruneInput { input, apply } => db.prune(&input, apply.as_deref())?,
-        Command::Pending { after, limit } => db.pending(&after, limit)?,
+        Command::Pending {
+            after,
+            limit,
+            details,
+        } => db.pending(&after, limit, details)?,
         Command::Show { id } => db.show(&id)?,
         Command::Cancel { id, request } => db.settle(&id, &request, None)?,
         Command::Resolve {

@@ -8,7 +8,7 @@
 
 如果 Agent 在写入第 **37** 份结论后断线，重连时把 **100** 份回复全发了一遍，会怎样？Mica 保留前 37 份，只补写剩下的 63 份。下面的实验可以在你自己的电脑上验证这一点。
 
-**v0.4.3** · 实验阶段 · 本地命令行与 MCP 标准输入输出 · 无需 API 密钥
+**v0.5.0** · 实验阶段 · 本地命令行与 MCP 标准输入输出 · 无需 API 密钥
 
 ## 快速上手
 
@@ -107,6 +107,7 @@ mica_demo submit burst burst.jsonl --script examples/peak.mica
 python3 scripts/import_junit.py --home "$MICA_HOME" run.jsonl < examples/junit.xml
 mica_demo submit checkout run.jsonl --ttl-seconds 600
 mica_demo pending
+mica_demo pending --details --limit 10
 ```
 
 [示例报告](examples/junit.xml)包含四个用例。一次失败和一次错误都来自 `Cart::stock`，合计 **1,066 毫秒**。[导入器](scripts/import_junit.py)从标准输入读取 XML，把类名和用例名组合成标识，略过堆栈和测试输出。若目标文件已存在，导入器会拒绝覆盖。分享摘要前，请先检查测试名称中有无敏感信息。
@@ -160,13 +161,19 @@ return report(run, evidence, decision)
 | 工具 | 参数 | 何时使用 |
 | --- | --- | --- |
 | `mica_submit` | `id`、`input`，可选 `script` 和 `ttl_seconds` | 扫描输入。MCP 中的脚本参数是**源码文本**。 |
-| `mica_pending` | 可选 `after` | 依任务号排序，每次最多取 100 个待处理请求。 |
+| `mica_pending` | 可选 `after`、`limit`、`details` | 按任务号顺序读取待办列表或完整摘要。 |
 | `mica_show` | `id` | 查看摘要、请求编号、结论和截止时间。 |
 | `mica_resolve` | `id`、`request`、`answer` | 提交结论，或重试完全相同的答案。 |
 | `mica_cancel` | `id`、`request` | 取消仍在等待的任务。 |
 | `mica_status` | 无 | 查看各状态任务数、等待摘要大小和存储用量。 |
 
-重新连接后，先用 `mica_pending` 找回待处理列表，再逐个调用 `mica_show`。**恢复时不需要原始输入。** 重新执行 `submit` 则会再次扫描文件。协议细节可以对照 [stdio 客户端](examples/replay.py)和[服务端实现](src/protocol.rs)。
+### 一次取回多份待办摘要
+
+**恢复时不需要原始输入。** 只关心少数任务时，用 `mica_pending` 列出任务号与请求编号，再用 `mica_show` 查看选中的任务。要读完所有待办摘要，给 `mica_pending` 传入 `{"details":true,"limit":10}`。命令行示例里的等价写法是 `mica_demo pending --details --limit 10`。
+
+每项字段与 `show` 相同。只要 `next_after` 非空，就把它作为下一次调用的 `after`，继续传入 `details: true`。返回 `null` 时结束。每一页读取当时仍在等待的任务。如果有新任务的编号排在游标之前，需要从头再读才能看到。重新调用 `submit` 仍会扫描文件。
+
+默认每页最多 100 条。紧凑 JSON 中的 `items` 数组按 UTF-8 计算，最多 **24 KiB**，每条任务保持完整。MCP 把 JSON 放进文本字段后还会增加转义开销。如果客户端需要更小的回复，可调低 `limit`。详见[客户端示例](examples/recovery.py)和[存储实现](src/store.rs)。
 
 ### 如果客户端突然停止发送数据
 
@@ -175,6 +182,17 @@ return report(run, evidence, decision)
 v0.3.1 的[回归测试](src/protocol.rs)让三个客户端各发出半条消息后停下，再让第四个客户端发起 ping。原来的串行处理超过了两秒等待时限。改用四个工作线程后，[本地 15 次测试](evidence/daemon.json)均收到回复。测试使用进程内 Unix 套接字对。真实文件系统监听器和重启另由 [Linux 验收测试](tests/acceptance.py)验证。
 
 ## 性能实测
+
+**v0.5.0 · 两次调用取回 100 份摘要。** [恢复示例](examples/recovery.py)在进程正常重启后，用两种方式取回相同的待办记录，逐条核对通过。六行样本的临时副本已删除。第一页返回 54 条，第二页返回 46 条。提交 37 份回复后，再对剩余的 63 条进行同样的比较。
+
+| 待办数 | 逐条读取调用次数 | 分页读取调用次数 | 逐条读取总字节 | 分页读取总字节 |
+| ---: | ---: | ---: | ---: | ---: |
+| 100 | 101 | 2 | 80,890 | 51,487 |
+| 63 | 64 | 2 | 51,025 | 32,617 |
+
+[实测记录](evidence/recovery.json)统计标准输入输出上每次工具调用的请求和响应，包含换行符，排除初始化、创建任务和提交答案。100 个任务时，最大单条响应从 10,203 增至 27,669 字节。摘要更长时，页数也会增加。这个示例没有测量模型费用或实际交互延迟。
+
+按快速上手构建后，运行 `python3 examples/recovery.py`。如需核对旧版行为，把 `MICA_BIN` 指向 v0.4.3（提交 `ca3aeb3`），并加上 `--individual-only`。新旧版默认模式的调用次数和字节数均一致。
 
 **v0.4.3 · 重放答案要申请写入吗？** [三个本地 MCP 会话](examples/replay_cost.py)依次提交 100 份答案、原样重放、逐一读回。所有答案均与原文一致，两版均未重复提交。首次提交均开启 100 次 SQLite 写事务，重放阶段从 **100 次降为 0 次**。
 
@@ -232,7 +250,7 @@ sh scripts/verify.sh source
 
 保存专项验收报告时，本地脚本的参数为 `--extended source NEW_REPORT_DIR`，[Linux 严格验收脚本](scripts/cloud.sh)的参数为 `--extended NEW_REPORT_DIR source`。两者都要求显式选择专项模式并指定新目录。Linux 验收要求宿主机支持 Unix 套接字，会保留平台信息和校验清单，并[核对测量结果](scripts/summarize.py)与本次程序是否一致。日常检查通过时，专项结果仍须单独列出。
 
-| 平台 | v0.4.3 的验证状态 |
+| 平台 | v0.5.0 的验证状态 |
 | --- | --- |
 | macOS arm64 · Rust 1.92 | 已验证 CLI、MCP 标准输入输出和正常重启。本版未重跑专项验收。 |
 | Linux x86_64 · musl | Linux 原生运行及云端验收仍待完成。 |
@@ -303,7 +321,7 @@ mica_demo status
 
 [查看存储实现](src/storage.rs) · [故障测试](tests/storage.py) · [数据库写满实验](scripts/storage_trial.py)
 
-**从 v0.1.0 或 v0.2.0 升级。** 请先关闭所有客户端，备份整个目录。v0.4.3 首次打开旧库时会迁移到格式 3。若需退回旧格式，请恢复备份。v0.3.x 和 v0.4.x 都使用格式 3。已保存的摘要保留原有字段。若需更换排序，请保留或找回输入文件，并用新任务号提交。旧记录没有输入内容摘要，仅凭这类记录无法回收文件。详见[从 v0.2.0 升到 v0.3.1 的实测结果](evidence/upgrade-03.json)和[验证脚本](scripts/check_upgrade.py)。归档时建议先验证完整备份，再启用新的工作目录。
+**从 v0.1.0 或 v0.2.0 升级。** 请先关闭所有客户端，备份整个目录。v0.5.0 首次打开旧库时会迁移到格式 3。若需退回旧格式，请恢复备份。从 v0.3.0 到 v0.5.0 都使用格式 3。已保存的摘要保留原有字段。若需更换排序，请保留或找回输入文件，并用新任务号提交。旧记录没有输入内容摘要，仅凭这类记录无法回收文件。详见[从 v0.2.0 升到 v0.3.1 的实测结果](evidence/upgrade-03.json)和[验证脚本](scripts/check_upgrade.py)。归档时建议先验证完整备份，再启用新的工作目录。
 
 ## 路线图
 

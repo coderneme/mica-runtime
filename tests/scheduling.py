@@ -111,6 +111,7 @@ time.sleep(15)
         self.assertIn("expired",rejected["error"])
         self.assertEqual(self.cli("show","expire")["state"],"expired")
         self.assertEqual(self.cli("pending")["items"],[])
+        self.assertEqual(self.cli("pending","--details"), {"items": [], "next_after": None})
         status=self.cli("status")
         self.assertEqual((status["expired"],status["cancelled"],status["done"]),(1,0,0))
 

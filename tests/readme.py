@@ -42,6 +42,7 @@ class Walkthrough(unittest.TestCase):
         data = json.loads(read("evidence/benchmark.json"))
         peak = json.loads(read("evidence/peak.json"))
         scans = json.loads(read("evidence/scans.json"))
+        recovery = json.loads(read("evidence/recovery.json"))
         replay = json.loads(read("evidence/settle.json"))["versions"]
         self.assertEqual(replay["0.4.2"]["reply_write_transactions"], {"commit": 100, "replay": 100})
         self.assertEqual(replay["0.4.3"]["reply_write_transactions"], {"commit": 100, "replay": 0})
@@ -52,6 +53,11 @@ class Walkthrough(unittest.TestCase):
             self.assertIn(source, doc)
             self.assertIn(f'v{peak["version"]}', doc)
             self.assertIn(f'{peak["batch_peak_rss_mib"]:.3f} MiB', doc)
+            for count, methods in recovery["waiting"].items():
+                individual, details = methods["individual"], methods["details"]
+                row = (f'| {count} | {individual["calls"]} | {details["calls"]} '
+                       f'| {individual["total_bytes"]:,} | {details["total_bytes"]:,} |')
+                self.assertIn(row, doc)
             for stage in ("commit", "replay", "read"):
                 old, new = (replay[v]["median"][stage] for v in ("0.4.2", "0.4.3"))
                 row = (f'| {old["wall_ms"]:.3f} ms | {new["wall_ms"]:.3f} ms '

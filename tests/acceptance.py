@@ -166,7 +166,7 @@ class Acceptance(unittest.TestCase):
         expected = {
             "mica_submit": (["id", "input"], ["script", "ttl_seconds"]),
             "mica_show": (["id"], []),
-            "mica_pending": ([], ["after"]),
+            "mica_pending": ([], ["after", "limit", "details"]),
             "mica_resolve": (["id", "request", "answer"], []),
             "mica_cancel": (["id", "request"], []),
             "mica_status": ([], []),
@@ -178,8 +178,8 @@ class Acceptance(unittest.TestCase):
             self.assertEqual(schema["required"], required)
             self.assertIs(schema["additionalProperties"], False)
             fields = {k: v["type"] for k, v in schema["properties"].items()}
-            self.assertEqual(fields, {k: "integer" if k == "ttl_seconds" else "string"
-                                      for k in required + optional})
+            types = {"ttl_seconds": "integer", "limit": "integer", "details": "boolean"}
+            self.assertEqual(fields, {k: types.get(k, "string") for k in required + optional})
         script = (ROOT / "examples/triage.mica").read_text()
         job = session.tool("submit", id="b", input="ci.jsonl", script=script, ttl_seconds=600)
         self.assertEqual(session.tool("pending", after="a")["items"],
@@ -187,6 +187,66 @@ class Acceptance(unittest.TestCase):
         self.assertEqual(session.tool("pending", after="b")["items"], [])
         self.assertIsNotNone(session.tool("show", id="b")["expires_at_ms"])
         self.assertEqual(session.rpc("tools/list", {})["tools"], listing)
+
+    def test_pending_detail_cursor(self):
+        jobs = [{"id": k, "input": "ci.jsonl"} for k in "edcba"]
+        path = self.home / "jobs.json"
+        path.write_text(json.dumps(jobs))
+        self.cli("batch", path, "--ttl-seconds", "600")
+        self.fixture.unlink()  # Recovery needs only the saved rows.
+        client = MCP(self.args)
+        self.addCleanup(client.close)
+        saved = [client.tool("show", id=k) for k in "abcde"]
+        brief = {"items": [{"id": v["id"], "request": v["request"]} for v in saved]}
+        self.assertEqual(self.cli("pending"), brief)
+        self.assertEqual(client.tool("pending", details=False), brief)
+        self.assertEqual(client.tool("pending", limit=2), {"items": brief["items"][:2]})
+        first = {"items": saved[:2], "next_after": "b"}
+        self.assertEqual(self.cli("pending", "--details", "--limit", "2"), first)
+        self.assertEqual(client.tool("pending", details=True, limit=2), first)
+        # A cursor remains valid after its own job leaves the waiting set.
+        client.tool("resolve", id="b", request=saved[1]["request"], answer="saved")
+        client.tool("cancel", id="c", request=saved[2]["request"])
+        last = {"items": saved[3:], "next_after": None}
+        self.assertEqual(client.tool("pending", after="b", limit=2, details=True), last)
+        self.assertEqual(self.cli("pending", "--after", "b", "--limit", "2", "--details"), last)
+        self.assertEqual(client.tool("pending", details=True, after="e"),
+                         {"items": [], "next_after": None})
+
+    def test_pending_detail_bytes(self):
+        rows = [{"status": "failed", "signature": f'checkout "{i}" · 库存校验', "duration_ms": i}
+                for i in range(20)]
+        self.fixture.write_text("".join(json.dumps(row) + "\n" for row in rows))
+        script = self.home / "long.mica"
+        source = (ROOT / "examples/triage.mica").read_text()
+        script.write_text(source.replace("ci.top(failed, 5)", "ci.by_max_time(failed, 20)"))
+        ids = [f"case-{i:02}" for i in range(24)]
+        path = self.home / "jobs.json"
+        path.write_text(json.dumps([{"id": k, "input": "ci.jsonl"} for k in ids]))
+        self.cli("batch", path, "--script", script)
+        client = MCP(self.args)
+        self.addCleanup(client.close)
+        expected = [client.tool("show", id=k) for k in ids]
+
+        def size(items):
+            return len(json.dumps(items, ensure_ascii=False, separators=(",", ":")).encode())
+
+        self.assertGreater(size(expected), 24576)
+        seen, after = [], ""
+        while len(seen) < len(ids):
+            page = client.tool("pending", details=True, after=after)
+            self.assertEqual(page, self.cli("pending", "--details", "--after", after))
+            items = page["items"]
+            self.assertTrue(items)
+            self.assertLessEqual(size(items), 24576)
+            seen.extend(items)
+            if len(seen) < len(ids):
+                self.assertGreater(size(items + [expected[len(seen)]]), 24576)
+                self.assertEqual(page["next_after"], items[-1]["id"])
+                after = page["next_after"]
+            else:
+                self.assertIsNone(page["next_after"])
+        self.assertEqual(seen, expected)
 
     def test_mcp_tools_and_invalid_source(self):
         session = MCP(self.args)

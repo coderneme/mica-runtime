@@ -8,7 +8,7 @@
 
 What happens if the agent loses its connection after reply **37** and retries **all 100**? Mica keeps the first 37 answers and commits the remaining 63. You can run that experiment on your own machine.
 
-**v0.4.3** · Experimental · Local CLI and MCP over stdio · No API key required
+**v0.5.0** · Experimental · Local CLI and MCP over stdio · No API key required
 
 ## Quickstart
 
@@ -107,6 +107,7 @@ mica_demo submit burst burst.jsonl --script examples/peak.mica
 python3 scripts/import_junit.py --home "$MICA_HOME" run.jsonl < examples/junit.xml
 mica_demo submit checkout run.jsonl --ttl-seconds 600
 mica_demo pending
+mica_demo pending --details --limit 10
 ```
 
 The [example report](examples/junit.xml) has four cases. One failure and one error collapse into `Cart::stock`, totalling **1,066 ms**. The [importer](scripts/import_junit.py) reads XML from stdin, combines class and case names, drops traces and captured output, and refuses to overwrite a file. Check test names for private data before sharing a summary.
@@ -160,13 +161,19 @@ Try this instruction with the sample data.
 | Tool | Arguments | When to use it |
 | --- | --- | --- |
 | `mica_submit` | `id`, `input`, optional `script` and `ttl_seconds` | Scan a file. Pass script **source** over MCP. |
-| `mica_pending` | Optional `after` | Resume in ID order, up to 100 requests per page. |
+| `mica_pending` | Optional `after`, `limit`, `details` | List waiting requests or fetch their saved summaries in ID order. |
 | `mica_show` | `id` | Retrieve the summary, request, answer and deadline. |
 | `mica_resolve` | `id`, `request`, `answer` | Commit a decision or retry the identical answer. |
 | `mica_cancel` | `id`, `request` | Cancel a waiting job. |
 | `mica_status` | None | Read state counts, summary sizes and storage use. |
 
-On reconnect, call `mica_pending`, then `mica_show` for each ID. **Recovery needs no original input.** Calling `submit` again does scan the file. See the [stdio client](examples/replay.py) and [server implementation](src/protocol.rs) for the wire format.
+### Recover the waiting summaries
+
+**Recovery needs no original input.** For a few selected jobs, use `mica_pending` to list IDs and request keys, then `mica_show` on the ones you need. To read every waiting summary, pass `{"details":true,"limit":10}` to `mica_pending`. The CLI equivalent in the walkthrough is `mica_demo pending --details --limit 10`.
+
+Each item has the same fields as `show`. Pass a non-null `next_after` back as `after`, keeping `details` enabled. Stop at `null`. Each page reads the current waiting set. If new IDs sort before the cursor, start again from the beginning to see them. A fresh `submit` still reads the file.
+
+The default limit is 100 jobs. A page can end early to keep the compact UTF-8 `items` array within **24 KiB**, before MCP quotes the JSON as text. Mica keeps each job intact. Reduce `limit` if your client needs smaller responses. See the [client](examples/recovery.py) and [store](src/store.rs).
 
 ### What if a client goes quiet?
 
@@ -175,6 +182,17 @@ A local daemon handles up to four sessions at a time. The calling thread and thr
 In the v0.3.1 [regression test](src/protocol.rs), three clients stop in the middle of a message. A fourth sends a ping. The old serial loop missed the two-second deadline. With four workers, [15 local runs](evidence/daemon.json) all received replies. These measurements used in-process Unix socket pairs. The [Linux acceptance test](tests/acceptance.py) separately exercises a real listener and restart.
 
 ## Benchmarks
+
+**v0.5.0 · Recover 100 summaries in two calls.** After a clean restart, the [recovery example](examples/recovery.py) retrieved the same waiting records both ways. The original six-row input had already been removed. The first page held 54 jobs and the second held 46. After 37 replies, the same comparison covered the remaining 63 jobs.
+
+| Waiting | Calls with individual reads | Calls with details | Total bytes with individual reads | Total bytes with details |
+| ---: | ---: | ---: | ---: | ---: |
+| 100 | 101 | 2 | 80,890 | 51,487 |
+| 63 | 64 | 2 | 51,025 | 32,617 |
+
+[Recorded traffic](evidence/recovery.json) includes both directions of each stdio tool call and its newline. It excludes initialization, job setup and decisions. For 100 jobs the largest response grew from 10,203 to 27,669 bytes. Larger summaries may need more pages. The example measures neither model charges nor interactive latency.
+
+Run `python3 examples/recovery.py` after the quickstart build. To check the original behavior, point `MICA_BIN` at v0.4.3 (commit `ca3aeb3`) and add `--individual-only`. The default calls and byte counts matched on both builds.
 
 **v0.4.3 · Does a retry need a writer?** In [three local MCP sessions](examples/replay_cost.py), Mica committed 100 answers, retried all 100 and read them back. All answers matched. Both versions committed each answer once. Replaying the answers opened **100 → 0 SQLite write transactions**. First commits still opened 100.
 
@@ -232,7 +250,7 @@ sh scripts/verify.sh source
 
 For extended measurement reports, the local runner takes `--extended source NEW_REPORT_DIR`. The [strict Linux runner](scripts/cloud.sh) takes `--extended NEW_REPORT_DIR source`. Both require the explicit flag before a report directory. The Linux runner requires Unix socket support, records the host and checksums, and [checks the measurements](scripts/summarize.py) against the executable. A daily pass provides no evidence for these trials.
 
-| Platform | Evidence available for v0.4.3 |
+| Platform | Evidence available for v0.5.0 |
 | --- | --- |
 | macOS arm64 · Rust 1.92 | Daily CLI, stdio and clean restart verified. Extended checks have not been repeated for this version. |
 | Linux x86_64 · musl | Native Linux and cloud verification are pending. |
@@ -303,7 +321,7 @@ To preview reclamation, run `mica_demo prune-input ci.jsonl` after every job usi
 
 [Inspect the storage code](src/storage.rs) · [Run the failure tests](tests/storage.py) · [Replay a full database](scripts/storage_trial.py)
 
-**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with v0.4.3 migrates it to format 3. Restoring the backup is required to return to an earlier database format. v0.3.x and v0.4.x share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
+**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with v0.5.0 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.5.0 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
 
 ## Roadmap
 

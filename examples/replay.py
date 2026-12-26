@@ -27,6 +27,7 @@ class MCP:
     def __init__(self, args):
         self.p = sp.Popen([*args, "serve"], stdin=sp.PIPE, stdout=sp.PIPE)
         self.ident = 0
+        self.request_bytes = self.response_bytes = self.largest_response = 0
         try:
             hello = self.rpc("initialize", {
                 "protocolVersion": "2025-11-25",
@@ -44,9 +45,15 @@ class MCP:
 
     def rpc(self, method, params):
         self.ident += 1
-        self.p.stdin.write(frame(method, params, self.ident))
+        request = frame(method, params, self.ident)
+        self.p.stdin.write(request)
         self.p.stdin.flush()
-        data = json.loads(self.p.stdout.readline())
+        response = self.p.stdout.readline()
+        if method == "tools/call":
+            self.request_bytes += len(request)
+            self.response_bytes += len(response)
+            self.largest_response = max(self.largest_response, len(response))
+        data = json.loads(response)
         if data["id"] != self.ident:
             raise RuntimeError("response id mismatch")
         return data["result"]

@@ -299,26 +299,32 @@ impl Store {
         Ok(json!({"created":created, "errors":errors, "items":items,
             "worker_limit":worker_limit, "scan_workers":workers, "input_scans":scans}))
     }
+    fn saved_job(row: &rusqlite::Row<'_>) -> Result<Value> {
+        let summary: String = row.get("summary")?;
+        Ok(json!({
+            "id": row.get::<_, String>("id")?,
+            "input": row.get::<_, String>("input")?,
+            "request": row.get::<_, String>("request")?,
+            "state": row.get::<_, String>("phase")?,
+            "summary": serde_json::from_str::<Value>(&summary)?,
+            "answer": row.get::<_, Option<String>>("answer")?,
+            "expires_at_ms": row.get::<_, Option<i64>>("expires_ms")?,
+        }))
+    }
+
     pub fn show(&self, id: &str) -> Result<Value> {
         self.observe_expiry()?;
-        let (input, key, state, summary, answer, expires) =
-            self.db
-                .query_row(
-                    "SELECT input,request,phase,summary,answer,expires_ms FROM visible_jobs WHERE id=?1",
-                    [id],
-                    |r| Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,
-                        r.get::<_,String>(3)?,r.get::<_,Option<String>>(4)?,r.get::<_,Option<i64>>(5)?)),
-                )
-                .optional()?
-                .context("job not found")?;
-        let summary: Value = serde_json::from_str(&summary)?;
-        Ok(
-            json!({"id":id,"input":input,"request":key,"state":state,"summary":summary,"answer":answer,"expires_at_ms":expires}),
-        )
+        let mut st = self.db.prepare("SELECT * FROM visible_jobs WHERE id=?1")?;
+        let mut rows = st.query([id])?;
+        Self::saved_job(rows.next()?.context("job not found")?)
     }
-    pub fn pending(&self, after: &str, limit: usize) -> Result<Value> {
+
+    pub fn pending(&self, after: &str, limit: usize, details: bool) -> Result<Value> {
         ensure!((1..=100).contains(&limit), "limit must be 1..100");
         self.observe_expiry()?;
+        if details {
+            return self.pending_details(after, limit);
+        }
         let mut st = self.db.prepare(
             "SELECT id,request FROM jobs WHERE state='waiting' AND id>?1 ORDER BY id LIMIT ?2",
         )?;
@@ -329,6 +335,35 @@ impl Store {
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(json!({"items":items}))
     }
+
+    fn pending_details(&self, after: &str, limit: usize) -> Result<Value> {
+        // Bound the compact UTF-8 items array before MCP wraps it as text.
+        const PAGE_BYTES: usize = 24 * 1024;
+        let mut st = self.db.prepare(
+            "SELECT * FROM visible_jobs WHERE state='waiting' AND id>?1 ORDER BY id LIMIT ?2",
+        )?;
+        let mut rows = st.query(params![after, (limit + 1) as i64])?;
+        let mut page = json!({"next_after": null});
+        let mut items: Vec<Value> = Vec::new();
+        let mut bytes = 2; // Array brackets.
+        while let Some(row) = rows.next()? {
+            if items.len() < limit {
+                let item = Self::saved_job(row)?;
+                bytes += usize::from(!items.is_empty()) + serde_json::to_vec(&item)?.len();
+                if bytes <= PAGE_BYTES {
+                    items.push(item);
+                    continue;
+                }
+            }
+            // Look ahead by one row. The next query must still include it.
+            let last = items.last().context("job exceeds pending page budget")?;
+            page["next_after"] = last["id"].clone();
+            break;
+        }
+        page["items"] = Value::Array(items);
+        Ok(page)
+    }
+
     // Only waiting rows can change. A terminal reply can be checked with one
     // read, including the distinction between cancellation and an expired job.
     fn is_replay(
