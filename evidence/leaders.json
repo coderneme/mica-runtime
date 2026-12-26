@@ -1,0 +1,257 @@
+{
+  "driver": "examples/leaders.py",
+  "platform": "Darwin arm64",
+  "binary_sha256": {
+    "mica": "33a0dd7869c56a126b7b47ba9be58bfcb7929f7d5f37c3496c6b25e8d2833e3e",
+    "control": "a40d3e3c0cc582d9815cf05fa5d9b3adcd2cfc474a750f2f9ac60c1a42ff60a1"
+  },
+  "reports": 50,
+  "waiting_per_method": 49,
+  "workers_per_method": 1,
+  "scope": "50 synthetic files. All summaries read back after a clean exit without inputs. Scores count both answers from the visible groups. Includes one empty result. Zero-based misses.",
+  "comparison": {
+    "count5": {
+      "jobs": 50,
+      "scans": 50,
+      "input_bytes": 153630,
+      "retained_bytes": 17188,
+      "first_six_bytes": [
+        387,
+        387,
+        364,
+        364,
+        356,
+        356
+      ],
+      "matched_pairs": 24,
+      "missed": [
+        0,
+        1,
+        2,
+        15,
+        17,
+        18,
+        21,
+        24,
+        25,
+        27,
+        30,
+        32,
+        33,
+        35,
+        36,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        48,
+        49
+      ]
+    },
+    "count20": {
+      "jobs": 50,
+      "scans": 50,
+      "input_bytes": 153630,
+      "retained_bytes": 44626,
+      "first_six_bytes": [
+        449,
+        449,
+        1169,
+        1169,
+        1136,
+        1136
+      ],
+      "matched_pairs": 43,
+      "missed": [
+        2,
+        33,
+        36,
+        39,
+        42,
+        45,
+        48
+      ]
+    },
+    "time20": {
+      "jobs": 50,
+      "scans": 50,
+      "input_bytes": 153630,
+      "retained_bytes": 44860,
+      "first_six_bytes": [
+        452,
+        452,
+        1182,
+        1181,
+        1141,
+        1141
+      ],
+      "matched_pairs": 44,
+      "missed": [
+        4,
+        5,
+        36,
+        39,
+        44,
+        47
+      ]
+    },
+    "separate": {
+      "jobs": 100,
+      "scans": 100,
+      "input_bytes": 307260,
+      "retained_bytes": 15117,
+      "first_six_bytes": [
+        315,
+        315,
+        319,
+        315,
+        301,
+        301
+      ],
+      "matched_pairs": 50,
+      "missed": []
+    },
+    "leaders": {
+      "jobs": 50,
+      "scans": 50,
+      "input_bytes": 153630,
+      "retained_bytes": 10206,
+      "first_six_bytes": [
+        229,
+        229,
+        231,
+        169,
+        213,
+        213
+      ],
+      "matched_pairs": 50,
+      "missed": []
+    }
+  },
+  "first_six_winners": [
+    [
+      {
+        "signature": "cache-timeout",
+        "count": 2,
+        "duration_ms": 413
+      },
+      {
+        "signature": "schema-migration",
+        "count": 1,
+        "duration_ms": 8000
+      }
+    ],
+    [
+      {
+        "signature": "cache-timeout",
+        "count": 2,
+        "duration_ms": 413
+      },
+      {
+        "signature": "worker-migration",
+        "count": 1,
+        "duration_ms": 8000
+      }
+    ],
+    [
+      {
+        "signature": "cache-timeout",
+        "count": 2,
+        "duration_ms": 413
+      },
+      {
+        "signature": "schema-migration",
+        "count": 1,
+        "duration_ms": 8000
+      }
+    ],
+    [
+      {
+        "signature": "cache-timeout",
+        "count": 2,
+        "duration_ms": 413
+      }
+    ],
+    [
+      {
+        "signature": "retry-a",
+        "count": 2,
+        "duration_ms": 2
+      },
+      {
+        "signature": "case-00",
+        "count": 1,
+        "duration_ms": 100
+      }
+    ],
+    [
+      {
+        "signature": "retry-b",
+        "count": 2,
+        "duration_ms": 2
+      },
+      {
+        "signature": "case-00",
+        "count": 1,
+        "duration_ms": 100
+      }
+    ]
+  ],
+  "controls": {
+    "stream": {
+      "wall_ms": 777.552,
+      "cpu_ms": 17.109,
+      "batch_peak_rss_mib": 2.188
+    },
+    "retain": {
+      "wall_ms": 11.711,
+      "cpu_ms": 9.916,
+      "batch_peak_rss_mib": 2.375
+    }
+  },
+  "restart": {
+    "checks": {
+      "version": "0.9.0",
+      "verified": 100,
+      "distinct_answers": 100,
+      "preserved": 37,
+      "new_commits": 63,
+      "duplicate_commits": 0,
+      "summary_bytes": 22282,
+      "answer_bytes": 4350,
+      "receipts_sha256": "aa780e0a57ac15e211e87a0bc989df2be38460165d187cb3dcb1722a7feed6ad"
+    },
+    "workers": 4,
+    "batch": {
+      "wall_ms": 54.912,
+      "cpu_ms": 52.526,
+      "peak_rss_mib": 4.625
+    },
+    "read": {
+      "wall_ms": 13.345,
+      "cpu_ms": 11.554,
+      "peak_rss_mib": 3.953
+    },
+    "commit_37": {
+      "wall_ms": 25.196,
+      "cpu_ms": 21.638,
+      "peak_rss_mib": 4.094
+    },
+    "replay_100": {
+      "wall_ms": 34.006,
+      "cpu_ms": 29.305,
+      "peak_rss_mib": 4.141
+    },
+    "verify_100": {
+      "wall_ms": 11.909,
+      "cpu_ms": 10.16,
+      "peak_rss_mib": 4.062
+    }
+  },
+  "timing_scope": "Single runs only. Controls count the top five on 50 files. Restart uses a separate 100-file batch. Each stage times one process through normal exit. Excludes setup, client work and models."
+}

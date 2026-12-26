@@ -39,8 +39,8 @@ struct Event<'a> {
 struct Totals {
     count: u32,
     duration_ms: u64,
-    // A plan has exactly one ranking. Only peak time and failure rate
-    // need another statistic, respectively the maximum or the denominator.
+    // Only peak time and failure rate need another statistic,
+    // respectively the maximum or the denominator.
     detail: u32,
 }
 
@@ -55,7 +55,7 @@ impl Totals {
                 }
             }
             Order::MaxDuration => self.detail = self.detail.max(ms),
-            Order::Count | Order::Duration => {}
+            Order::Count | Order::CountAndDuration | Order::Duration => {}
         }
         self.count += 1;
         self.duration_ms += u64::from(ms);
@@ -63,7 +63,7 @@ impl Totals {
 
     fn compare(&self, other: &Self, order: Order) -> Ordering {
         match order {
-            Order::Count => self.count.cmp(&other.count),
+            Order::Count | Order::CountAndDuration => self.count.cmp(&other.count),
             Order::Duration => self.duration_ms.cmp(&other.duration_ms),
             Order::MaxDuration => self.detail.cmp(&other.detail),
             Order::FailureRate => {
@@ -74,6 +74,13 @@ impl Totals {
             }
         }
     }
+}
+
+type Group = (String, Totals);
+
+// Break ties by name even if only one of the tied groups can be kept.
+fn rank_by(order: Order) -> impl Fn(&Group, &Group) -> Ordering + Copy {
+    move |(name_a, a), (name_b, b)| b.compare(a, order).then_with(|| name_a.cmp(name_b))
 }
 
 #[derive(Debug, Serialize, Deserialize, PartialEq)]
@@ -195,15 +202,22 @@ fn fold(mut reader: impl BufRead, plan: &Plan) -> Result<Analysis> {
     let mut ranked: Vec<_> = counts.into_iter().filter(|(_, t)| t.count != 0).collect();
     let groups = ranked.len();
     let matched = ranked.iter().map(|(_, t)| u64::from(t.count)).sum();
-    // The name breaks ties even when the cutoff falls inside a tied group.
-    let rank = |(name_a, a): &(String, Totals), (name_b, b): &(String, Totals)| {
-        b.compare(a, plan.order).then_with(|| name_a.cmp(name_b))
-    };
-    if groups > plan.limit {
-        ranked.select_nth_unstable_by(plan.limit, rank);
-        ranked.truncate(plan.limit);
+    let rank = rank_by(plan.order);
+    if plan.order == Order::CountAndDuration && groups > 1 {
+        // Put the count winner first. Keep the best remaining group only
+        // if it beats that winner on total time, including the name tie-break.
+        let (_, first, rest) = ranked.select_nth_unstable_by(0, rank);
+        let by_time = rank_by(Order::Duration);
+        let (_, second, _) = rest.select_nth_unstable_by(0, by_time);
+        let distinct = by_time(second, first).is_lt();
+        ranked.truncate(1 + usize::from(distinct));
+    } else {
+        if groups > plan.limit {
+            ranked.select_nth_unstable_by(plan.limit, rank);
+            ranked.truncate(plan.limit);
+        }
+        ranked.sort_unstable_by(rank);
     }
-    ranked.sort_unstable_by(rank);
     let top = ranked
         .into_iter()
         .map(|(signature, totals)| Bucket {
@@ -281,6 +295,50 @@ mod tests {
         assert_eq!(b.summary.top[0].signature, "db-unavailable");
         assert_eq!(a.digest, b.digest);
     }
+    #[test]
+    fn leaders_match_independent_rankings() {
+        let leaders = include_str!("../examples/leaders.mica");
+        let rare = include_str!("../examples/rare-failure.jsonl");
+        let ties = r#"{"status":"failed","signature":"z","duration_ms":4294967295}
+{"status":"failed","signature":"z","duration_ms":1}
+{"status":"failed","signature":"z","duration_ms":0}
+{"status":"failed","signature":"a","duration_ms":2147483648}
+{"status":"failed","signature":"a","duration_ms":2147483648}
+{"status":"passed","signature":"a","duration_ms":4294967295}
+{"status":"skipped","signature":"a","duration_ms":4294967295}
+"#;
+        let compare = |src: &str, input: &str| {
+            let scan =
+                |script: &str| fold(input.as_bytes(), &plan::compile(script).unwrap()).unwrap();
+            let mut count = scan(&src.replace("ci.leaders(failed)", "ci.top(failed, 1)"));
+            let time = scan(&src.replace("ci.leaders(failed)", "ci.by_time(failed, 1)"));
+            let both = scan(src);
+            assert_eq!(count.digest, both.digest);
+            assert_eq!(time.digest, both.digest);
+            if time.summary.top != count.summary.top {
+                count.summary.top.extend(time.summary.top);
+            }
+            count.summary.order = Order::CountAndDuration;
+            assert_eq!(both.summary, count.summary);
+            both.summary.top
+        };
+        let winners = compare(leaders, ties);
+        assert_eq!(winners[0].signature, "z");
+        assert_eq!(winners[1].signature, "a");
+        assert_eq!(winners[1].duration_ms, 1_u64 << 32);
+        let reversed = ties.lines().rev().collect::<Vec<_>>().join("\n");
+        assert_eq!(compare(leaders, &reversed), winners);
+        assert_eq!(compare(leaders, &ties.replace("\"z\"", "\"A\"")).len(), 1);
+        assert_eq!(compare(leaders, rare)[1].signature, "schema-migration");
+        for (ms, length) in [(8000, 1), (8001, 0)] {
+            let source = leaders.replace(
+                "failed = ci.failed(rows)",
+                &format!("f = ci.failed(rows)\nfailed = ci.at_least_ms(f, {ms})"),
+            );
+            assert_eq!(compare(&source, rare).len(), length);
+        }
+    }
+
     #[test]
     fn longest_run_is_not_the_total() {
         let a = include_bytes!("../examples/steady.jsonl");

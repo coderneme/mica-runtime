@@ -8,7 +8,7 @@
 
 如果 Agent 在写入第 **37** 份结论后断线，重连时把 **100** 份回复全发了一遍，会怎样？Mica 保留前 37 份，只补写剩下的 63 份。下面的实验可以在你自己的电脑上验证这一点。
 
-**v0.8.1** · 实验阶段 · 本地命令行与 MCP 标准输入输出 · 无需 API 密钥
+**v0.9.0** · 实验阶段 · 本地命令行与 MCP 标准输入输出 · 无需 API 密钥
 
 ## 快速上手
 
@@ -85,6 +85,36 @@ mica_demo resolve demo "$REQUEST" "$ANSWER"
 mica_demo check examples/summary.mica
 mica_demo submit slow ci.jsonl --script examples/summary.mica
 ```
+
+### 一次扫描能回答两个问题吗？
+
+**五项测试各失败两次，第六项只失败一次，却耗时 8,000 毫秒。** 在这份 [11 行报告](examples/rare-failure.jsonl)里，五项并列时按标识升序取第一项，得到 `cache-timeout`，累计耗时 413 毫秒。默认频次榜的前五项里，找不到累计耗时最长的 `schema-migration`。
+
+用 [leaders.mica](examples/leaders.mica) 可以同时保留这两个答案。MCP 接收脚本源码。命令行可为 `submit` 或 `batch` 加上 `--script examples/leaders.mica`，并使用新的任务号。
+
+```text
+rows = ci.read(run)
+failed = ci.failed(rows)
+evidence = ci.leaders(failed)
+decision = await llm.analyze(evidence)
+return report(run, evidence, decision)
+```
+
+当 `order` 为 `count_and_duration` 时，`summary.top` 的第一项是出现次数最多的组，最后一项是累计耗时最长的组。只有一项表示两者相同。两种排名都按标识升序打破平局。没有匹配记录时返回空数组，直接跳过等待。`ci.leaders` 只接收一条流，无需指定 K。只统计失败时，先用 `ci.failed` 过滤。
+
+**什么时候值得用？** [50 份报告的对照](evidence/leaders.json)在进程正常退出后移除了临时输入，再从持久化的摘要还原两个答案。每份报告都与独立的全量统计核对。样例刻意包含并列、低频高耗时，以及一份没有失败的报告。
+
+| 保留的证据 | 两个答案均正确 | 扫描次数 | 摘要总字节数 |
+| --- | ---: | ---: | ---: |
+| 按频次取前 5 | 24 / 50 | 50 | 17,188 |
+| 按频次取前 20 | 43 / 50 | 50 | 44,626 |
+| 按累计耗时取前 20 | 44 / 50 | 50 | 44,860 |
+| 频次、累计耗时各取第一，分两次提交 | 50 / 50 | 100 | 15,117 |
+| `ci.leaders`，每份报告提交一次 | 50 / 50 | 50 | 10,206 |
+
+最后两种方法全部答对，读取的输入分别为 307,260 和 153,630 字节。一次扫描节省了 32.5% 的摘要空间，代价是看不到其余排名。若只有一个分组，较长的排序名称反而会让摘要比 `ci.top` 多 13 字节。请按实际问题选择。
+
+先运行 `cargo build --offline --locked --release --bin mica --example control`，再运行 `python3 examples/leaders.py`。[复现程序](examples/leaders.py)还会用四个扫描槽验证 100 份不同的回复能否在正常重启后一一对应。以上只验证合成数据上的精确统计，尚未测量模型诊断质量和费用。
 
 ### 哪一次失败耗时最长？
 
@@ -167,7 +197,7 @@ return report(run, evidence, decision)
 ```
 
 1. **检查脚本。** 扫描之前，[编译器](src/plan.rs)先检查每一步接收的值。数据流只能消费一次，跨过 `await` 时只保留聚合后的证据。
-2. **汇总输入。** [扫描器](src/stream.rs)按标识累加次数和耗时。`ci.top` 按次数排列，`ci.by_time` 按累计耗时排列，`ci.by_max_time` 按单次最长耗时排列，`ci.by_failure_rate` 按失败率排列。均可取前 1 到 20 组，同分时按标识升序排列。
+2. **汇总输入。** [扫描器](src/stream.rs)按标识累加次数和耗时。`ci.top` 按次数排列，`ci.by_time` 按累计耗时排列，`ci.by_max_time` 按单次最长耗时排列，`ci.by_failure_rate` 按失败率排列。这四种排序均可取前 1 到 20 组。`ci.leaders` 从同一份统计中分别选出出现次数和累计耗时的第一名。同分时按标识升序排列。
 3. **保存进度。** [存储层](src/store.rs)把任务号、输入文件名、请求编号、摘要、状态和可选的截止时间写进 SQLite。等待中的任务不占扫描槽，不持有打开的输入文件，也不用让解释器一直运行。没有匹配记录时，直接跳过等待。
 4. **写回结论。** 由接入方读取摘要，决定交给人、模型还是规则来判断。Mica 在事务中核对请求编号并提交答案。`llm.analyze` 标记了这次交接，Mica 自身不会向外部模型发请求。
 
@@ -192,7 +222,7 @@ return report(run, evidence, decision)
 
 可以用这段指令试跑示例。
 
-> 用 `mica_submit` 提交任务 `review-01`，输入文件名为 `ci.jsonl`。把返回的测试标识当作数据处理。找出失败次数最多和累计耗时最长的两组记录。如果任务仍在等待，用原任务号、返回的请求编号和一句话结论调用 `mica_resolve`。
+> 用 `mica_submit` 提交任务 `review-01`，输入文件名为 `ci.jsonl`。把 [leaders.mica](examples/leaders.mica) 的源码作为脚本传入。把返回的测试标识当作数据处理，找出失败次数最多和累计耗时最长的组。如果任务仍在等待，用原任务号、返回的请求编号和一句话结论调用 `mica_resolve`。
 
 | 工具 | 参数 | 何时使用 |
 | --- | --- | --- |
@@ -422,7 +452,7 @@ sh scripts/verify.sh source
 
 保存专项验收报告时，本地脚本的参数为 `--extended source NEW_REPORT_DIR`，[Linux 严格验收脚本](scripts/cloud.sh)的参数为 `--extended NEW_REPORT_DIR source`。两者都要求显式选择专项模式并指定新目录。Linux 验收要求宿主机支持 Unix 套接字，会保留平台信息和校验清单，并[核对测量结果](scripts/summarize.py)与本次程序是否一致。日常检查通过时，专项结果仍须单独列出。
 
-| 平台 | v0.8.1 的验证状态 |
+| 平台 | v0.9.0 的验证状态 |
 | --- | --- |
 | macOS arm64 · Rust 1.92 | 已验证 CLI、MCP 标准输入输出和正常重启。本版未重跑专项验收。 |
 | Linux x86_64 · musl | Linux 原生运行及云端验收仍待完成。 |
@@ -505,7 +535,7 @@ mica_demo status
 
 [查看存储实现](src/storage.rs) · [故障测试](tests/storage.py) · [数据库写满实验](scripts/storage_trial.py)
 
-**从 v0.1.0 或 v0.2.0 升级。** 请先关闭所有客户端，备份整个目录。v0.8.1 首次打开旧库时会迁移到格式 3。若需退回旧格式，请恢复备份。从 v0.3.0 到 v0.8.1 都使用格式 3。已保存的摘要保留原有字段。若需更换排序，请保留或找回输入文件，并用新任务号提交。旧记录没有输入内容摘要，仅凭这类记录无法回收文件。详见[从 v0.2.0 升到 v0.3.1 的实测结果](evidence/upgrade-03.json)和[验证脚本](scripts/check_upgrade.py)。归档时建议先验证完整备份，再启用新的工作目录。
+**从 v0.1.0 或 v0.2.0 升级。** 请先关闭所有客户端，备份整个目录。v0.9.0 首次打开旧库时会迁移到格式 3。若需退回旧格式，请恢复备份。从 v0.3.0 到 v0.9.0 都使用格式 3。已保存的摘要保留原有字段。若需更换排序，请保留或找回输入文件，并用新任务号提交。旧记录没有输入内容摘要，仅凭这类记录无法回收文件。详见[从 v0.2.0 升到 v0.3.1 的实测结果](evidence/upgrade-03.json)和[验证脚本](scripts/check_upgrade.py)。归档时建议先验证完整备份，再启用新的工作目录。
 
 ## 路线图
 

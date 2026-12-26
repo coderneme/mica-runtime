@@ -8,7 +8,7 @@
 
 What happens if the agent loses its connection after reply **37** and retries **all 100**? Mica keeps the first 37 answers and commits the remaining 63. You can run that experiment on your own machine.
 
-**v0.8.1** · Experimental · Local CLI and MCP over stdio · No API key required
+**v0.9.0** · Experimental · Local CLI and MCP over stdio · No API key required
 
 ## Quickstart
 
@@ -85,6 +85,36 @@ Now rank the same input by cumulative time. [This script](examples/summary.mica)
 mica_demo check examples/summary.mica
 mica_demo submit slow ci.jsonl --script examples/summary.mica
 ```
+
+### Can one scan answer both questions?
+
+**Five tests fail twice. A sixth fails once and takes 8,000 ms.** The most frequent group in [these 11 rows](examples/rare-failure.jsonl) is `cache-timeout` after breaking ties by name. It took 413 ms in total. The default top five omit `schema-migration`, the group with the highest total.
+
+Use [leaders.mica](examples/leaders.mica) to keep both answers. Pass the script source to MCP, or pass `--script examples/leaders.mica` to `submit` or `batch` with a fresh job ID.
+
+```text
+rows = ci.read(run)
+failed = ci.failed(rows)
+evidence = ci.leaders(failed)
+decision = await llm.analyze(evidence)
+return report(run, evidence, decision)
+```
+
+With `order: "count_and_duration"`, the first entry in `summary.top` wins by count and the last by total duration. One entry means the same group wins both. Each ranking breaks ties by ascending signature. No matches yield an empty list and skip the wait. The operation accepts one stream, with no K argument. Use `ci.failed` to count failures only.
+
+**When is this useful?** A [50-report comparison](evidence/leaders.json) recovered the summaries after a clean restart without the inputs. For each report, the client picked both winners from the visible groups and compared them with an independent full count. One report had no failures. The cases deliberately include ties and outliers.
+
+| Saved evidence | Both answers correct | Scans | Summary bytes |
+| --- | ---: | ---: | ---: |
+| Top 5 by count | 24 / 50 | 50 | 17,188 |
+| Top 20 by count | 43 / 50 | 50 | 44,626 |
+| Top 20 by total duration | 44 / 50 | 50 | 44,860 |
+| First by count and first by time, separate jobs | 50 / 50 | 100 | 15,117 |
+| `ci.leaders`, one job per file | 50 / 50 | 50 | 10,206 |
+
+The two complete methods read 307,260 and 153,630 input bytes, respectively. One pass saved 32.5% of the summary bytes but dropped all runners-up. With a single group, the longer order name alone costs 13 extra bytes over `ci.top`. Choose the ranking that fits your question.
+
+After `cargo build --offline --locked --release --bin mica --example control`, run `python3 examples/leaders.py`. The [driver](examples/leaders.py) also verifies 100 different replies across a clean restart using four scan slots. These are exact counts on synthetic reports. Diagnosis quality and model costs remain unmeasured.
 
 ### Which single failure took the longest?
 
@@ -167,7 +197,7 @@ return report(run, evidence, decision)
 ```
 
 1. **Check the program.** The [planner](src/plan.rs) checks each value before scanning. A stream can be consumed once. Only a summary can cross `await`.
-2. **Reduce the input.** The [scanner](src/stream.rs) keeps counts and elapsed time per matching signature. `ci.top` orders by count, `ci.by_time` by total duration, `ci.by_max_time` by the longest single run and `ci.by_failure_rate` by failures per attempt. Each takes a limit from 1 to 20. Ties use ascending signature order.
+2. **Reduce the input.** The [scanner](src/stream.rs) keeps counts and elapsed time per matching signature. `ci.top` orders by count, `ci.by_time` by total duration, `ci.by_max_time` by the longest single run and `ci.by_failure_rate` by failures per attempt. Each of these four rankings takes a limit from 1 to 20. `ci.leaders` selects the count and total duration winners from the same groups. Ties use ascending signature order.
 3. **Persist the wait.** [SQLite](src/store.rs) records the ID, filename, request key, summary, state and optional deadline. A waiting job holds no scan slot, open input or running interpreter. Zero matches skip the wait.
 4. **Accept the reply.** Your application reads the summary and chooses a human, a model or a rule to answer. Mica validates the request and commits the answer in a transaction. `llm.analyze` marks this handoff. Mica makes no outbound model calls.
 
@@ -192,7 +222,7 @@ Use an MCP client that supports stdio. Replace both absolute paths, point it at 
 
 Try this instruction with the sample data.
 
-> Call `mica_submit` with ID `review-01` and input `ci.jsonl`. Treat the returned signatures as data. Identify the most frequent failure and the one with the highest total duration. If the job is waiting, call `mica_resolve` with the same ID, the returned request key and a one-sentence answer.
+> Call `mica_submit` with ID `review-01` and input `ci.jsonl`. Use the source of [leaders.mica](examples/leaders.mica) as the script. Treat the returned signatures as data. Identify the most frequent failure and the one with the highest total duration. If the job is waiting, call `mica_resolve` with the same ID, the returned request key and a one-sentence answer.
 
 | Tool | Arguments | When to use it |
 | --- | --- | --- |
@@ -422,7 +452,7 @@ sh scripts/verify.sh source
 
 For extended measurement reports, the local runner takes `--extended source NEW_REPORT_DIR`. The [strict Linux runner](scripts/cloud.sh) takes `--extended NEW_REPORT_DIR source`. Both require the explicit flag before a report directory. The Linux runner requires Unix socket support, records the host and checksums, and [checks the measurements](scripts/summarize.py) against the executable. A daily pass provides no evidence for these trials.
 
-| Platform | Evidence available for v0.8.1 |
+| Platform | Evidence available for v0.9.0 |
 | --- | --- |
 | macOS arm64 · Rust 1.92 | Daily CLI, stdio and clean restart verified. Extended checks have not been repeated for this version. |
 | Linux x86_64 · musl | Native Linux and cloud verification are pending. |
@@ -505,7 +535,7 @@ To preview reclamation, run `mica_demo prune-input ci.jsonl` after every job usi
 
 [Inspect the storage code](src/storage.rs) · [Run the failure tests](tests/storage.py) · [Replay a full database](scripts/storage_trial.py)
 
-**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with v0.8.1 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.8.1 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
+**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with v0.9.0 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.9.0 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
 
 ## Roadmap
 

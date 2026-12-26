@@ -145,6 +145,31 @@ class Acceptance(unittest.TestCase):
         self.assertEqual([j["id"] for j in session.tool("pending", details=True)["items"]],
                          ["auth-wait", "cart-wait"])
 
+    def test_count_and_duration(self):
+        script = ROOT / "examples/leaders.mica"
+        self.assertEqual(self.cli("check", script), dict(
+            failed_only=True, order="count_and_duration", limit=2, wait=True))
+        self.fixture.write_bytes((ROOT / "examples/rare-failure.jsonl").read_bytes())
+        job = self.cli("submit", "both", "ci.jsonl", "--script", script)
+        self.assertTrue(job.pop("created"))
+        self.assertEqual(job["summary"]["top"], [
+            dict(signature="cache-timeout", count=2, duration_ms=413),
+            dict(signature="schema-migration", count=1, duration_ms=8000),
+        ])
+        self.assertEqual((job["state"], job["summary"]["groups"]), ("waiting", 6))
+        client = MCP(self.args)
+        self.addCleanup(client.close)
+        again = client.tool("submit", id="both", input="ci.jsonl", script=script.read_text())
+        self.assertEqual(again, dict(job, created=False))
+        self.fixture.write_text('{"status":"passed","signature":"healthy","duration_ms":3}\n')
+        clean = client.tool("submit", id="clean", input="ci.jsonl", script=script.read_text())
+        self.assertEqual((clean["state"], clean["summary"]["top"]), ("done", []))
+        self.assertEqual(client.tool("pending", details=True)["items"], [job])
+        answer = dict(id="both", request=job["request"], answer="review both")
+        self.assertTrue(client.tool("resolve", **answer)["committed"])
+        self.assertFalse(client.tool("resolve", **answer)["committed"])
+        self.assertEqual(self.cli("show", "both"), dict(job, state="done", answer="review both"))
+
     def test_peak_summary(self):
         template = (ROOT / "examples/peak.mica").read_text()
         cases = {}

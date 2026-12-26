@@ -11,6 +11,7 @@ pub const LIMIT: usize = 4096;
 #[serde(rename_all = "snake_case")]
 pub enum Order {
     Count,
+    CountAndDuration,
     Duration,
     MaxDuration,
     FailureRate,
@@ -49,6 +50,12 @@ fn call(expr: &str) -> Result<(&str, Vec<&str>)> {
     let args: Vec<_> = args.split(',').map(str::trim).collect();
     ensure!(args.iter().all(|s| !s.is_empty()), "empty argument");
     Ok((op.trim(), args))
+}
+
+fn top_k(k: &str) -> Result<usize> {
+    let limit = k.parse().context("top K must be an integer")?;
+    ensure!((1..=20).contains(&limit), "top K must be 1..20");
+    Ok(limit)
 }
 
 pub fn compile(source: &str) -> Result<Plan> {
@@ -110,22 +117,22 @@ pub fn compile(source: &str) -> Result<Plan> {
                 })?);
                 stream = Some(dst);
             }
-            (op, [input, k]) if stream == Some(*input) => {
-                let order = match op {
-                    "ci.top" => Order::Count,
-                    "ci.by_time" => Order::Duration,
-                    "ci.by_max_time" => Order::MaxDuration,
-                    "ci.by_failure_rate" => {
+            (op, [input, rest @ ..]) if stream == Some(*input) && op.starts_with("ci.") => {
+                let (order, limit) = match (op, rest) {
+                    ("ci.leaders", []) => (Order::CountAndDuration, 2),
+                    ("ci.leaders", _) => bail!("line {n}: expected ci.leaders(stream)"),
+                    ("ci.top", [k]) => (Order::Count, top_k(k)?),
+                    ("ci.by_time", [k]) => (Order::Duration, top_k(k)?),
+                    ("ci.by_max_time", [k]) => (Order::MaxDuration, top_k(k)?),
+                    ("ci.by_failure_rate", [k]) => {
                         ensure!(
                             filter == Filter::default(),
                             "line {n}: ci.by_failure_rate needs all attempts, use the stream from ci.read"
                         );
-                        Order::FailureRate
+                        (Order::FailureRate, top_k(k)?)
                     }
-                    _ => bail!("line {n}: unknown aggregation"),
+                    _ => bail!("line {n}: unknown aggregation or wrong argument count"),
                 };
-                let limit: usize = k.parse().context("top K must be an integer")?;
-                ensure!((1..=20).contains(&limit), "top K must be 1..20");
                 plan = Some(Plan {
                     filter,
                     order,
@@ -167,6 +174,21 @@ mod tests {
         let err = compile(&DEFAULT.replace("ci.top", "ci.by_failure_rate")).unwrap_err();
         assert!(err.to_string().contains("ci.read"));
     }
+    #[test]
+    fn leaders_consume_one_stream() {
+        let src = include_str!("../examples/leaders.mica");
+        let plan = compile(src).unwrap();
+        assert_eq!(plan.order, Order::CountAndDuration);
+        assert_eq!(plan.limit, 2);
+        assert!(plan.wait && plan.filter.failed_only);
+        for expr in ["ci.leaders(rows)", "ci.leaders(failed, 2)", "ci.leaders()"] {
+            assert!(compile(&src.replace("ci.leaders(failed)", expr)).is_err());
+        }
+        let repeated = src.replace("decision =", "other = ci.leaders(failed)\ndecision =");
+        assert!(compile(&repeated).is_err());
+        assert!(compile(&src.replace("analyze(evidence)", "analyze(failed)")).is_err());
+    }
+
     #[test]
     fn duration_filter() {
         let script = include_str!("../examples/latency.mica");

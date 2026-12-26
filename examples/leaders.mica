@@ -1,0 +1,5 @@
+rows = ci.read(run)
+failed = ci.failed(rows)
+evidence = ci.leaders(failed)
+decision = await llm.analyze(evidence)
+return report(run, evidence, decision)

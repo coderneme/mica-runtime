@@ -28,6 +28,8 @@ mica_case submit duration rare-failure.jsonl --script examples/summary.mica
 
 All five repeating groups have the same count, so the first column uses the signature as its tie-breaker. The second script changes the ranking and skips the external wait. Neither report establishes **causality**. [Two three-row inputs](examples/peak_batch.py) show a different limit. Even returning every group leaves the longest individual run unknown. The [new ranking](examples/peak.mica) retains the maximum. Try finding a question it still cannot answer and estimate the cost in bytes of preserving the missing information.
 
+Try `mica_case submit both rare-failure.jsonl --script examples/leaders.mica` in the same shell. The [two winners](examples/leaders.mica) fit in 229 bytes of summary. To test whether a summary is sufficient, look for two inputs that produce the same saved fields but different answers. The [comparison](examples/leaders.py) includes three such pairs. Can your question distinguish another pair?
+
 ## How we decide what to change
 
 Start with a failing example or a measurement. Name the data that must survive, who owns it and the point at which it may be released. Look for a simpler representation that makes an invalid state impossible. Keep existing jobs readable and explain any compatibility change. Compare with the simplest working baseline and include the case where the change stops helping.
@@ -63,6 +65,8 @@ Please submit only material you have the right to share. Unless you explicitly s
 先用失败样例或测量说明问题。明确哪些数据必须保留、由谁持有、何时可以释放。优先选能消除非法状态的数据结构。保护现有任务和接口，说明兼容性变化。与最简单的可行方案比较，并写清优化在什么情况下失效。
 
 先跑上面的两条 `submit` 命令。样例中五种故障各出现两次，另有一个 `schema-migration` 只出现一次，却耗时 8,000 毫秒。按频次取前五名会遗漏它，按累计耗时排序则会把它排在第一位。两种统计都不足以直接认定故障根因。
+
+在同一个终端里运行 `mica_case submit both rare-failure.jsonl --script examples/leaders.mica`，229 字节的摘要可以同时保留这两个结果。要检验摘要是否够用，可以找两份摘要各字段都相同、问题答案却不同的输入。[对照程序](examples/leaders.py)包含三组这样的反例。
 
 [三行样例](examples/peak_batch.py)揭示了另一个局限。即使保留了全部分组，按次数或累计耗时排名的摘要也无法回答哪次失败最慢。[新脚本](examples/peak.mica)保留了最大值。可以试试它还漏掉了哪些证据，并估算保存这些信息需要增加多少字节。
 

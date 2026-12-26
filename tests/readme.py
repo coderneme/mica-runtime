@@ -240,6 +240,29 @@ class Walkthrough(unittest.TestCase):
         self.assertEqual(len(cells.findall("{*}circle")), 63)
         self.assertEqual(len(cells), 100)
 
+    def test_recorded_leaders(self):
+        data = json.loads(read("evidence/leaders.json"))
+        results = data["comparison"]
+        self.assertEqual((data["reports"], data["waiting_per_method"]), (50, 49))
+        pair, single = results["separate"], results["leaders"]
+        self.assertEqual((pair["missed"], single["missed"]), ([], []))
+        self.assertEqual(pair["input_bytes"], 2 * single["input_bytes"])
+        self.assertEqual(single["scans"], 50)
+        replay = data["restart"]["checks"]
+        self.assertEqual((replay["verified"], replay["distinct_answers"], replay["preserved"],
+                          replay["new_commits"], replay["duplicate_commits"]), (100, 100, 37, 63, 0))
+        saving = 100 * (1 - single["retained_bytes"] / pair["retained_bytes"])
+        for doc_name in DOCUMENTS[:2]:
+            doc = read(doc_name)
+            self.assertIn(read("examples/leaders.mica").strip(), doc)
+            self.assertIn(f'python3 {data["driver"]}', doc)
+            self.assertIn(f"{saving:.1f}%", doc)
+            for v in results.values():
+                self.assertEqual(v["matched_pairs"] + len(v["missed"]), 50)
+                self.assertIn(f'{v["input_bytes"]:,}', doc)
+                row = f'| {v["matched_pairs"]} / 50 | {v["scans"]} | {v["retained_bytes"]:,} |'
+                self.assertIn(row, doc)
+
     def test_rare_failure(self):
         with tempfile.TemporaryDirectory() as name:
             home = Path(name)
@@ -252,13 +275,18 @@ class Walkthrough(unittest.TestCase):
                 return json.loads(result)
             by_count = submit("frequency")
             by_time = submit("duration", "--script", ROOT / "examples/summary.mica")
-            for output in [by_count, by_time]:
+            both = submit("both", "--script", ROOT / "examples/leaders.mica")
+            for output in [by_count, by_time, both]:
                 summary = output["summary"]
                 self.assertEqual((summary["matched"], summary["groups"]), (11, 6))
             self.assertEqual((by_count["state"], by_time["state"]), ("waiting", "done"))
             frequent = by_count["summary"]["top"]
             self.assertEqual(frequent[0], {"signature": "cache-timeout", "count": 2, "duration_ms": 413})
             self.assertNotIn("schema-migration", [v["signature"] for v in frequent])
+            self.assertEqual(both["summary"]["top"], [frequent[0], by_time["summary"]["top"][0]])
+            size = len(json.dumps(both["summary"], separators=(",", ":")).encode())
+            self.assertIn(f"{size} bytes", read("CONTRIBUTING.md"))
+            self.assertIn(f"{size} 字节", read("CONTRIBUTING.md"))
             self.assertEqual(by_time["summary"]["top"][0],
                              {"signature": "schema-migration", "count": 1, "duration_ms": 8000})
 
