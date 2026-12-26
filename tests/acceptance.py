@@ -364,7 +364,7 @@ class Acceptance(unittest.TestCase):
         self.assertEqual(client.tool("show", id="c")["summary"]["rows"], 6)
 
     def test_selected_receipts(self):
-        from selection import selected
+        from selection import selected, waiting
 
         client = MCP(self.args)
         self.addCleanup(client.close)
@@ -383,6 +383,25 @@ class Acceptance(unittest.TestCase):
         wrong = [dict(wanted[0], request=wanted[1]["request"])]
         with self.assertRaisesRegex(RuntimeError, "receipt mismatch"):
             selected(client.tool, wrong, paged=True)
+        self.assertEqual(list(waiting(client.tool, wanted)), [direct[0]])
+        with self.assertRaisesRegex(RuntimeError, "receipt mismatch"):
+            list(waiting(client.tool, wrong))
+
+        # Leave e outside our batch. Settle each page's only item before
+        # following its cursor. A second pass should do no work.
+        def one_at_a_time(name, **args):
+            self.assertEqual(name, "pending")
+            return client.tool(name, limit=1, **args)
+
+        mine = receipts[:4]
+        completed = []
+        for row in waiting(one_at_a_time, mine):
+            result = client.tool("resolve", id=row["id"], request=row["request"], answer="ok")
+            self.assertTrue(result["committed"])
+            completed.append(row["id"])
+        self.assertEqual(completed, ["c", "d"])
+        self.assertEqual(list(waiting(one_at_a_time, mine)), [])
+        self.assertEqual(client.tool("show", id="e")["state"], "waiting")
 
     def test_pending_detail_cursor(self):
         jobs = [{"id": k, "input": "ci.jsonl"} for k in "edcba"]

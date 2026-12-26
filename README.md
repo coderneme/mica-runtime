@@ -33,6 +33,8 @@ The demo creates a temporary database and 100 job IDs from one tiny fixture. The
 
 See [100 independent reports](#100-independent-reports) to check that each reply reaches the right job.
 
+**Should the caller regenerate all 100 replies?** [Check what is still waiting](#resume-only-the-remaining-jobs) before computing a new answer. A local replay can be free of duplicate commits even when the caller did the same work twice.
+
 **What if the process exits unexpectedly?** A separate v0.3.1 [storage trial](scripts/storage_trial.py) tested a failed database write and an abrupt exit. The [recorded run](evidence/storage.json) recovered the 37 committed answers, retried the remaining 63 and verified every answer. The quickstart runs only the clean restart.
 
 The guarantee covers committed answers in one local database. Your caller still owns model requests, retries, billing and any side effects outside Mica.
@@ -258,6 +260,20 @@ Each item has the same fields as `show`. Pass a non-null `next_after` back as `a
 
 The default limit is 100 jobs. A page can end early to keep the compact UTF-8 `items` array within **24 KiB**, before MCP quotes the JSON as text. Mica keeps each job intact. Reduce `limit` if your client needs smaller responses. See the [client](examples/recovery.py) and [store](src/store.rs).
 
+### Resume only the remaining jobs
+
+If 37 replies have been saved, read the remaining 63 **before** calling the model. Keep the successful batch receipts. With the [client helper](examples/selection.py) on your Python path, pass in your own `analyze` function and stdio client.
+
+```python
+from selection import waiting
+
+for row in waiting(client.tool, receipts):
+    reply = analyze(row["summary"])
+    client.tool("resolve", id=row["id"], request=row["request"], answer=reply)
+```
+
+`waiting` matches both `id` and `request`, yields in ID order and follows the cursor after you finish a page. It skips other batches and does no lookups for missing IDs. Use `selected` when you also need terminal results. A page is a read. It gives no exclusive claim on a job. Another caller or a reply that never reached local storage can still lead to repeated external work.
+
 ### What if a client goes quiet?
 
 A local daemon handles up to four sessions at a time. The calling thread and three more workers accept connections from the same Unix listener. Each has its own database connection. When all four are occupied, later clients wait in the OS queue. A 30-second socket read timeout limits idle reads. There is no deadline for an entire session.
@@ -265,6 +281,23 @@ A local daemon handles up to four sessions at a time. The calling thread and thr
 In the v0.3.1 [regression test](src/protocol.rs), three clients stop in the middle of a message. A fourth sends a ping. The old serial loop missed the two-second deadline. With four workers, [15 local runs](evidence/daemon.json) all received replies. These measurements used in-process Unix socket pairs. The [Linux acceptance test](tests/acceptance.py) separately exercises a real listener and restart.
 
 ## Benchmarks
+
+### What does checking first save?
+
+**All four clients committed 63 new answers. One generated 100.** After a clean exit with 37 replies saved, a fresh client recovered the batch without the original reports. A local function stood in for a model. We counted the compact JSON bytes of each summary it received. Simply checking the saved state avoided 37 repeated calls. The JSON snapshot and reply log did this too.
+
+| Restart strategy | Calls to stand-in | Repeats | Summary bytes | MCP reads | MCP read bytes | Select | Finish |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| JSON + reply log | 63 | 0 | 14,032 | 0 | 0 | 0.38 ms | 3.31 ms |
+| Mica, recompute all | 100 | 37 | 22,282 | 100 | 68,353 | 14.95 ms | 43.45 ms |
+| Mica, check each ID | 63 | 0 | 14,032 | 100 | 68,353 | 14.74 ms | 43.47 ms |
+| Mica, page through waiting jobs | 63 | 0 | 14,032 | 2 | 29,189 | 10.84 ms | 43.38 ms |
+
+**Paging cut MCP read traffic by 57.3%** compared with checking each ID. Time to finish barely changed. Requests and responses for the 63 replies used another 27,430 bytes with paging. Afterward the [driver](examples/resume.py) verified all 100 distinct answers. Replaying all 100 saved replies in Mica made zero new commits.
+
+For a single caller with a fixed batch, the log was fastest. It read 31,625 bytes and appended 7,408 bytes, syncing each reply. It identifies jobs by ID alone. Mica clients read 9,301 bytes of ID and request pairs. The main database ranged from 90,112 to 94,208 bytes at 37 replies and 94,208 to 106,496 bytes at 100. File sizes describe retained data. Physical disk traffic, tokens and billing were unmeasured.
+
+[Four runs per strategy](evidence/resume.json) on macOS arm64 rotated the order. Both medians start with client file reads. Select includes any MCP startup and collects the work list. Finish also includes generating replies, saving them and closing the client. Python startup, initial work and verification are excluded. MCP bytes cover tool requests and responses only. Reproduce with `cargo build --offline --release --locked --bin mica --example control` and `python3 examples/resume.py`.
 
 ### When is one JSON file enough?
 

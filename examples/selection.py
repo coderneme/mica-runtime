@@ -11,33 +11,49 @@ from independent import BIN, call, check, encode, fixtures
 from replay_cost import session
 
 
-def selected(tool, receipts, *, paged=False):
-    """Use a client's tool(name, **arguments) on successful receipts from one batch."""
+def _requests(receipts):
     wanted = {t["id"]: t["request"] for t in receipts}
     check(len(wanted) == len(receipts), "duplicate job ID")
-    found = {}
-    if paged and wanted:
-        last, after = max(wanted), ""
-        while after < last and len(found) < len(wanted):
-            page = tool("pending", details=True, **({"after": after} if after else {}))
-            for row in page["items"]:
-                if row["id"] in wanted:
-                    found[row["id"]] = row
-            cursor = page["next_after"]
-            if cursor is None:
-                break
+    return wanted
+
+
+def _waiting(tool, wanted):
+    after, last = "", max(wanted, default="")
+    while after < last:
+        page = tool("pending", details=True, **({"after": after} if after else {}))
+        cursor = page["next_after"]
+        if cursor is not None:
             check(page["items"] and cursor == page["items"][-1]["id"] and cursor > after,
                   "invalid cursor")
-            after = cursor
+        # The cursor is a job ID. The caller can settle the last row of a
+        # page before we ask for the next one.
+        for row in page["items"]:
+            key = row["id"]
+            if key in wanted:
+                check(row["request"] == wanted[key], "receipt mismatch")
+                check(row["state"] == "waiting", "unexpected pending state")
+                yield row
+        if cursor is None:
+            return
+        after = cursor
 
-    # A job can finish between submission and recovery. Its receipt may still
-    # say "waiting". Recover every missing ID, then restore the caller's order.
+
+def waiting(tool, receipts):
+    """Yield only matching pending jobs, in ID order. A read does not claim a job."""
+    return _waiting(tool, _requests(receipts))
+
+
+def selected(tool, receipts, *, paged=False):
+    """Return every requested job, including terminal jobs, in receipt order."""
+    wanted = _requests(receipts)
+    found = {r["id"]: r for r in _waiting(tool, wanted)} if paged else {}
+
     rows = []
     for key, request in wanted.items():
         row = found.get(key)
         if row is None:
             row = tool("show", id=key)
-        check((row["id"], row["request"]) == (key, request), "receipt mismatch")
+            check((row["id"], row["request"]) == (key, request), "receipt mismatch")
         rows.append(row)
     return rows
 

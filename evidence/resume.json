@@ -1,0 +1,208 @@
+{
+  "driver": "examples/resume.py",
+  "platform": [
+    "Darwin",
+    "arm64"
+  ],
+  "binary_sha256": {
+    "mica": "33a0dd7869c56a126b7b47ba9be58bfcb7929f7d5f37c3496c6b25e8d2833e3e",
+    "control": "bc55e91972d0d66e92a323efa7e0478b09f9253c5467a879d83d956e3b00eb5d"
+  },
+  "jobs": 100,
+  "first_commits": 37,
+  "distinct_answers": 100,
+  "answers_sha256": "8e0c8550db04e31627ca2e0972a39f5d6a155a71e2774743b821e68c3a5382f9",
+  "scope": "Single caller, clean restarts. Select includes client file reads and any MCP startup. Finish includes selection, simulated calls, replies and close. Both exclude Python startup, setup and verification. MCP bytes count tool requests and responses. File sizes are logical bytes, not physical I/O.",
+  "orders": [
+    [
+      "snapshot",
+      "recompute",
+      "by_id",
+      "pending"
+    ],
+    [
+      "recompute",
+      "by_id",
+      "pending",
+      "snapshot"
+    ],
+    [
+      "by_id",
+      "pending",
+      "snapshot",
+      "recompute"
+    ],
+    [
+      "pending",
+      "snapshot",
+      "recompute",
+      "by_id"
+    ]
+  ],
+  "methods": {
+    "snapshot": {
+      "counts": {
+        "summary_bytes": 14032,
+        "file_read_bytes": 31625,
+        "mcp_reads": 0,
+        "mcp_read_bytes": 0,
+        "mcp_reply_bytes": 0,
+        "simulated_calls": 63,
+        "repeated_calls": 0,
+        "new_commits": 63,
+        "duplicate_commits": 0,
+        "log_at_37": 4342,
+        "log_appended": 7408
+      },
+      "runs": [
+        {
+          "select_ms": 0.385,
+          "finish_ms": 2.975,
+          "store_at_37": 27283,
+          "store_at_100": 27283
+        },
+        {
+          "select_ms": 0.383,
+          "finish_ms": 4.747,
+          "store_at_37": 27283,
+          "store_at_100": 27283
+        },
+        {
+          "select_ms": 0.398,
+          "finish_ms": 3.265,
+          "store_at_37": 27283,
+          "store_at_100": 27283
+        },
+        {
+          "select_ms": 0.37,
+          "finish_ms": 3.351,
+          "store_at_37": 27283,
+          "store_at_100": 27283
+        }
+      ]
+    },
+    "recompute": {
+      "counts": {
+        "summary_bytes": 22282,
+        "file_read_bytes": 9301,
+        "mcp_reads": 100,
+        "mcp_read_bytes": 68353,
+        "mcp_reply_bytes": 43787,
+        "simulated_calls": 100,
+        "repeated_calls": 37,
+        "new_commits": 63,
+        "duplicate_commits": 0,
+        "log_at_37": 0,
+        "log_appended": 0
+      },
+      "runs": [
+        {
+          "select_ms": 14.07,
+          "finish_ms": 41.122,
+          "store_at_37": 90112,
+          "store_at_100": 98304
+        },
+        {
+          "select_ms": 13.361,
+          "finish_ms": 41.673,
+          "store_at_37": 90112,
+          "store_at_100": 102400
+        },
+        {
+          "select_ms": 15.925,
+          "finish_ms": 46.888,
+          "store_at_37": 90112,
+          "store_at_100": 98304
+        },
+        {
+          "select_ms": 15.83,
+          "finish_ms": 45.221,
+          "store_at_37": 94208,
+          "store_at_100": 98304
+        }
+      ]
+    },
+    "by_id": {
+      "counts": {
+        "summary_bytes": 14032,
+        "file_read_bytes": 9301,
+        "mcp_reads": 100,
+        "mcp_read_bytes": 68353,
+        "mcp_reply_bytes": 27568,
+        "simulated_calls": 63,
+        "repeated_calls": 0,
+        "new_commits": 63,
+        "duplicate_commits": 0,
+        "log_at_37": 0,
+        "log_appended": 0
+      },
+      "runs": [
+        {
+          "select_ms": 16.075,
+          "finish_ms": 46.241,
+          "store_at_37": 90112,
+          "store_at_100": 94208
+        },
+        {
+          "select_ms": 15.892,
+          "finish_ms": 43.324,
+          "store_at_37": 90112,
+          "store_at_100": 106496
+        },
+        {
+          "select_ms": 13.577,
+          "finish_ms": 43.623,
+          "store_at_37": 90112,
+          "store_at_100": 102400
+        },
+        {
+          "select_ms": 13.59,
+          "finish_ms": 42.928,
+          "store_at_37": 94208,
+          "store_at_100": 98304
+        }
+      ]
+    },
+    "pending": {
+      "counts": {
+        "summary_bytes": 14032,
+        "file_read_bytes": 9301,
+        "mcp_reads": 2,
+        "mcp_read_bytes": 29189,
+        "mcp_reply_bytes": 27430,
+        "simulated_calls": 63,
+        "repeated_calls": 0,
+        "new_commits": 63,
+        "duplicate_commits": 0,
+        "log_at_37": 0,
+        "log_appended": 0
+      },
+      "runs": [
+        {
+          "select_ms": 10.669,
+          "finish_ms": 39.364,
+          "store_at_37": 90112,
+          "store_at_100": 98304
+        },
+        {
+          "select_ms": 10.953,
+          "finish_ms": 44.076,
+          "store_at_37": 94208,
+          "store_at_100": 94208
+        },
+        {
+          "select_ms": 11.071,
+          "finish_ms": 43.794,
+          "store_at_37": 94208,
+          "store_at_100": 98304
+        },
+        {
+          "select_ms": 10.726,
+          "finish_ms": 42.961,
+          "store_at_37": 94208,
+          "store_at_100": 98304
+        }
+      ]
+    }
+  }
+}

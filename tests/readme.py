@@ -240,6 +240,31 @@ class Walkthrough(unittest.TestCase):
         self.assertEqual(len(cells.findall("{*}circle")), 63)
         self.assertEqual(len(cells), 100)
 
+    def test_recorded_resume(self):
+        record = json.loads(read("evidence/resume.json"))
+        self.assertEqual((record["jobs"], record["first_commits"], record["distinct_answers"]),
+                         (100, 37, 100))
+        methods = record["methods"]
+        pages = methods["pending"]["counts"]
+        direct = methods["by_id"]["counts"]
+        self.assertEqual((pages["mcp_reads"], direct["mcp_reads"]), (2, 100))
+        saving = 100 * (1 - pages["mcp_read_bytes"] / direct["mcp_read_bytes"])
+        for name in DOCUMENTS[:2]:
+            doc = read(name)
+            self.assertIn(f'python3 {record["driver"]}', doc)
+            self.assertIn('for row in waiting(client.tool, receipts):', doc)
+            self.assertIn(f"{saving:.1f}%", doc)
+            for mode, result in methods.items():
+                c, runs = result["counts"], result["runs"]
+                self.assertEqual(len(runs), 4)
+                self.assertEqual((c["new_commits"], c["duplicate_commits"]), (63, 0))
+                self.assertEqual(c["repeated_calls"], 37 if mode == "recompute" else 0)
+                self.assertEqual(c["simulated_calls"], 63 + c["repeated_calls"])
+                cells = [f"{c[k]:,}" for k in ("simulated_calls", "repeated_calls", "summary_bytes",
+                                              "mcp_reads", "mcp_read_bytes")]
+                cells += [f"{median(r[k] for r in runs):.2f} ms" for k in ("select_ms", "finish_ms")]
+                self.assertIn("| " + " | ".join(cells) + " |", doc)
+
     def test_recorded_pair(self):
         data = json.loads(read("evidence/paired.json"))
         orders = data["subsequent_orders"]
