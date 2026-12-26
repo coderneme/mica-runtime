@@ -238,6 +238,39 @@ class Acceptance(unittest.TestCase):
         self.assertIn("row 7", json.loads(result.stderr)["error"])
         self.assertFalse((home / "jobs.sqlite").exists())
 
+    def test_named_count(self):
+        from reuse import describe
+
+        path = ROOT / "examples/publish.mica"
+        top = ROOT / "examples/skipped.mica"
+        raw = (ROOT / "examples/six.jsonl").read_bytes()
+        (self.inputs / "first.jsonl").write_bytes(raw)
+        (self.inputs / "second.jsonl").write_bytes(raw.replace(b"publish", b"preview"))
+        self.assertEqual(self.cli("check", path), dict(
+            count_by="signature", only_key="publish", limit=1, wait=False,
+            equals=dict(field="status", value="skipped")))
+        s = json.loads(sp.check_output([*self.args, "run", top], input=raw * 2))
+        self.assertEqual(describe(s), "Check auth, build, cart, docs, login "
+                         "(showing 5 of 6 groups and 10 of 12 matches)")
+        src = path.read_text().replace("return report(run, hits)",
+                                       "reply = await llm.analyze(hits)\nreturn report(run, hits, reply)")
+        jobs = [dict(id="yes", input="first.jsonl"), dict(id="no", input="second.jsonl")]
+        client = MCP(self.args)
+        try:
+            tickets = client.tool("batch", jobs=jobs, workers=1, script=src)["items"]
+            self.assertEqual([t["state"] for t in tickets], ["waiting", "done"])
+        finally:
+            client.close()
+        for job, ticket, data in zip(jobs, tickets, (raw, raw.replace(b"publish", b"preview")), strict=True):
+            stored = self.cli("show", job["id"])
+            self.assertEqual(stored["request"], ticket["request"])
+            result = sp.check_output([*self.args, "run", path], input=data)
+            self.assertEqual(stored["summary"], json.loads(result))
+        self.assertEqual(self.cli("pending")["items"], [dict(id="yes", request=tickets[0]["request"])])
+        for first in (True, False):
+            out = self.cli("resolve", "yes", tickets[0]["request"], "Check publish")
+            self.assertEqual(out["committed"], first)
+
     def test_text_selection(self):
         path = ROOT / "examples/skipped.mica"
         src = path.read_text()

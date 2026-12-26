@@ -1,0 +1,77 @@
+{
+  "driver": "examples/omitted.py",
+  "version": "mica 0.15.0",
+  "binary_sha256": "316fda112bb2821bbeb96935fb4ceb0dc849396f26950cfe7040c0e2fe08f2e8",
+  "platform": [
+    "Darwin",
+    "arm64"
+  ],
+  "python": "3.14.4",
+  "reports": 100,
+  "rows": 1575,
+  "target_events": 60,
+  "target_reports": 40,
+  "results": {
+    "top5": {
+      "unknown": 54,
+      "wrong_if_zero": 24,
+      "waiting": 94,
+      "waiting_bytes": 23284,
+      "summary_bytes": 24052,
+      "extra_bytes_if_stored": 2171,
+      "batch": {
+        "wall_ms": 35.865,
+        "cpu_ms": 32.912,
+        "batch_peak_rss_mib": 4.719
+      }
+    },
+    "top20": {
+      "unknown": 14,
+      "wrong_if_zero": 8,
+      "waiting": 94,
+      "waiting_bytes": 37732,
+      "summary_bytes": 38500,
+      "extra_bytes_if_stored": 546,
+      "batch": {
+        "wall_ms": 44.264,
+        "cpu_ms": 31.816,
+        "batch_peak_rss_mib": 4.688
+      }
+    },
+    "by_name": {
+      "unknown": 0,
+      "wrong_if_zero": 0,
+      "waiting": 80,
+      "waiting_bytes": 13576,
+      "summary_bytes": 16166,
+      "extra_bytes_if_stored": 0,
+      "batch": {
+        "wall_ms": 57.05,
+        "cpu_ms": 31.925,
+        "batch_peak_rss_mib": 4.578
+      }
+    },
+    "exact": {
+      "unknown": 0,
+      "wrong_if_zero": 0,
+      "waiting": 40,
+      "waiting_bytes": 7112,
+      "summary_bytes": 16146,
+      "extra_bytes_if_stored": 0,
+      "batch": {
+        "wall_ms": 47.14,
+        "cpu_ms": 31.296,
+        "batch_peak_rss_mib": 4.562
+      },
+      "restart": {
+        "preserved": 37,
+        "replayed": 40,
+        "distinct_replies": 40,
+        "verified": 100,
+        "new_commits": 3,
+        "duplicate_commits": 0
+      }
+    }
+  },
+  "scope": "100 synthetic jobs per method. Each script waits on a nonzero match. Compare with a direct Python count. Unknown means absent from a partial list. Count compact summary bytes. Extra fields simulated only on partial lists. One batch process per method with four slots, excluding MCP and verification. Only the exact case replays local answers. No model calls."
+}

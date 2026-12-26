@@ -240,6 +240,28 @@ class Walkthrough(unittest.TestCase):
         self.assertEqual(len(cells.findall("{*}circle")), 63)
         self.assertEqual(len(cells), 100)
 
+    def test_recorded_omissions(self):
+        data = json.loads(read("evidence/omitted.json"))
+        self.assertEqual((data["reports"], data["rows"], data["target_reports"],
+                          data["target_events"]), (100, 1575, 40, 60))
+        cases = data["results"]
+        self.assertEqual(cases["top5"]["extra_bytes_if_stored"], 2171)
+        self.assertEqual((cases["top5"]["wrong_if_zero"], cases["top20"]["wrong_if_zero"]),
+                         (24, 8))
+        exact = cases["exact"]
+        self.assertEqual((exact["waiting"], exact["wrong_if_zero"], exact["unknown"]), (40, 0, 0))
+        self.assertEqual(exact["restart"], dict(preserved=37, new_commits=3, replayed=40,
+                                               verified=100, distinct_replies=40, duplicate_commits=0))
+        for name in DOCUMENTS[:2]:
+            doc = read(name)
+            self.assertIn(read("examples/publish.mica"), doc)
+            self.assertIn(f'python3 {data["driver"]}', doc)
+            self.assertIn(f'{exact["batch"]["batch_peak_rss_mib"]:.3f} MiB', doc)
+            self.assertIn("2,171", doc)
+            for r in cases.values():
+                self.assertIn(f'| {r["unknown"]} | {r["wrong_if_zero"]} | {r["waiting"]} | '
+                              f'{r["summary_bytes"]:,} | {r["waiting_bytes"]:,} |', doc)
+
     def test_recorded_equality(self):
         data = json.loads(read("evidence/equality.json"))
         case = data["many"]

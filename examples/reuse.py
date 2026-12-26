@@ -18,7 +18,13 @@ from streaks import reports
 
 
 def describe(summary):
-    return "Check " + ", ".join(g["key"] for g in summary["top"])
+    top = summary["top"]
+    text = "Check " + ", ".join(g["key"] for g in top)
+    if len(top) < summary["groups"]:
+        visible = sum(g["count"] for g in top)
+        text += (f' (showing {len(top)} of {summary["groups"]} groups'
+                 f' and {visible} of {summary["matched"]} matches)')
+    return text
 
 
 def direct(row):

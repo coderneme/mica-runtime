@@ -1,5 +1,5 @@
 //! Only the operator supplies the data directory. Scripts get a logical run.
-use crate::plan::{Order, Plan, Query, Ranking};
+use crate::plan::{valid_key, Order, Plan, Query, Ranking};
 mod records;
 use anyhow::{ensure, Context, Result};
 use hashbrown::HashMap;
@@ -193,12 +193,6 @@ impl Input {
             },
         }
     }
-}
-
-fn valid_key(name: &str) -> bool {
-    !name.trim().is_empty()
-        && name.len() <= crate::plan::TEXT_LIMIT
-        && !name.chars().any(char::is_control)
 }
 
 type Groups<T> = HashMap<String, T, std::hash::RandomState>;

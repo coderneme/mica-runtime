@@ -90,7 +90,8 @@ pub(super) fn fold(
             .deserialize_map(cols)
             .with_context(|| format!("invalid record at row {n}"))?;
         de.end().with_context(|| format!("extra data at row {n}"))?;
-        if keep {
+        // Select before grouping so a rare key can never lose a top-K tie.
+        if keep && cols.only_key.as_ref().is_none_or(|wanted| key == *wanted) {
             *entry(&mut counts, key) += 1;
             matched += 1;
             ensure!(
@@ -177,6 +178,54 @@ mod tests {
         ] {
             let err = run(src, &format!("{data}\n{bad}")).unwrap_err();
             assert!(err.to_string().contains("row 6"), "{bad}");
+        }
+    }
+
+    #[test]
+    fn count_value_before_ranking() {
+        let src = include_str!("../../examples/publish.mica");
+        let data = include_str!("../../examples/six.jsonl");
+        let plain = include_str!("../../examples/skipped.mica");
+        let other = data.replace("publish", "preview");
+        assert_eq!(run(plain, data).unwrap(), run(plain, &other).unwrap());
+        let both = format!("{data}{data}");
+        let s = run(src, &both).unwrap();
+        assert_eq!(
+            s,
+            serde_json::json!({"rows":12, "matched":2, "groups":1,
+            "input_bytes":both.len(), "top":[{"key":"publish","count":2}],
+            "count_by":"signature","only_key":"publish","equals":{"field":"status","value":"skipped"}})
+        );
+        let none = run(src, &other).unwrap();
+        assert_eq!(none["only_key"], "publish");
+        assert_eq!(none["matched"], 0);
+        assert_eq!(none["groups"], 0);
+        assert_eq!(none["top"], serde_json::json!([]));
+
+        let css = SCRIPT.replace(
+            "count_by(large, .extension, 3)",
+            r#"count_value(large, .extension, "css")"#,
+        );
+        assert_eq!(
+            run(&css, include_str!("../../examples/files.jsonl")).unwrap()["matched"],
+            1
+        );
+        let same = src.replace(r#".signature, "publish""#, r#".status, "skipped""#);
+        assert_eq!(run(&same, data).unwrap()["matched"], 6);
+        let unfiltered =
+            "r = jsonl.read(run)\nx = jsonl.count_value(r, .k, \"a, 跳\")\nreturn report(run, x)";
+        assert_eq!(
+            run(unfiltered, r#"{"k":"a, \u8df3"}"#).unwrap()["matched"],
+            1
+        );
+        for invalid in [
+            r#"{"status":"passed","signature":false}"#,
+            r#"{"status":"passed","signature":" "}"#,
+            r#"{"status":"passed"}"#,
+            r#"{"signature":"other","status":0}"#,
+            r#"{"signature":"other","signature":"publish","status":"skipped"}"#,
+        ] {
+            assert!(run(src, invalid).is_err(), "{invalid}");
         }
     }
 

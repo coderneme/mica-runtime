@@ -6,7 +6,7 @@
 
 **Mica** runs typed scripts over JSON Lines. Read a stream once, print a small result or save it for later. If a decision needs a person or a model, the process can exit while the job waits. A later process can pick up the reply.
 
-**v0.14.0** · Experimental · Rust · Local CLI and MCP over stdio · No API key required
+**v0.15.0** · Experimental · Rust · Local CLI and MCP over stdio · No API key required
 
 Which file extensions account for the most build outputs of at least 1 KiB? This is the entire [program](examples/files.mica).
 
@@ -17,7 +17,7 @@ counts = jsonl.count_by(large, .extension, 3)
 return report(run, counts)
 ```
 
-The [six files](examples/files.jsonl) give **js × 2, css × 1, map × 1**. You can ask the same question about a different dataset by changing the selectors in the script. Mica currently supports flat records, one optional integer or text filter, grouped counts and one optional wait. The [CI examples](#triage-your-first-run) add specialized rankings.
+The [six files](examples/files.jsonl) give **js × 2, css × 1, map × 1**. You can ask the same question about a different dataset by changing the selectors in the script. Mica currently supports flat records, one optional integer or text filter, grouped or exact counts and one optional wait. The [CI examples](#triage-your-first-run) add specialized rankings.
 
 ## Quickstart
 
@@ -69,6 +69,28 @@ mica_files run examples/skipped.mica < examples/ci.jsonl
 The [sample](examples/ci.jsonl) has one skip, `e2e`. Try the same question on the build inventory. Select `.extension, "js"` and group by `.path` to get `app.js` and `vendor.js`, once each.
 
 `jsonl.equals` takes a JSON string of up to 128 UTF-8 bytes after decoding. It compares the decoded text exactly, including case and spaces. An empty string is valid. The same text field can also serve as a grouping key if every value meets the key rules. The summary keeps the field and the value in `equals` so a later reader knows what matched.
+
+### Was `publish` skipped?
+
+Six [test names](examples/six.jsonl) tie for five places. The list ends with `login`. Swapping the sixth name from `publish` to `preview` leaves the entire summary unchanged. A missing name in a partial ranking can mean **unknown**.
+
+For `jsonl.count_by`, subtract the length of `top` from `groups` to count the missing groups. Subtract the sum of the counts in `top` from `matched` to count the omitted rows. The [client](examples/reuse.py) shows the coverage when the list is partial. The missing names require the input.
+
+For a known key, [count that value](examples/publish.mica) before ranking can hide it.
+
+```text
+rows = jsonl.read(run)
+skipped = jsonl.equals(rows, .status, "skipped")
+hits = jsonl.count_value(skipped, .signature, "publish")
+return report(run, hits)
+```
+
+```sh
+mica_files run examples/skipped.mica < examples/six.jsonl
+mica_files run examples/publish.mica < examples/six.jsonl
+```
+
+The second result has `only_key: "publish"`, `matched: 1` and one group. On a miss the summary keeps `only_key`, with zero matches, zero groups and an empty `top`. With `await`, only a match for that key triggers a wait. The key must be a JSON string that meets the grouping rules above. For the build inventory, `jsonl.count_value(large, .extension, "css")` counts the one CSS file that reached 1 KiB.
 
 ### One script, several files
 
@@ -423,6 +445,21 @@ In the v0.3.1 [regression test](src/protocol.rs), three clients stop in the midd
 
 ## Benchmarks
 
+### When does a ranking miss a decision?
+
+We wanted a reply only when `publish` was skipped. A direct Python count found **60 occurrences in 40 of 100 synthetic reports**. The [driver](examples/omitted.py) varied the other names, repetitions and the history of `publish`. Each script ran with one `await`. The wait count comes from stored jobs. The two preceding columns compare ways to read their summaries.
+
+| v0.15.0 · 1,575 rows | Uncertain | Wrong if read as zero | Waiting | All summary bytes | Waiting summary bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Top 5 skipped names | 54 | 24 | 94 | 24,052 | 23,284 |
+| Top 20 skipped names | 14 | 8 | 94 | 38,500 | 37,732 |
+| Select `publish`, group by status | 0 | 0 | 80 | 16,166 | 13,576 |
+| Select skips, count `publish` | 0 | 0 | 40 | 16,146 | 7,112 |
+
+All three possible statuses fit in the third script's top three. It answered the question exactly, but a pass alone still triggered a wait. The fourth script waited on precisely the 40 target reports. After a clean exit, 37 replies were preserved, three newly committed and none duplicated. Reporting omitted groups and rows as two extra JSON fields on partial top-five summaries would have added 2,171 bytes.
+
+[Recorded results](evidence/omitted.json) cover one four-slot batch per method on macOS arm64. The exact batch peaked at 4.562 MiB RSS. Byte totals cover compact summaries. Only the exact run received replies, all local. No model was called. After the release build run `python3 examples/omitted.py`.
+
 ### What can a text filter find?
 
 **15 of 100 synthetic reports had skips and no failures.** Another 24 had failures and no skips, 60 had both and one had neither. The [fixture generator](examples/streaks.py) enumerates ten histories each for two tests. These counts describe the test cases. A script that waited on skips left 75 jobs for review. After a clean exit, 37 replies were preserved and 38 were newly committed. None committed twice.
@@ -723,7 +760,7 @@ sh scripts/verify.sh source
 
 For extended measurement reports, the local runner takes `--extended source NEW_REPORT_DIR`. The [strict Linux runner](scripts/cloud.sh) takes `--extended NEW_REPORT_DIR source`. Both require the explicit flag before a report directory. The Linux runner requires Unix socket support, records the host and checksums, and [checks the measurements](scripts/summarize.py) against the executable. A daily pass provides no evidence for these trials.
 
-| Platform | Evidence available for v0.14.0 |
+| Platform | Evidence available for v0.15.0 |
 | --- | --- |
 | macOS arm64 · Rust 1.92 | Daily CLI, stdio and clean restart verified. Extended checks have not been repeated for this version. |
 | Linux x86_64 · musl | Native Linux and cloud verification are pending. |
@@ -807,7 +844,7 @@ To preview reclamation, run `mica_demo prune-input ci.jsonl` after every job usi
 
 [Inspect the storage code](src/storage.rs) · [Run the failure tests](tests/storage.py) · [Replay a full database](scripts/storage_trial.py)
 
-**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with a stored job command in v0.14.0 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.14.0 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
+**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with a stored job command in v0.15.0 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.15.0 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
 
 ## Roadmap
 

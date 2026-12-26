@@ -1,0 +1,4 @@
+rows = jsonl.read(run)
+skipped = jsonl.equals(rows, .status, "skipped")
+hits = jsonl.count_value(skipped, .signature, "publish")
+return report(run, hits)
