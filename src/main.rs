@@ -5,7 +5,7 @@ mod storage;
 mod store;
 mod stream;
 use anyhow::{ensure, Context, Result};
-use clap::{Parser, Subcommand};
+use clap::{Args, Parser, Subcommand};
 use serde_json::{json, Value};
 use std::{
     fs,
@@ -30,13 +30,34 @@ struct Cli {
     #[command(subcommand)]
     command: Command,
 }
+#[derive(Args)]
+#[group(required = true, multiple = false)]
+struct Script {
+    /// Path to a Mica script.
+    script: Option<PathBuf>,
+    /// Pass Mica source as one argument (up to 4096 UTF-8 bytes). Arguments may be visible.
+    #[arg(short = 'e', long)]
+    code: Option<String>,
+}
+
+impl Script {
+    fn compile(self) -> Result<plan::Plan> {
+        let code = match self.script {
+            Some(path) => file(&path, plan::LIMIT)?,
+            None => self.code.context("missing script")?,
+        };
+        plan::compile(&code)
+    }
+}
+
 #[derive(Subcommand)]
 enum Command {
-    /// Type-check a .mica source file and show its execution plan.
-    Check { script: PathBuf },
+    /// Type-check a Mica script and show its execution plan.
+    Check(Script),
     /// Print a summary from stdin or process a manifest. No await or job history.
     Run {
-        script: PathBuf,
+        #[command(flatten)]
+        script: Script,
         /// Read 1-100 {id,input} jobs under HOME/inputs instead of stdin.
         #[arg(long)]
         manifest: Option<PathBuf>,
@@ -139,11 +160,9 @@ fn run() -> Result<Option<Value>> {
     let wait = std::time::Duration::from_millis(cli.slot_wait_ms);
     let command = match cli.command {
         Command::Stored(command) => command,
-        Command::Check { script } => {
-            return Ok(Some(json!(plan::compile(&file(&script, plan::LIMIT)?)?)));
-        }
+        Command::Check(script) => return Ok(Some(json!(script.compile()?))),
         Command::Run { script, manifest } => {
-            let plan = plan::compile(&file(&script, plan::LIMIT)?)?;
+            let plan = script.compile()?;
             ensure!(
                 !plan.wait,
                 "run cannot wait for a reply. Use submit for scripts with await"

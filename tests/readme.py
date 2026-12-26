@@ -285,15 +285,25 @@ class Walkthrough(unittest.TestCase):
         data = json.loads(read("evidence/filters.json"))
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(report(Path(tmp)), data)
+            self.assertEqual({p.name for p in Path(tmp).iterdir()}, {f".scan-{i}.lock" for i in range(4)})
+            script = Path(tmp) / "filter.mica"
+            for case in data["cases"]:
+                script.write_text(case["script"])
+                plan = sp.check_output([BIN, "check", "--code", case["script"]])
+                self.assertEqual(plan, sp.check_output([BIN, "check", script]))
             example = ROOT / "examples/slow-checks.mica"
             raw = (ROOT / "examples/usage.jsonl").read_bytes()
             output = sp.check_output([BIN, "--home", tmp, "run", example], input=raw)
             self.assertEqual(json.loads(output), data["cases"][1]["both"])
+            inline = [BIN, "--home", tmp, "run", "-e", example.read_text().strip()]
+            self.assertEqual(sp.check_output(inline, input=raw), output)
         counts = [(r["equals_only"], r["at_least_only"], r["both"]["matched"]) for r in data["cases"]]
         self.assertEqual(counts, [(2, 2, 1), (4, 5, 3), (4, 4, 3)])
         for name in DOCUMENTS[:2]:
             doc = read(name)
-            self.assertIn(example.read_text().strip(), doc)
+            self.assertIn(f"query='{example.read_text().strip()}'", doc)
+            self.assertIn('mica check --code "$query"', doc)
+            self.assertIn('run -e "$query" < examples/usage.jsonl', doc)
             self.assertIn("python3 examples/filters.py", doc)
             for a, b, c in counts:
                 self.assertIn(f"| {a} | {b} | {c} |", doc)
@@ -403,20 +413,26 @@ return report(run, totals)"""
                     self.assertEqual(expected, record["expected"])
                     script.write_text(program)
                     out = sp.check_output([BIN, "--home", tmp, "run", script], input=raw)
+                    inline = sp.check_output([BIN, "--home", tmp, "run", "-e", program], input=raw)
+                    self.assertEqual(inline, out)
                     self.assertEqual(len(out), record["stdout_bytes"])
                     summary = json.loads(out)
                     self.assertEqual(summary, record["summary"])
                     self.assertEqual({k:summary[k] for k in expected}, expected)
-        current = json.loads(read("evidence/tasks-0.17.json"))
-        self.assertEqual(current["questions_sha256"], data["questions_sha256"])
-        self.assertEqual([(r["id"], r["stdout_bytes"]) for r in current["results"]],
-                         [(r["id"], r["stdout_bytes"]) for r in results])
-        self.assertEqual(current["model_calls"], 0)
-        self.assertEqual(current["run_wall_median_ms"], round(median(r["wall_ms"] for r in current["results"]), 3))
-        self.assertEqual(current["max_run_rss_mib"], max(r["peak_rss_mib"] for r in current["results"]))
-        times = [r["wall_ms"] for r in current["version_controls"]]
-        self.assertEqual((len(times), sum(t > 5 for t in times)), (8, 1))
-        self.assertEqual(current["version_wall_median_ms"], median(times))
+        saved = [json.loads(read(f"evidence/tasks-{version}.json")) for version in ("0.17", "0.18")]
+        self.assertEqual(saved[1]["invocation"], "run -e")
+        for run in saved:
+            self.assertEqual(run["questions_sha256"], data["questions_sha256"])
+            self.assertEqual([(r["id"], r["stdout_bytes"]) for r in run["results"]],
+                             [(r["id"], r["stdout_bytes"]) for r in results])
+            self.assertEqual(run["model_calls"], 0)
+            self.assertIsNone(run["first_try_accuracy"])
+            self.assertIsNone(run["generation_tokens"])
+            self.assertEqual(run["run_wall_median_ms"], round(median(r["wall_ms"] for r in run["results"]), 3))
+            self.assertEqual(run["max_run_rss_mib"], max(r["peak_rss_mib"] for r in run["results"]))
+            times = [r["wall_ms"] for r in run["version_controls"]]
+            self.assertEqual((len(times), sum(t > 5 for t in times)), (8, 1))
+            self.assertEqual(run["version_wall_median_ms"], median(times))
         for name in DOCUMENTS[:2]:
             doc = read(name)
             self.assertIn(read("examples/size.mica").strip(), doc)
@@ -425,10 +441,12 @@ return report(run, totals)"""
             self.assertIn(f'{data["run_wall_median_ms"]:.2f} ms', doc)
             self.assertIn(f'{data["version_wall_median_ms"]:.3f} ms', doc)
             self.assertIn(f'{data["max_run_rss_mib"]:.3f} MiB', doc)
-            self.assertIn(f'{current["run_wall_median_ms"]:.3f} ms', doc)
-            self.assertIn(f'{current["version_wall_median_ms"]:.3f} ms', doc)
-            self.assertIn(f'{max(times):.3f} ms', doc)
-            self.assertIn(f'{current["max_run_rss_mib"]:.3f} MiB', doc)
+            self.assertIn("python3 examples/tasks.py --inline", doc)
+            for run in saved:
+                row = (f'| {run["version_wall_median_ms"]} ms | {run["run_wall_median_ms"]:.3f} ms '
+                       f'| {run["max_run_rss_mib"]:.3f} MiB |')
+                self.assertIn(row, doc)
+                self.assertIn(f'{max(r["wall_ms"] for r in run["version_controls"]):.3f} ms', doc)
 
     def test_script_contrasts(self):
         from collections import Counter

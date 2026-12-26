@@ -4,7 +4,7 @@
 
 Give Mica a stream of JSON objects and a few lines of typed code. It checks the script, reads the input once and prints a compact answer. A job that needs a later decision can save its progress and release its worker.
 
-**v0.17.0** · Experimental · Rust · Local CLI and MCP over stdio · No API key required
+**v0.18.0** · Experimental · Rust · Local CLI and MCP over stdio · No API key required
 
 **Which file type takes up the most space?** The [build inventory](examples/files.jsonl) has more JavaScript files than source maps. Now sum the bytes for files of at least 1 KiB. Here is the entire [script](examples/size.mica).
 
@@ -71,17 +71,19 @@ Look for `"state":"done"` and `summary.top`. The [reader](src/stream/records.rs)
 
 In the [tool log](examples/usage.jsonl), four rows belong to the check stage and five lasted at least 50 ms. Only **three** meet both conditions. This [five-line script](examples/slow-checks.mica) reads the eight rows once.
 
-```text
-rows = jsonl.read(run)
+**Skip the script file for a one-off query.** Pass the entire Mica program as one argument with `-e` or `--code`. Keep the line breaks. Standard input carries the JSONL data.
+
+```sh
+query='rows = jsonl.read(run)
 checks = jsonl.equals(rows, .stage, "check")
 slow = jsonl.at_least(checks, .duration_ms, 50)
 tools = jsonl.count_by(slow, .tool, 5)
-return report(run, tools)
+return report(run, tools)'
+./target/release/mica check --code "$query"
+./target/release/mica --home "$FILES_HOME" run -e "$query" < examples/usage.jsonl
 ```
 
-```sh
-./target/release/mica --home "$FILES_HOME" run examples/slow-checks.mica < examples/usage.jsonl
-```
+Already have the file? `./target/release/mica --home "$FILES_HOME" run examples/slow-checks.mica < examples/usage.jsonl` prints the same JSON. Choose one source. Both forms use the same checker and the same 4,096-byte UTF-8 limit. Arguments may appear in shell history or process listings. Use a file for private scripts. The `--script` option on `submit` and `batch` still takes a path.
 
 `format, lint`, `lint` and `test` appear once each. Change the count to `jsonl.sum_by(slow, .tool, .units, 5)` to add units. Both conditions also work with `count_value`.
 
@@ -93,7 +95,7 @@ The [reader](src/stream/records.rs) checks every selected column, even when the 
 | Check stage events of at least 50 ms | 4 | 5 | 3 |
 | Failed tests of at least 100 ms | 4 | 4 | 3 |
 
-Run `python3 examples/filters.py` to [compare both orders with Python](examples/filters.py). The test input adds one passing 9,000 ms attempt to [ci.jsonl](examples/ci.jsonl). The [three comparisons](evidence/filters.json) are separate from the 30 practice questions.
+Run `python3 examples/filters.py` to [compare both orders with Python](examples/filters.py). The test input adds one passing 9,000 ms attempt to [ci.jsonl](examples/ci.jsonl). The [three comparisons](evidence/filters.json) are separate from the 30 practice questions. Four variants on each input now pass the source directly, removing 12 writes to one temporary script file.
 
 **Already inside Python?** Keep the [function](examples/count_filtered.py) in that process for these inputs. If each query starts a command, [compare the two launch costs](#one-command-or-a-function-call).
 
@@ -568,8 +570,11 @@ The [30 questions](examples/tasks.json) cover build artifacts, synthetic CI tool
 | --- | ---: | ---: | ---: |
 | [v0.16.0](evidence/tasks.json) | 4.835 ms | 4.99 ms | 2.578 MiB |
 | [v0.17.0](evidence/tasks-0.17.json) | 3.809 ms | 4.031 ms | 2.500 MiB |
+| [v0.18.0 · `run -e`](evidence/tasks-0.18.json) | 4.6555 ms | 4.881 ms | 2.531 MiB |
 
-Each script ran once in a fresh process and home with Rust 1.92. The files contain 3–11 rows. The timer includes startup, output and normal exit. It excludes input preparation, Python and verification. One v0.17.0 startup control took **5.266 ms**. The runs took place at different times, so the medians cannot establish a speedup or guarantee a 5 ms startup. The public scripts have known answers. No model generated them. First-try accuracy, token cost and end-to-end agent speed remain unmeasured.
+Reproduce the last row with `python3 examples/tasks.py --inline`. The [daily check](tests/readme.py) runs all 30 reference scripts both from a file and as a single argument. Every pair produced identical stdout, byte for byte.
+
+Each script ran once per measurement in a fresh process and home with Rust 1.92. Each input has 3–11 rows. Timing includes startup, output and normal exit. It excludes input preparation, writing the script, Python and verification. One startup control exceeded 5 ms in each of v0.17.0 (**5.266 ms**) and v0.18.0 (**6.546 ms**). Nine complete inline commands exceeded 5 ms. Measurements from different times cannot establish a speedup. The public scripts have known answers. No model generated them. First-try accuracy, token cost and end-to-end agent speed remain unmeasured.
 
 ### When can a script get the right answer by accident?
 
@@ -937,7 +942,7 @@ sh scripts/verify.sh source
 
 For extended measurement reports, the local runner takes `--extended source NEW_REPORT_DIR`. The [strict Linux runner](scripts/cloud.sh) takes `--extended NEW_REPORT_DIR source`. Both require the explicit flag before a report directory. The Linux runner requires Unix socket support, records the host and checksums, and [checks the measurements](scripts/summarize.py) against the executable. A daily pass provides no evidence for these trials.
 
-| Platform | Evidence available for v0.17.0 |
+| Platform | Evidence available for v0.18.0 |
 | --- | --- |
 | macOS arm64 · Rust 1.92 | Daily CLI, stdio and clean restart verified. Extended checks have not been repeated for this version. |
 | Linux x86_64 · musl | Native Linux and cloud verification are pending. |
@@ -1021,7 +1026,7 @@ To preview reclamation, run `mica_demo prune-input ci.jsonl` after every job usi
 
 [Inspect the storage code](src/storage.rs) · [Run the failure tests](tests/storage.py) · [Replay a full database](scripts/storage_trial.py)
 
-**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with a stored job command in v0.17.0 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.17.0 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
+**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with a stored job command in v0.18.0 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.18.0 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
 
 ## Roadmap
 

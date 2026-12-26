@@ -1,10 +1,11 @@
 """Exercise both filter orders and each filter alone on three small inputs."""
 import json
 from pathlib import Path
+import subprocess as sp
 import tempfile
 
-from contrasts import EXTRA, extend, run
-from peak_batch import HERE
+from contrasts import EXTRA, extend
+from peak_batch import BIN, HERE
 from tasks import rank
 
 
@@ -27,11 +28,14 @@ def compare(folder, source, text, word, number, lower, key):
         lines.extend([f"out = jsonl.count_by({stream}, .{key}, 5)", "return report(run, out)"])
         return "\n".join(lines) + "\n"
 
-    text_only = run(folder, script(exact), data)
-    number_only = run(folder, script(minimum), data)
+    def run(code):
+        return json.loads(sp.check_output([BIN, "--home", folder, "run", "-e", code], input=data))
+
+    text_only = run(script(exact))
+    number_only = run(script(minimum))
     code = script(exact, minimum)
-    both = run(folder, code, data)
-    reverse = run(folder, script(minimum, exact), data)
+    both = run(code)
+    reverse = run(script(minimum, exact))
     if both != reverse or any(both[k] != v for k, v in expected.items()):
         raise ValueError(f"filter order or Python mismatch on {source}")
     if any(x["top"] == both["top"] for x in (text_only, number_only)):

@@ -1,0 +1,242 @@
+{
+  "version": "mica 0.18.0",
+  "driver": "examples/tasks.py",
+  "platform": "Darwin",
+  "machine": "arm64",
+  "python": "3.14.4",
+  "binary_sha256": "a29737b8a449144a31dec1a84aa36c4599c39d78b48ff3971b78456ad63dbd88",
+  "questions_sha256": "1c9437443f4a5b11db85d75f8d3969d6f7a9d4ad6e173fe43ee5badb15395c23",
+  "reference_passes": 30,
+  "model_calls": 0,
+  "first_try_accuracy": null,
+  "generation_tokens": null,
+  "version_wall_median_ms": 4.6555,
+  "run_wall_median_ms": 4.881,
+  "max_run_rss_mib": 2.531,
+  "version_controls": [
+    {
+      "wall_ms": 6.546,
+      "peak_rss_mib": 2.281,
+      "stdout_bytes": 12
+    },
+    {
+      "wall_ms": 4.908,
+      "peak_rss_mib": 2.281,
+      "stdout_bytes": 12
+    },
+    {
+      "wall_ms": 4.931,
+      "peak_rss_mib": 2.281,
+      "stdout_bytes": 12
+    },
+    {
+      "wall_ms": 4.689,
+      "peak_rss_mib": 2.281,
+      "stdout_bytes": 12
+    },
+    {
+      "wall_ms": 4.622,
+      "peak_rss_mib": 2.281,
+      "stdout_bytes": 12
+    },
+    {
+      "wall_ms": 4.497,
+      "peak_rss_mib": 2.281,
+      "stdout_bytes": 12
+    },
+    {
+      "wall_ms": 4.48,
+      "peak_rss_mib": 2.281,
+      "stdout_bytes": 12
+    },
+    {
+      "wall_ms": 4.537,
+      "peak_rss_mib": 2.281,
+      "stdout_bytes": 12
+    }
+  ],
+  "results": [
+    {
+      "id": "file-size",
+      "wall_ms": 4.798,
+      "peak_rss_mib": 2.484,
+      "stdout_bytes": 213
+    },
+    {
+      "id": "file-grown",
+      "wall_ms": 4.648,
+      "peak_rss_mib": 2.5,
+      "stdout_bytes": 164
+    },
+    {
+      "id": "file-count",
+      "wall_ms": 4.942,
+      "peak_rss_mib": 2.484,
+      "stdout_bytes": 196
+    },
+    {
+      "id": "file-all",
+      "wall_ms": 4.782,
+      "peak_rss_mib": 2.531,
+      "stdout_bytes": 130
+    },
+    {
+      "id": "file-css",
+      "wall_ms": 4.878,
+      "peak_rss_mib": 2.484,
+      "stdout_bytes": 166
+    },
+    {
+      "id": "file-empty",
+      "wall_ms": 4.857,
+      "peak_rss_mib": 2.469,
+      "stdout_bytes": 101
+    },
+    {
+      "id": "file-paths",
+      "wall_ms": 5.07,
+      "peak_rss_mib": 2.484,
+      "stdout_bytes": 195
+    },
+    {
+      "id": "file-filter",
+      "wall_ms": 4.87,
+      "peak_rss_mib": 2.484,
+      "stdout_bytes": 167
+    },
+    {
+      "id": "file-limit",
+      "wall_ms": 4.986,
+      "peak_rss_mib": 2.469,
+      "stdout_bytes": 126
+    },
+    {
+      "id": "file-exact",
+      "wall_ms": 4.92,
+      "peak_rss_mib": 2.484,
+      "stdout_bytes": 175
+    },
+    {
+      "id": "tool-units",
+      "wall_ms": 4.873,
+      "peak_rss_mib": 2.5,
+      "stdout_bytes": 202
+    },
+    {
+      "id": "tool-net",
+      "wall_ms": 4.826,
+      "peak_rss_mib": 2.484,
+      "stdout_bytes": 193
+    },
+    {
+      "id": "tool-adjust",
+      "wall_ms": 4.834,
+      "peak_rss_mib": 2.469,
+      "stdout_bytes": 185
+    },
+    {
+      "id": "tool-time",
+      "wall_ms": 4.776,
+      "peak_rss_mib": 2.5,
+      "stdout_bytes": 185
+    },
+    {
+      "id": "tool-stage",
+      "wall_ms": 4.964,
+      "peak_rss_mib": 2.484,
+      "stdout_bytes": 178
+    },
+    {
+      "id": "tool-tie",
+      "wall_ms": 5.41,
+      "peak_rss_mib": 2.5,
+      "stdout_bytes": 129
+    },
+    {
+      "id": "tool-check",
+      "wall_ms": 5.134,
+      "peak_rss_mib": 2.484,
+      "stdout_bytes": 204
+    },
+    {
+      "id": "tool-comma",
+      "wall_ms": 5.335,
+      "peak_rss_mib": 2.469,
+      "stdout_bytes": 137
+    },
+    {
+      "id": "tool-long",
+      "wall_ms": 5.267,
+      "peak_rss_mib": 2.484,
+      "stdout_bytes": 167
+    },
+    {
+      "id": "tool-zero",
+      "wall_ms": 5.274,
+      "peak_rss_mib": 2.5,
+      "stdout_bytes": 156
+    },
+    {
+      "id": "test-time",
+      "wall_ms": 5.035,
+      "peak_rss_mib": 2.484,
+      "stdout_bytes": 224
+    },
+    {
+      "id": "test-rare",
+      "wall_ms": 4.865,
+      "peak_rss_mib": 2.5,
+      "stdout_bytes": 222
+    },
+    {
+      "id": "test-tie",
+      "wall_ms": 5.151,
+      "peak_rss_mib": 2.5,
+      "stdout_bytes": 128
+    },
+    {
+      "id": "test-count",
+      "wall_ms": 4.884,
+      "peak_rss_mib": 2.484,
+      "stdout_bytes": 179
+    },
+    {
+      "id": "test-failure",
+      "wall_ms": 4.692,
+      "peak_rss_mib": 2.516,
+      "stdout_bytes": 197
+    },
+    {
+      "id": "test-publish",
+      "wall_ms": 5.09,
+      "peak_rss_mib": 2.484,
+      "stdout_bytes": 178
+    },
+    {
+      "id": "test-skipped",
+      "wall_ms": 4.927,
+      "peak_rss_mib": 2.484,
+      "stdout_bytes": 256
+    },
+    {
+      "id": "test-passed",
+      "wall_ms": 4.629,
+      "peak_rss_mib": 2.469,
+      "stdout_bytes": 173
+    },
+    {
+      "id": "test-missing",
+      "wall_ms": 4.694,
+      "peak_rss_mib": 2.469,
+      "stdout_bytes": 148
+    },
+    {
+      "id": "test-burst",
+      "wall_ms": 4.873,
+      "peak_rss_mib": 2.484,
+      "stdout_bytes": 203
+    }
+  ],
+  "invocation": "run -e",
+  "reference": "evidence/tasks.json"
+}

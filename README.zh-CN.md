@@ -4,7 +4,7 @@
 
 给 Mica 一份逐行排列的 JSON 数据和几行脚本。它先检查类型，再读一遍输入，输出一份简短的答案。任务需要等人或模型判断时，可以保存进度，释放执行槽。
 
-**v0.17.0** · 实验阶段 · 本地 CLI 和 MCP 标准输入输出 · 无需 API 密钥
+**v0.18.0** · 实验阶段 · 本地 CLI 和 MCP 标准输入输出 · 无需 API 密钥
 
 **哪类文件最占空间？** [构建清单](examples/files.jsonl)里的 JavaScript 文件比映射文件多。只看至少 1 KiB 的文件，按扩展名累计字节数，答案就变了。这是[完整脚本](examples/size.mica)。
 
@@ -71,17 +71,19 @@ mica_files submit sizes files.jsonl --script examples/files.mica
 
 [工具日志](examples/usage.jsonl)里有 4 条记录属于检查阶段，5 条耗时至少 50 毫秒，只有 **3 条**同时满足这两个条件。下面的[五行脚本](examples/slow-checks.mica)只需读一遍这 8 条记录。
 
-```text
-rows = jsonl.read(run)
+**一次性查询可以省掉脚本文件。** 用 `-e` 或 `--code` 把整段 Mica 代码作为一个参数传入。换行会保留，标准输入留给 JSONL 数据。
+
+```sh
+query='rows = jsonl.read(run)
 checks = jsonl.equals(rows, .stage, "check")
 slow = jsonl.at_least(checks, .duration_ms, 50)
 tools = jsonl.count_by(slow, .tool, 5)
-return report(run, tools)
+return report(run, tools)'
+./target/release/mica check --code "$query"
+./target/release/mica --home "$FILES_HOME" run -e "$query" < examples/usage.jsonl
 ```
 
-```sh
-./target/release/mica --home "$FILES_HOME" run examples/slow-checks.mica < examples/usage.jsonl
-```
+已保存脚本时，用 `./target/release/mica --home "$FILES_HOME" run examples/slow-checks.mica < examples/usage.jsonl` 得到相同的 JSON。两种写法共用检查器，脚本上限均为 4,096 个 UTF-8 字节。每次只选一种。命令行参数可能出现在历史记录或进程列表里，私有脚本请用文件。`submit` 和 `batch` 的 `--script` 仍接受文件路径。
 
 结果中 `format, lint`、`lint`、`test` 各出现一次。把计数调用改为 `jsonl.sum_by(slow, .tool, .units, 5)` 就能按工具累计用量。两种条件也能和 `count_value` 一起使用。
 
@@ -93,7 +95,7 @@ return report(run, tools)
 | 检查阶段耗时至少 50 毫秒的事件 | 4 | 5 | 3 |
 | 耗时至少 100 毫秒的失败测试 | 4 | 4 | 3 |
 
-运行 `python3 examples/filters.py` 可将[两种顺序与 Python 对照](examples/filters.py)。测试数据在 [ci.jsonl](examples/ci.jsonl) 上追加了一次耗时 9,000 毫秒的通过记录。[这三组结果](evidence/filters.json)单独记录，不计入 30 道练习。
+运行 `python3 examples/filters.py` 可将[两种顺序与 Python 对照](examples/filters.py)。测试数据在 [ci.jsonl](examples/ci.jsonl) 上追加了一次耗时 9,000 毫秒的通过记录。[这三组结果](evidence/filters.json)单独记录，不计入 30 道练习。 三份输入各试四种条件组合，12 次运行都通过参数传入源码，省去了对同一个临时脚本文件的 12 次写入。
 
 **已经在用 Python 进程？** 处理这几份输入时，直接调用[这个函数](examples/count_filtered.py)更快。如果每次都要启动一条命令，可以[比较两种启动方式](#启动命令还是调用函数)。
 
@@ -568,8 +570,11 @@ python3 examples/filter_cost.py
 | --- | ---: | ---: | ---: |
 | [v0.16.0](evidence/tasks.json) | 4.835 ms | 4.99 ms | 2.578 MiB |
 | [v0.17.0](evidence/tasks-0.17.json) | 3.809 ms | 4.031 ms | 2.500 MiB |
+| [v0.18.0 · `run -e`](evidence/tasks-0.18.json) | 4.6555 ms | 4.881 ms | 2.531 MiB |
 
-使用 Rust 1.92 构建，每题各用一个新进程和新目录运行一次。每份输入只有 3–11 行，计时包括启动、输出和正常退出，排除输入准备、Python 和答案核对。v0.17.0 的启动对照中有一次耗时 **5.266 ms**。两版在不同时间测量，不能用中位数断言提速，也无法保证每次启动都在 5 ms 以内。题目和参考解均公开。没有调用模型，Agent 首次生成正确率、Token 支出和端到端效率仍待验证。
+运行 `python3 examples/tasks.py --inline` 可复现最后一行。[日常检查](tests/readme.py)分别用文件和内联参数执行 30 份参考脚本，逐字节比较完整输出。两种写法都能得到相同答案。
+
+使用 Rust 1.92 构建，每题各用一个新进程和新目录运行一次。每份输入只有 3–11 行，计时包括启动、输出和正常退出，排除输入准备、脚本写入、Python 和答案核对。v0.17.0 与 v0.18.0 各有一次启动超过 5 ms，分别为 **5.266 ms** 和 **6.546 ms**。最后一组有 9 条完整命令超过 5 ms。各组在不同时间测量，无法据此断言内联方式提速。题目和参考解均公开。没有调用模型，Agent 首次生成正确率、Token 支出和端到端效率仍待验证。
 
 ### 脚本写偏了，答案也能碰巧正确吗？
 
@@ -937,7 +942,7 @@ sh scripts/verify.sh source
 
 保存专项验收报告时，本地脚本的参数为 `--extended source NEW_REPORT_DIR`，[Linux 严格验收脚本](scripts/cloud.sh)的参数为 `--extended NEW_REPORT_DIR source`。两者都要求显式选择专项模式并指定新目录。Linux 验收要求宿主机支持 Unix 套接字，会保留平台信息和校验清单，并[核对测量结果](scripts/summarize.py)与本次程序是否一致。日常检查通过时，专项结果仍须单独列出。
 
-| 平台 | v0.17.0 的验证状态 |
+| 平台 | v0.18.0 的验证状态 |
 | --- | --- |
 | macOS arm64 · Rust 1.92 | 已验证 CLI、MCP 标准输入输出和正常重启。本版未重跑专项验收。 |
 | Linux x86_64 · musl | Linux 原生运行及云端验收仍待完成。 |
@@ -1021,7 +1026,7 @@ mica_demo status
 
 [查看存储实现](src/storage.rs) · [故障测试](tests/storage.py) · [数据库写满实验](scripts/storage_trial.py)
 
-**从 v0.1.0 或 v0.2.0 升级。** 请先关闭所有客户端，备份整个目录。v0.17.0 的持久化命令首次打开旧库时会迁移到格式 3。若需退回旧格式，请恢复备份。从 v0.3.0 到 v0.17.0 都使用格式 3。已保存的摘要保留原有字段。若需更换排序，请保留或找回输入文件，并用新任务号提交。旧记录没有输入内容摘要，仅凭这类记录无法回收文件。详见[从 v0.2.0 升到 v0.3.1 的实测结果](evidence/upgrade-03.json)和[验证脚本](scripts/check_upgrade.py)。归档时建议先验证完整备份，再启用新的工作目录。
+**从 v0.1.0 或 v0.2.0 升级。** 请先关闭所有客户端，备份整个目录。v0.18.0 的持久化命令首次打开旧库时会迁移到格式 3。若需退回旧格式，请恢复备份。从 v0.3.0 到 v0.18.0 都使用格式 3。已保存的摘要保留原有字段。若需更换排序，请保留或找回输入文件，并用新任务号提交。旧记录没有输入内容摘要，仅凭这类记录无法回收文件。详见[从 v0.2.0 升到 v0.3.1 的实测结果](evidence/upgrade-03.json)和[验证脚本](scripts/check_upgrade.py)。归档时建议先验证完整备份，再启用新的工作目录。
 
 ## 路线图
 

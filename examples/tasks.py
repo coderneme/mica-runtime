@@ -1,4 +1,5 @@
 """Reference solutions on fixed fixtures. No model or external tools are called."""
+import argparse
 from collections import Counter
 from hashlib import sha256
 import json
@@ -182,7 +183,7 @@ def cases():
         yield task, source, program(where, operation), answer(task, source.read_bytes())
 
 
-def measure():
+def measure(inline=False):
     results = []
     starts = []
     with tempfile.TemporaryDirectory() as tmp:
@@ -193,8 +194,13 @@ def measure():
             starts.append(stats)
         script = folder / "answer.mica"
         for task, source, program, expected in cases():
-            script.write_text(program)
-            raw, stats = timed([BIN, "--home", folder / task, "run", script], source)
+            cmd = [BIN, "--home", folder / task, "run"]
+            if inline:
+                cmd.extend(["-e", program])
+            else:
+                script.write_text(program)
+                cmd.append(script)
+            raw, stats = timed(cmd, source)
             actual = json.loads(raw)
             if any(actual.get(k) != v for k, v in expected.items()):
                 raise RuntimeError(f"{task}: {actual} differs from {expected}")
@@ -212,4 +218,10 @@ def measure():
 
 
 if __name__ == "__main__":
-    print(json.dumps(measure(), ensure_ascii=False, indent=2))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--inline", action="store_true", help="pass each public script with run -e")
+    args = parser.parse_args()
+    data = measure(args.inline)
+    if args.inline:
+        data["invocation"] = "run -e"
+    print(json.dumps(data, ensure_ascii=False, indent=2))

@@ -103,7 +103,7 @@ if [ "$extended" = false ]; then
         Acceptance.test_replay_mutation_cancel Acceptance.test_mcp_tools_and_invalid_source \
         Acceptance.test_junit_import Acceptance.test_peak_summary Acceptance.test_failure_rate \
         Acceptance.test_manifest_ownership Acceptance.test_manifest_all_or_nothing \
-        Acceptance.test_run_stdout Acceptance.test_run_requires_local_result \
+        Acceptance.test_run_stdout Acceptance.test_run_requires_local_result Acceptance.test_inline_script \
         Acceptance.test_argument_diagnostics Acceptance.test_sum_resume Acceptance.test_named_count Acceptance.test_text_selection Acceptance.test_record_columns Acceptance.test_failure_streaks Acceptance.test_count_and_duration \
         Acceptance.test_duration_filter Acceptance.test_combined_filters \
         Acceptance.test_batch_shares_scans_not_decisions Acceptance.test_mcp_tool_contract Acceptance.test_mcp_batch \

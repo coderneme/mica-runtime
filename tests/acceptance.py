@@ -190,6 +190,8 @@ class Acceptance(unittest.TestCase):
             raw = sp.check_output([*self.args, "run", script], input=(inputs / job["input"]).read_bytes())
             expected.append(dict(**job, summary=json.loads(raw)))
         result = sp.check_output([EXE, "--home", root, "run", script, "--manifest", path])
+        inline = sp.check_output([EXE, "--home", root, "run", "-e", script.read_text(), "--manifest", path])
+        self.assertEqual(inline, result)
         self.assertEqual(json.loads(result), dict(input_scans=2, items=expected))
         self.assertFalse((root / "jobs.sqlite").exists())
         self.assertEqual([r["summary"]["top"][0]["key"] for r in expected], ["rust", "js", "rust"])
@@ -238,6 +240,28 @@ class Acceptance(unittest.TestCase):
         self.assertIn("row 7", json.loads(result.stderr)["error"])
         self.assertFalse((home / "jobs.sqlite").exists())
 
+    def test_inline_script(self):
+        home = self.home / "unused"
+        args = [EXE, "--home", home]
+        path = ROOT / "examples/size.mica"
+        text = path.read_text() + "# 字节"
+        exact = text + " " * (4096 - len(text.encode()))
+        expected = sp.check_output([*args, "check", path])
+        self.assertEqual(sp.check_output([*args, "check", "--code", exact]), expected)
+        for cmd in ("check", "run"):
+            for options in ([], [path, "-e", text], ["-e", text, "--code", text]):
+                p = sp.run([*args, cmd, *options], input=b"", capture_output=True)
+                self.assertEqual((p.returncode, p.stdout), (2, b""))
+            p = sp.run([*args, cmd, "-e", exact + " "], input=b"", capture_output=True)
+            self.assertEqual((p.returncode, p.stdout), (1, b""))
+            self.assertIn("4096 bytes", json.loads(p.stderr)["error"])
+        waiting = (ROOT / "examples/triage.mica").read_text()
+        self.assertTrue(json.loads(sp.check_output([*args, "check", "-e", waiting]))["wait"])
+        p = sp.run([*args, "run", "-e", waiting], input=b"", capture_output=True)
+        self.assertEqual((p.returncode, p.stdout), (1, b""))
+        self.assertIn("submit", json.loads(p.stderr)["error"])
+        self.assertFalse(home.exists())
+
     def test_argument_diagnostics(self):
         from independent import call
 
@@ -259,6 +283,8 @@ class Acceptance(unittest.TestCase):
                 proc = sp.run([EXE, "--home", scratch, command, script], input=b"", capture_output=True)
                 self.assertEqual((proc.returncode, proc.stdout), (1, b""))
                 self.assertEqual(json.loads(proc.stderr), {"error": message})
+                inline = sp.run([EXE, "--home", scratch, command, "-e", source], input=b"", capture_output=True)
+                self.assertEqual((inline.returncode, inline.stdout, inline.stderr), (1, b"", proc.stderr))
                 self.assertFalse(scratch.exists())
             request = call("submit", id="sizes", input="files.jsonl", script=source)
             self.assertEqual(client.rpc("tools/call", request), dict(
