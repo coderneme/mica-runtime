@@ -410,7 +410,7 @@ jq -nc 'reduce (inputs | select(.bytes >= 1024)) as $r ({}; .[$r.extension] += $
 
 ### 脚本通过了检查，为什么还会缺列？
 
-`check` 能识别少写的点号。要知道一行数据里有没有 `.byte`，必须读到这一行。试试把[文件大小题](examples/size-short.mica)的求和字段少写一个字母。
+`check` 能识别少写的点号。没有字段声明时，像 `.byte` 这样的拼写错误可能通过命令行检查。试试把[文件大小题](examples/size-short.mica)的求和字段少写一个字母。
 
 ```sh
 size='jsonl.at_least(.bytes, 1024)
@@ -428,6 +428,10 @@ jsonl.sum_by(.extension, .byte, 3)'
 查看[清单](examples/files.jsonl)，把第二行的 `.byte` 改为 `.bytes`。这里的 `row 1` 是输入行号，`column 47` 是解析器读到该对象末尾的位置。即使筛选条件不匹配，该行也必须包含选中的每一列。完整写法和简写共用[读取器](src/stream/records.rs)。
 
 运行 `python3 tests/readme.py Walkthrough.test_missing_fields` 可[逐一核对](tests/readme.py) 30 份简写中的 67 处字段引用。每次只给一处加上 `_x`。67 次均报告缺失的字段名和用途。这个实验检验报错信息，Agent 能否据此改对仍待验证。
+
+**宿主已经知道字段名吗？** Rust 宿主可用 `Program::compile_for(source, lookup)` 在打开输入前检查 JSONL 脚本。查询函数接收不带点号的字段名，返回 `Some(FieldType::Int)`、`Some(FieldType::Text)` 或 `None`。不匹配时，[FieldError](src/plan.rs) 给出行号、参数位置、字段名和类型。查询函数只在编译时运行。未知字段布局或 CI 脚本仍用 `Program::compile`。
+
+运行 `cargo run --locked --example field_check`，看[宿主怎样处理提议的规则](examples/field_check.rs)。字段拼错时，读日志前就能反馈位置。把 50 毫秒写成 51 毫秒时，需要一条恰好 50 毫秒的公开样例才能发现差异。日志本身缺列时，宿主暂缓决定，把数据错误留在本地。样例只能核对覆盖到的情况。
 
 ### 一笔负数调整能改变排名吗？
 
@@ -1450,6 +1454,7 @@ mica_demo status
 - [x] 用带类型检查的字段选择器筛选、计数、分组求和。
 - [x] 在 [30 道小题](examples/tasks.json)中核对独立答案，保留 CI 场景验证流式处理、等待和重放。
 - [x] 每题使用两份输入，记录[哪些结果字段能区分相近的脚本](evidence/contrasts.json)。
+- [ ] 按路径对比两份构建清单，把新增或变大的文件交给审核函数。对照直接调用函数，核对宿主还需编写多少代码。
 - [ ] 比较不同工具下 Agent 首次写对脚本的比例，在相同条件下记录修正次数、生成 Token 与总耗时。
 - [ ] 依据实际编写错误改进诊断提示。
 

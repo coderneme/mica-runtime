@@ -125,6 +125,7 @@ pub enum Local {
     Rows(Selection),
 }
 
+/// The two kinds of top-level JSONL fields a script can use.
 #[derive(Debug, Serialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
@@ -146,21 +147,23 @@ pub struct Selection {
 }
 
 impl Selection {
-    fn parse(args: &[&str], filters: Predicates, n: usize) -> Result<Self> {
+    fn parse(args: &[&str], filters: Predicates, n: usize, lookup: Lookup<'_>) -> Result<Self> {
+        let fields = Fields {
+            filters: &filters,
+            line: n,
+            lookup,
+        };
         let mut select: Vec<Selected> = Vec::new();
         for (i, arg) in args.iter().enumerate() {
             let position = i + 1;
             let (name, kind) = arg.split_once(':').unwrap_or((arg, ""));
             let name = name.trim();
-            let role = "selected field";
-            let (field, kind) = match kind.trim() {
-                "text" => (
-                    field(name, n, position, role, &filters.at_least)?,
-                    Kind::Text,
-                ),
-                "int" => (field(name, n, position, role, &filters.equals)?, Kind::Int),
+            let kind = match kind.trim() {
+                "text" => Kind::Text,
+                "int" => Kind::Int,
                 _ => bail!("line {n}, argument {position}: expected .name: text or .name: int"),
             };
+            let field = fields.get(name, position, "selected field", kind)?;
             ensure!(
                 !select.iter().any(|item| item.field == field),
                 "line {n}: duplicate selected field .{field}"
@@ -196,27 +199,83 @@ fn text_literal(literal: &str, line: usize) -> Result<String> {
     Ok(value)
 }
 
-fn field<T>(
-    text: &str,
+/// A script selector that disagrees with the host's declared fields.
+/// Positions start at one. The name excludes the leading dot.
+#[derive(Debug, PartialEq, Eq)]
+pub struct FieldError {
+    pub line: usize,
+    pub argument: usize,
+    pub name: String,
+    pub requested: Kind,
+    pub declared: Option<Kind>,
+}
+
+impl std::fmt::Display for FieldError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let kind = |k| match k {
+            Kind::Int => "int",
+            Kind::Text => "text",
+        };
+        write!(f, "line {}, argument {}: ", self.line, self.argument)?;
+        match self.declared {
+            None => write!(f, "unknown field .{}", self.name),
+            Some(actual) => write!(
+                f,
+                ".{} is {}, used as {}",
+                self.name,
+                kind(actual),
+                kind(self.requested)
+            ),
+        }
+    }
+}
+
+impl std::error::Error for FieldError {}
+
+// A host lookup is used only while parsing. It never becomes part of a plan.
+pub(super) type Lookup<'a> = Option<&'a dyn Fn(&str) -> Option<Kind>>;
+
+struct Fields<'a> {
     line: usize,
-    position: usize,
-    role: &str,
-    other_type: &[Condition<T>],
-) -> Result<String> {
-    if let Some(name) = text.strip_prefix('.').filter(|s| identifier(s)) {
-        ensure!(
-            other_type.iter().all(|other| other.field != name),
-            "line {line}: one field cannot be both text and integer"
-        );
-        return Ok(name.to_owned());
+    filters: &'a Predicates,
+    lookup: Lookup<'a>,
+}
+
+impl Fields<'_> {
+    fn get(&self, text: &str, position: usize, role: &str, kind: Kind) -> Result<String> {
+        let line = self.line;
+        if let Some(name) = text.strip_prefix('.').filter(|s| identifier(s)) {
+            let conflict = match kind {
+                Kind::Text => self.filters.at_least.iter().any(|c| c.field == name),
+                Kind::Int => self.filters.equals.iter().any(|c| c.field == name),
+            };
+            ensure!(
+                !conflict,
+                "line {line}: one field cannot be both text and integer"
+            );
+            if let Some(lookup) = self.lookup {
+                let declared = lookup(name);
+                if declared != Some(kind) {
+                    return Err(FieldError {
+                        line,
+                        argument: position,
+                        name: name.to_owned(),
+                        requested: kind,
+                        declared,
+                    }
+                    .into());
+                }
+            }
+            return Ok(name.to_owned());
+        }
+        // Only suggest inserting a dot if that single edit makes a valid selector.
+        if identifier(text) {
+            bail!("line {line}, argument {position} ({role}) needs a leading dot");
+        }
+        bail!(
+            "line {line}, argument {position} ({role}) must be .name (1-40 ASCII letters, digits or underscores, no leading digit)"
+        )
     }
-    // Only suggest inserting a dot if that single edit makes a valid selector.
-    if identifier(text) {
-        bail!("line {line}, argument {position} ({role}) needs a leading dot");
-    }
-    bail!(
-        "line {line}, argument {position} ({role}) must be .name (1-40 ASCII letters, digits or underscores, no leading digit)"
-    )
 }
 
 fn call(expr: &str, first_field: usize) -> Result<(&str, Vec<&str>)> {
@@ -257,12 +316,18 @@ impl Predicates {
         args: &[&str],
         n: usize,
         first: usize,
+        lookup: Lookup<'_>,
     ) -> Result<Option<(Columns, usize)>> {
+        let fields = Fields {
+            filters: self,
+            line: n,
+            lookup,
+        };
         let second = first + 1;
-        let key = |col| field(col, n, first, "group key", &self.at_least);
+        let key = |col| fields.get(col, first, "group key", Kind::Text);
         let (aggregate, last, position) = match (op, args) {
             ("jsonl.at_least", [col, value]) => {
-                let field = field(col, n, first, "filter field", &self.equals)?;
+                let field = fields.get(col, first, "filter field", Kind::Int)?;
                 let value = value.parse().ok().with_context(|| {
                     format!(
                         "line {n}, argument {second} (lower bound) must be a signed 64-bit integer"
@@ -272,7 +337,7 @@ impl Predicates {
                 return Ok(None);
             }
             ("jsonl.equals", [col, literal]) => {
-                let field = field(col, n, first, "filter field", &self.at_least)?;
+                let field = fields.get(col, first, "filter field", Kind::Text)?;
                 let value = text_literal(literal, n)?;
                 add(&mut self.equals, Condition { field, value }, op, n)?;
                 return Ok(None);
@@ -287,7 +352,7 @@ impl Predicates {
             ("jsonl.sum_by" | "jsonl.sum_value", [col, value, last]) => (
                 Aggregate::Sum {
                     sum_by: key(col)?,
-                    value: field(value, n, second, "value to sum", &self.equals)?,
+                    value: fields.get(value, second, "value to sum", Kind::Int)?,
                 },
                 *last,
                 second + 1,
@@ -333,6 +398,10 @@ pub fn compile(source: &str) -> Result<Plan> {
 }
 
 pub fn compile_local(source: &str) -> Result<Local> {
+    parse(source, None)
+}
+
+pub(super) fn parse(source: &str, lookup: Lookup<'_>) -> Result<Local> {
     ensure!(source.len() <= LIMIT, "script exceeds 4096 bytes");
     let mut lines = source
         .lines()
@@ -353,13 +422,13 @@ pub fn compile_local(source: &str) -> Result<Local> {
         while let Some((n, line)) = lines.next() {
             let (op, args) = call(line, first).with_context(|| format!("line {n}"))?;
             if op == "jsonl.select" {
-                let rows = Selection::parse(&args, filters, n)?;
+                let rows = Selection::parse(&args, filters, n, lookup)?;
                 if let Some((next, _)) = lines.next() {
                     bail!("line {next}: statement after jsonl.select");
                 }
                 return Ok(Local::Rows(rows));
             }
-            if let Some((columns, limit)) = filters.step(op, &args, n, first)? {
+            if let Some((columns, limit)) = filters.step(op, &args, n, first, lookup)? {
                 if let Some((next, _)) = lines.next() {
                     bail!("line {next}: statement after aggregation");
                 }
@@ -409,14 +478,17 @@ pub fn compile_local(source: &str) -> Result<Local> {
             (Stage::Records(src, mut filters), op, [input, operands @ ..])
                 if src == *input && !operands.is_empty() =>
             {
-                match filters.step(op, operands, n, first)? {
+                match filters.step(op, operands, n, first, lookup)? {
                     None => Stage::Records(dst, filters),
                     Some((columns, limit)) => {
                         Stage::Summary(dst, Query::Records(columns), limit, None)
                     }
                 }
             }
-            (Stage::Start, "ci.read", ["run"]) => Stage::Ci(dst, Filter::default()),
+            (Stage::Start, "ci.read", ["run"]) => {
+                ensure!(lookup.is_none(), "declared fields require jsonl input");
+                Stage::Ci(dst, Filter::default())
+            }
             (Stage::Ci(src, mut filter), "ci.failed", [input])
                 if src == *input && !filter.failed_only =>
             {

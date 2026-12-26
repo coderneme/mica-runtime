@@ -38,9 +38,10 @@ case "$mode" in
         cargo test --locked --bin mica -- --ignored --exact protocol::tests::slow_client_does_not_block_other_sessions
     else
         # Name the daily cases so new integration tests cannot join by discovery.
-        cargo test --locked --lib --bin mica --example decision -- --exact --test-threads=4 \
+        cargo test --locked --lib --bin mica --example decision --example field_check -- --exact --test-threads=4 \
             tests::reuse_on_independent_inputs tests::reports_and_waits rejected_change_keeps_previous_rule \
             plan::tests::conditions_belong_to_fields tests::charge_and_duration_must_match_on_one_row tests::trace_billed_calls_in_one_stage \
+            tests::declared_fields_locate_the_script_error check_rules_before_opening_input \
             tests::matched_is_the_validated_report_count tests::a_later_pass_changes_the_decision \
             plan::tests::pipelines plan::tests::duration_filter plan::tests::rejects_unsafe_or_malformed_plans \
             plan::tests::field_locations plan::tests::field_spelling plan::tests::numeric_arguments \

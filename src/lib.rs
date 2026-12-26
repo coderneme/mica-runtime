@@ -9,6 +9,8 @@ mod stream;
 use anyhow::{ensure, Result};
 use std::io::Read;
 
+pub use plan::{FieldError, Kind as FieldType};
+
 // The binary is a separate crate. Keep its low-level bridge out of the embedding API.
 #[doc(hidden)]
 pub mod cli {
@@ -28,7 +30,18 @@ pub struct Program(plan::Local);
 impl Program {
     /// Check the script once. Waiting for a reply requires a stored job.
     pub fn compile(source: &str) -> Result<Self> {
-        let local = plan::compile_local(source)?;
+        Self::local(plan::compile_local(source)?)
+    }
+
+    /// Compile a JSONL script against known field names and types before opening input.
+    /// The lookup receives bare names, can be called repeatedly and is never retained.
+    /// Return None for an unknown name. A mismatch is a [FieldError].
+    /// Input validation still runs on every row. The host must check the decision.
+    pub fn compile_for(source: &str, lookup: impl Fn(&str) -> Option<FieldType>) -> Result<Self> {
+        Self::local(plan::parse(source, Some(&lookup))?)
+    }
+
+    fn local(local: plan::Local) -> Result<Self> {
         if let plan::Local::Report(report) = &local {
             ensure!(!report.wait, "use submit for scripts with await");
         }
@@ -78,6 +91,89 @@ mod tests {
             .unwrap()
             .is_empty());
         assert_eq!(program.run(good).unwrap(), good);
+    }
+
+    #[test]
+    fn declared_fields_locate_the_script_error() -> Result<()> {
+        use FieldType::{Int, Text};
+        let files = |name: &str| match name {
+            "path" | "extension" => Some(Text),
+            "bytes" => Some(Int),
+            _ => None,
+        };
+        let short = include_str!("../examples/size-short.mica");
+        let full = include_str!("../examples/size.mica");
+        let select = include_str!("../examples/paths.mica");
+        for (src, line, argument, name, requested, declared) in [
+            (
+                short.replace(".bytes, 3", ".byte, 3"),
+                2,
+                2,
+                "byte",
+                Int,
+                None,
+            ),
+            (
+                full.replace(".bytes, 3", ".byte, 3"),
+                3,
+                3,
+                "byte",
+                Int,
+                None,
+            ),
+            (
+                select.replace(".path: text", ".path: int"),
+                2,
+                1,
+                "path",
+                Int,
+                Some(Text),
+            ),
+            (
+                "# report\n\njsonl.count_by(.bytes, 1)".into(),
+                3,
+                1,
+                "bytes",
+                Text,
+                Some(Int),
+            ),
+            (
+                r#"jsonl.equals(.bytes, "11")
+jsonl.count_by(.path, 1)"#
+                    .into(),
+                1,
+                1,
+                "bytes",
+                Text,
+                Some(Int),
+            ),
+        ] {
+            assert!(Program::compile(&src).is_ok());
+            let err = Program::compile_for(&src, files)
+                .err()
+                .unwrap()
+                .downcast::<FieldError>()?;
+            assert_eq!(
+                err,
+                FieldError {
+                    line,
+                    argument,
+                    name: name.into(),
+                    requested,
+                    declared
+                }
+            );
+        }
+        let data = include_bytes!("../examples/files.jsonl").as_slice();
+        for src in [short, full, select] {
+            let checked = Program::compile_for(src, files)?;
+            assert_eq!(checked.run(data)?, Program::compile(src)?.run(data)?);
+        }
+        // A closed contract cannot silently fall back to a different input format.
+        assert!(Program::compile_for(include_str!("../examples/summary.mica"), files).is_err());
+        assert!(Program::compile_for(include_str!("../examples/review.mica"), files).is_err());
+        assert!(Program::compile_for(short, |_| None).is_err());
+        Ok(())
     }
 
     #[test]

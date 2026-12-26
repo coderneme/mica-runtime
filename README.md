@@ -410,7 +410,7 @@ Change `bytes` to `.bytes`. The stream counts as argument 1 and the group key as
 
 ### Why can a checked script still be missing a field?
 
-`check` can spot a missing dot. Only the input can tell us whether a field called `.byte` exists. Drop the last letter of the sum field in the [size query](examples/size-short.mica).
+`check` can spot a missing dot. Without a field declaration, a misspelling like `.byte` can pass the CLI check. Drop the last letter of the sum field in the [size query](examples/size-short.mica).
 
 ```sh
 size='jsonl.at_least(.bytes, 1024)
@@ -428,6 +428,10 @@ The last command exits with code 1 and empty stdout. The error on stderr names t
 Check the [inventory](examples/files.jsonl) and change `.byte` to `.bytes` on the second line. Here `row 1` identifies the input row and `column 47` marks the end of that JSON object. Even rows that fail a filter need all selected fields. Both script forms share the [reader](src/stream/records.rs).
 
 Run `python3 tests/readme.py Walkthrough.test_missing_fields` to [check](tests/readme.py) all 67 selector positions in the 30 short queries. Appending `_x` to one position at a time produced 67 errors naming the missing selector and its role. Whether an agent can use that information to correct the script remains unmeasured.
+
+**Does the host know the field names?** In Rust, `Program::compile_for(source, lookup)` checks each JSONL selector before input is opened. The lookup maps a name without the dot to `Some(FieldType::Int)`, `Some(FieldType::Text)` or `None`. A [FieldError](src/plan.rs) identifies the line, argument, name and types. The lookup runs only during compilation. Use `Program::compile` for unknown input layouts or CI scripts.
+
+Run `cargo run --locked --example field_check` for a [host that checks a proposed rule](examples/field_check.rs). It catches a misspelled field before reading the log. A small public example catches a 51 ms cutoff where 50 ms should count. If the log itself lacks a required field, the host holds the decision and keeps the data error local. These examples cannot establish that a rule works on every input.
 
 ### Can a negative adjustment change the leader?
 
@@ -1450,6 +1454,7 @@ We want an agent to write a short script that a developer can check at a glance.
 - [x] Filter, count and sum flat JSONL records with typed field selectors.
 - [x] Check [30 small tasks](examples/tasks.json) against independent answers. Keep CI as a regression suite for streaming, waits and replay.
 - [x] Compare two inputs per question and [report which answer fields differ](evidence/contrasts.json).
+- [ ] Compare two build inventories by path and hand new or growing files to a review function. Compare the code the host still needs with a direct function.
 - [ ] Test whether agents can write these scripts correctly on the first attempt. Measure retries, generated tokens and wall time against simple alternatives under the same conditions.
 - [ ] Improve diagnostics using the mistakes found in those runs.
 
