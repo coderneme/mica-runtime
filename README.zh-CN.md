@@ -67,6 +67,16 @@ mica_files submit sizes files.jsonl --script examples/files.mica
 * [检查器](src/plan.rs)在扫描前拒绝同一字段同时用作整数和文本。每个选中的字段在**每一行**都必须出现一次且类型正确，包括会被过滤的行。扫描器会指出第一处错误所在的行号。
 * 把字段和门槛换成 `.duration_ms`、`7` 和 `.status`，就能用[同样三步](tests/acceptance.py)统计 [ci.jsonl](examples/ci.jsonl) 中耗时至少 7 ms 的记录，得到失败四次、通过一次。
 
+### 在读取数据前定位字段笔误
+
+用 `mica check SCRIPT` 检查脚本，无需提供输入文件。假设[求和脚本](examples/size.mica)第 3 行写成了 `sizes = jsonl.sum_by(large, .extension, bytes, 3)`，命令会以状态码 1 退出，并向标准错误流写入下面的 JSON 对象。
+
+```json
+{"error":"line 3, argument 3 (value to sum) needs a leading dot"}
+```
+
+把 `bytes` 改成 `.bytes` 即可。输入流是第 1 个参数，分组键是第 2 个，求和字段是第 3 个。行号包含空行和注释。[MCP 工具](tests/acceptance.py)会在创建任务前返回同一条提示。如果写成了 `.data.bytes` 这样的嵌套路径，则需要选择顶层字段。
+
 ### 哪些测试被跳过了？
 
 即使没有失败，也可能有测试没跑。这段[四行脚本](examples/skipped.mica)只取测试状态和名称。

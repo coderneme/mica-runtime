@@ -67,6 +67,16 @@ Look for `"state":"done"` and `summary.top`. The [reader](src/stream/records.rs)
 * The [checker](src/plan.rs) rejects incompatible field uses before scanning. Each selected field must occur exactly once with the right type on **every** row, including filtered rows. The scanner reports the first invalid row.
 * For a second example, use `.duration_ms`, `7` and `.status` on [ci.jsonl](examples/ci.jsonl). The [same three operations](tests/acceptance.py) count four failures and one pass.
 
+### Find a field typo before reading data
+
+Run `mica check SCRIPT` to check the program without an input file. Suppose line 3 of the [size script](examples/size.mica) reads `sizes = jsonl.sum_by(large, .extension, bytes, 3)`. The CLI exits with code 1 and writes this object to stderr.
+
+```json
+{"error":"line 3, argument 3 (value to sum) needs a leading dot"}
+```
+
+Change `bytes` to `.bytes`. The stream counts as argument 1 and the group key as argument 2. Blank lines and comments count toward the line number. The same message appears in the [MCP tool error](tests/acceptance.py) before the job is created. A nested selector such as `.data.bytes` needs a top-level field instead.
+
 ### Which tests were skipped?
 
 A run with no failures can still have skipped tests. This [four-line script](examples/skipped.mica) reads only the status and the name.

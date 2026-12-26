@@ -119,11 +119,17 @@ fn text_literal(literal: &str, line: usize) -> Result<String> {
     Ok(value)
 }
 
-fn field(text: &str) -> Result<String> {
-    text.strip_prefix('.')
-        .filter(|name| identifier(name))
-        .map(str::to_owned)
-        .context("expected a field such as .category")
+fn field(text: &str, line: usize, slot: &str) -> Result<String> {
+    if let Some(name) = text.strip_prefix('.').filter(|s| identifier(s)) {
+        return Ok(name.to_owned());
+    }
+    // Only suggest inserting a dot if that single edit makes a valid selector.
+    if identifier(text) {
+        bail!("line {line}, {slot} needs a leading dot");
+    }
+    bail!(
+        "line {line}, {slot} must be .name (1-40 ASCII letters, digits or underscores, no leading digit)"
+    )
 }
 
 fn call(expr: &str) -> Result<(&str, Vec<&str>)> {
@@ -135,7 +141,8 @@ fn call(expr: &str) -> Result<(&str, Vec<&str>)> {
     let op = op.trim();
     let parts = match op {
         "jsonl.equals" | "jsonl.count_value" => 3,
-        _ => 4,
+        // Keep a fifth argument visible so it cannot merge with the limit.
+        _ => 5,
     };
     let args: Vec<_> = args.splitn(parts, ',').map(str::trim).collect();
     ensure!(args.iter().all(|s| !s.is_empty()), "empty argument");
@@ -198,34 +205,36 @@ pub fn compile(source: &str) -> Result<Plan> {
             (Stage::Start, "jsonl.read", ["run"]) => Stage::Records(dst, None),
             (Stage::Records(src, None), "jsonl.at_least", [input, col, value]) if src == *input => {
                 let cond = Predicate::AtLeast {
-                    field: field(col)?,
+                    field: field(col, n, "argument 2 (filter field)")?,
                     value: value.parse().context("expected a signed 64-bit integer")?,
                 };
                 Stage::Records(dst, Some(cond))
             }
             (Stage::Records(src, None), "jsonl.equals", [input, col, literal]) if src == *input => {
                 let cond = Predicate::Equals {
-                    field: field(col)?,
+                    field: field(col, n, "argument 2 (filter field)")?,
                     value: text_literal(literal, n)?,
                 };
                 Stage::Records(dst, Some(cond))
             }
             (Stage::Records(src, predicate), op, [input, col, rest @ ..]) if src == *input => {
-                let key = field(col)?;
+                // First recognize the operation and arity, then validate its fields.
+                let key = || field(col, n, "argument 2 (group key)");
                 let (aggregate, limit) = match (op, rest) {
                     ("jsonl.count_by", [k]) => (
                         Aggregate::Count {
-                            count_by: key,
+                            count_by: key()?,
                             only_key: None,
                         },
                         top_k(k)?,
                     ),
                     ("jsonl.count_value", [literal]) => {
+                        let count_by = key()?;
                         let wanted = text_literal(literal, n)?;
                         ensure!(valid_key(&wanted), "line {n}: invalid group name");
                         (
                             Aggregate::Count {
-                                count_by: key,
+                                count_by,
                                 only_key: Some(wanted),
                             },
                             1,
@@ -233,8 +242,8 @@ pub fn compile(source: &str) -> Result<Plan> {
                     }
                     ("jsonl.sum_by", [value, k]) => (
                         Aggregate::Sum {
-                            sum_by: key,
-                            value: field(value)?,
+                            sum_by: key()?,
+                            value: field(value, n, "argument 3 (value to sum)")?,
                         },
                         top_k(k)?,
                     ),
@@ -386,6 +395,73 @@ mod tests {
             "jsonl.at_least(rows, .signature, 1)",
         );
         assert!(compile(&mixed).is_err());
+    }
+
+    #[test]
+    fn field_locations() {
+        let script = include_str!("../examples/size.mica");
+        let original = compile(script).unwrap();
+        for (args, slot) in [
+            ("extension, .bytes", "argument 2 (group key)"),
+            (".extension, bytes", "argument 3 (value to sum)"),
+            ("extension, bytes", "argument 2 (group key)"),
+        ] {
+            let typo = script.replace(".extension, .bytes", args);
+            assert_eq!(
+                compile(&typo).unwrap_err().to_string(),
+                format!("line 3, {slot} needs a leading dot")
+            );
+            let repaired = typo.replace(args, ".extension, .bytes");
+            assert_eq!(compile(&repaired).unwrap(), original);
+        }
+
+        // Count physical lines, including comments and blanks.
+        let pipeline = |op| format!("# report\r\n\r\nr = jsonl.read(run)\r\n  x = jsonl.{op}");
+        for (op, role) in [
+            ("at_least(r, units, 1)", "filter field"),
+            (r#"equals(r, tool, "format, lint")"#, "filter field"),
+            ("count_by(r, tool, 3)", "group key"),
+            (r#"count_value(r, tool, "format, lint")"#, "group key"),
+        ] {
+            assert_eq!(
+                compile(&pipeline(op)).unwrap_err().to_string(),
+                format!("line 4, argument 2 ({role}) needs a leading dot")
+            );
+        }
+        for op in [
+            "total_by(r, category, 1)",
+            "sum_by(r, category, .units)",
+            "sum_by(r, category, .units, 2, 3)",
+        ] {
+            assert_eq!(
+                compile(&pipeline(op)).unwrap_err().to_string(),
+                "line 4: unknown aggregation or wrong argument count"
+            );
+        }
+    }
+
+    #[test]
+    fn field_spelling() {
+        let shape = |name: &str| {
+            format!(
+                "r = jsonl.read(run)\ns = jsonl.sum_by(r, .kind, {name}, 1)\nreturn report(run, s)"
+            )
+        };
+        let max = "_".repeat(40);
+        assert!(compile(&shape(&format!(".{max}"))).is_ok());
+        for bad in [
+            ".",
+            ".1st",
+            ".data.units",
+            "data.units",
+            ".用量",
+            &format!(".{max}x"),
+        ] {
+            assert_eq!(
+                compile(&shape(bad)).unwrap_err().to_string(),
+                "line 2, argument 3 (value to sum) must be .name (1-40 ASCII letters, digits or underscores, no leading digit)"
+            );
+        }
     }
 
     #[test]

@@ -238,6 +238,36 @@ class Acceptance(unittest.TestCase):
         self.assertIn("row 7", json.loads(result.stderr)["error"])
         self.assertFalse((home / "jobs.sqlite").exists())
 
+    def test_field_diagnostics(self):
+        from independent import call
+
+        valid = (ROOT / "examples/size.mica").read_text()
+        shutil.copyfile(ROOT / "examples/files.jsonl", self.inputs / "files.jsonl")
+        script = self.home / "size.mica"
+        scratch = self.home / "local"
+        client = MCP(self.args)
+        self.addCleanup(client.close)
+        for args, role in [
+            ("extension, .bytes", "2 (group key)"),
+            (".extension, bytes", "3 (value to sum)"),
+        ]:
+            source = valid.replace(".extension, .bytes", args)
+            script.write_text(source)
+            message = f"line 3, argument {role} needs a leading dot"
+            for command in ("check", "run"):
+                proc = sp.run([EXE, "--home", scratch, command, script], input=b"", capture_output=True)
+                self.assertEqual((proc.returncode, proc.stdout), (1, b""))
+                self.assertEqual(json.loads(proc.stderr), {"error": message})
+                self.assertFalse(scratch.exists())
+            request = call("submit", id="sizes", input="files.jsonl", script=source)
+            self.assertEqual(client.rpc("tools/call", request), dict(
+                isError=True, content=[dict(type="text", text=message)]))
+        # The same job ID is still available after correcting the source.
+        saved = client.tool("submit", id="sizes", input="files.jsonl", script=valid)
+        self.assertTrue(saved["created"])
+        self.assertEqual(saved["state"], "done")
+        self.assertEqual(saved["summary"]["top"][0], dict(key="map", sum=8192))
+
     def test_sum_resume(self):
         from independent import call, session
         from reuse import describe
