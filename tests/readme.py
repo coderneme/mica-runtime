@@ -46,6 +46,7 @@ class Walkthrough(unittest.TestCase):
         self.assertEqual((rates["jobs_verified"], rates["different_order_from_failure_count"],
                           rates["without_failures"]), (100, 9, 16))
         recovery = json.loads(read("evidence/recovery.json"))
+        retention = json.loads(read("evidence/retention.json"))
         replay = json.loads(read("evidence/settle.json"))["versions"]
         self.assertEqual(replay["0.4.2"]["reply_write_transactions"], {"commit": 100, "replay": 100})
         self.assertEqual(replay["0.4.3"]["reply_write_transactions"], {"commit": 100, "replay": 0})
@@ -56,6 +57,13 @@ class Walkthrough(unittest.TestCase):
             self.assertIn(source, doc)
             self.assertIn(f'{rates["batch_peak_rss_mib"]:.3f} MiB', doc)
             self.assertIn("ci.by_failure_rate(rows, 2)", doc)
+            for sample in retention["samples"]:
+                keys = ("done", "waiting_summary_bytes", "retained_summary_bytes",
+                        "retained_answer_bytes", "db_bytes")
+                self.assertIn("| " + " | ".join(f"{sample[k]:,}" for k in keys) + " |", doc)
+            for key in ("show_wire_bytes", "status_wire_bytes"):
+                self.assertIn(f'{retention["samples"][-1][key]:,}', doc)
+            self.assertIn(str(retention["comparison"]["samples"][-1]["status_wire_bytes"]), doc)
             self.assertIn(f'v{peak["version"]}', doc)
             self.assertIn(f'{peak["batch_peak_rss_mib"]:.3f} MiB', doc)
             for count, methods in recovery["waiting"].items():

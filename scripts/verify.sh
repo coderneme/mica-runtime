@@ -82,7 +82,7 @@ if [ "$extended" = false ]; then
         Scheduling.test_expired_replies_are_not_accepted
     python3 tests/storage.py Storage.test_invalid_configuration_is_atomic \
         Storage.test_admin_operations_are_cli_only
-    python3 tests/acceptance.py Acceptance.test_sync_and_no_failures \
+    python3 tests/acceptance.py Acceptance.test_sync_and_no_failures Acceptance.test_retained_bytes \
         Acceptance.test_replay_mutation_cancel Acceptance.test_mcp_tools_and_invalid_source \
         Acceptance.test_junit_import Acceptance.test_peak_summary Acceptance.test_failure_rate \
         Acceptance.test_batch_shares_scans_not_decisions Acceptance.test_mcp_tool_contract \

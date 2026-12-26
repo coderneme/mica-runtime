@@ -1,0 +1,66 @@
+{
+  "version": "0.6.1",
+  "platform": "darwin",
+  "arch": "arm64",
+  "binary_sha256": "419ce56074d9011c3f6a883279bba48c30b6e661b329e4a91c741a556c86e505",
+  "driver": "examples/retention.py",
+  "jobs": 100,
+  "replayed": 37,
+  "scope": "MCP tools/call requests and responses including newlines. One status vs 100 known IDs. Excludes setup, initialization and replies to jobs.",
+  "samples": [
+    {
+      "waiting": 100,
+      "done": 0,
+      "waiting_summary_bytes": 27200,
+      "retained_summary_bytes": 27200,
+      "retained_answer_bytes": 0,
+      "db_bytes": 86016,
+      "show_wire_bytes": 70588,
+      "status_wire_bytes": 740
+    },
+    {
+      "waiting": 63,
+      "done": 37,
+      "waiting_summary_bytes": 17136,
+      "retained_summary_bytes": 27200,
+      "retained_answer_bytes": 444,
+      "db_bytes": 90112,
+      "show_wire_bytes": 70921,
+      "status_wire_bytes": 742
+    },
+    {
+      "waiting": 0,
+      "done": 100,
+      "waiting_summary_bytes": 0,
+      "retained_summary_bytes": 27200,
+      "retained_answer_bytes": 1200,
+      "db_bytes": 94208,
+      "show_wire_bytes": 71488,
+      "status_wire_bytes": 737
+    }
+  ],
+  "comparison": {
+    "version": "0.6.0",
+    "commit": "f1021d951ef7b8893d32e12d92981142bc109c5e",
+    "binary_sha256": "1fbb38d6a4a1bbdcae82f7f381487f587ef6af7faad8f1556630aad0dde15d39",
+    "reproduction": "Repeat the retention example with the v0.6.0 batch. Resolve 37 tickets with v0.6.0 and replay all 100 with v0.6.1. At each stage, start a fresh stdio session per version, call mica_status once, and count both lines including newlines.",
+    "checks": "At each stage, CLI and MCP status matched. Both versions read identical records for all 100 IDs. The common status fields except the version were unchanged.",
+    "samples": [
+      {
+        "done": 0,
+        "status_wire_bytes": 679,
+        "extra_wire_bytes": 61
+      },
+      {
+        "done": 37,
+        "status_wire_bytes": 679,
+        "extra_wire_bytes": 63
+      },
+      {
+        "done": 100,
+        "status_wire_bytes": 673,
+        "extra_wire_bytes": 64
+      }
+    ]
+  }
+}

@@ -48,7 +48,7 @@ def recover(args, details):
         client.close()
 
 
-def measure(home, individual_only=False):
+def prepare(home):
     args = [BIN, "--home", home]
     sp.check_output([*args, "init"])
     fixture = home / "inputs/ci.jsonl"
@@ -60,12 +60,17 @@ def measure(home, individual_only=False):
     if (batch["created"], batch["errors"], batch["worker_limit"]) != (100, 0, 4):
         raise RuntimeError("unexpected batch")
     fixture.unlink()  # Only the temporary copy.
+    return args, batch["items"]
+
+
+def measure(home, individual_only=False):
+    args, tickets = prepare(home)
     samples = {}
     for committed in (0, 37):
         if committed:
             client = MCP(args)
             try:
-                for item in batch["items"][:committed]:
+                for item in tickets[:committed]:
                     result = client.tool("resolve", id=item["id"], request=item["request"], answer="ok")
                     if not result["committed"]:
                         raise RuntimeError("expected a new decision")
@@ -73,7 +78,7 @@ def measure(home, individual_only=False):
                 client.close()
         stats = {}
         individual, stats["individual"] = recover(args, False)
-        expected = [(t["id"], t["request"]) for t in batch["items"][committed:]]
+        expected = [(t["id"], t["request"]) for t in tickets[committed:]]
         if [(v["id"], v["request"]) for v in individual] != expected or any(
                 v["state"] != "waiting" or v["summary"]["rows"] != 6 for v in individual):
             raise RuntimeError("unexpected recovered jobs")

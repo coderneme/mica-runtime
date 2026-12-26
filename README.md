@@ -8,7 +8,7 @@
 
 What happens if the agent loses its connection after reply **37** and retries **all 100**? Mica keeps the first 37 answers and commits the remaining 63. You can run that experiment on your own machine.
 
-**v0.6.0** · Experimental · Local CLI and MCP over stdio · No API key required
+**v0.6.1** · Experimental · Local CLI and MCP over stdio · No API key required
 
 ## Quickstart
 
@@ -184,7 +184,7 @@ Try this instruction with the sample data.
 | `mica_show` | `id` | Retrieve the summary, request, answer and deadline. |
 | `mica_resolve` | `id`, `request`, `answer` | Commit a decision or retry the identical answer. |
 | `mica_cancel` | `id`, `request` | Cancel a waiting job. |
-| `mica_status` | None | Read state counts, summary sizes and storage use. |
+| `mica_status` | None | Read state counts, retained summary and answer sizes, and storage use. |
 
 ### Recover the waiting summaries
 
@@ -273,7 +273,7 @@ sh scripts/verify.sh source
 
 For extended measurement reports, the local runner takes `--extended source NEW_REPORT_DIR`. The [strict Linux runner](scripts/cloud.sh) takes `--extended NEW_REPORT_DIR source`. Both require the explicit flag before a report directory. The Linux runner requires Unix socket support, records the host and checksums, and [checks the measurements](scripts/summarize.py) against the executable. A daily pass provides no evidence for these trials.
 
-| Platform | Evidence available for v0.6.0 |
+| Platform | Evidence available for v0.6.1 |
 | --- | --- |
 | macOS arm64 · Rust 1.92 | Daily CLI, stdio and clean restart verified. Extended checks have not been repeated for this version. |
 | Linux x86_64 · musl | Native Linux and cloud verification are pending. |
@@ -327,6 +327,18 @@ Mica has no OS sandbox, tenant isolation or hard limit on total memory or direct
 
 ### Storage budgets
 
+**What stays on disk when the queue empties?** Run `python3 examples/retention.py` after the quickstart build. The [example](examples/retention.py) creates 100 jobs from the six-row fixture, records 37 replies, closes the session and retries all 100. Each answer is 12 UTF-8 bytes. The [recorded run](evidence/retention.json) counted each answer once.
+
+| Replies saved | Waiting summaries (bytes) | All summaries (bytes) | Answers (bytes) | Main database (bytes) |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 27,200 | 27,200 | 0 | 86,016 |
+| 37 | 17,136 | 27,200 | 444 | 90,112 |
+| 100 | 0 | 27,200 | 1,200 | 94,208 |
+
+`status` and `mica_status` return `retained_summary_bytes` across **all** jobs, including cancelled and expired ones. `waiting_summary_bytes` is the subset still awaiting a reply. `retained_answer_bytes` measures the saved text before JSON escaping. The database already includes these values along with metadata, indexes and free space. Adding them to `db_bytes` would double count them.
+
+After all 100 replies, reading every known ID with `mica_show` transferred **71,488 bytes**. When only the totals mattered, one `mica_status` call transferred **737 bytes**, up from 673 in v0.6.0. Both approaches agreed at every step. The figures count MCP requests and responses over stdio, including newlines, on macOS arm64. They exclude initialization, job creation and submission of answers. Model costs remain unmeasured.
+
 Use `quota` to inspect a home or change its limits. The commands below operate on the disposable walkthrough home. An MCP client can inspect `mica_status.storage`. Only the local CLI can change limits or reclaim files.
 
 ```sh
@@ -344,7 +356,7 @@ To preview reclamation, run `mica_demo prune-input ci.jsonl` after every job usi
 
 [Inspect the storage code](src/storage.rs) · [Run the failure tests](tests/storage.py) · [Replay a full database](scripts/storage_trial.py)
 
-**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with v0.6.0 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.6.0 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
+**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with v0.6.1 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.6.1 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
 
 ## Roadmap
 

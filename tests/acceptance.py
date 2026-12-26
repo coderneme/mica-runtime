@@ -54,6 +54,36 @@ class Acceptance(unittest.TestCase):
         self.fixture.write_text('{"status":"passed","signature":"unit","duration_ms":1}\n')
         self.assertEqual(self.cli("submit", "passed", "ci.jsonl")["state"], "done")
 
+    def test_retained_bytes(self):
+        session = MCP(self.args)
+        self.addCleanup(session.close)
+
+        def check(waiting, summaries, answers=0):
+            status = session.tool("status")
+            self.assertEqual(status, self.cli("status"))
+            self.assertEqual(status["waiting_summary_bytes"], sum(waiting))
+            self.assertEqual(status["max_waiting_summary_bytes"], max(waiting, default=0))
+            self.assertEqual(status["retained_summary_bytes"], sum(summaries))
+            self.assertEqual(status["retained_answer_bytes"], answers)
+
+        def size(item):
+            return len(json.dumps(item["summary"], ensure_ascii=False, separators=(",", ":")).encode())
+
+        check([], [])
+        first = self.cli("submit", "first", "ci.jsonl")
+        self.fixture.write_text('{"status":"failed","signature":"库存","duration_ms":12}\n')
+        second = session.tool("submit", id="second", input="ci.jsonl")
+        local = self.cli("submit", "local", "ci.jsonl", "--script", ROOT / "examples/summary.mica")
+        sizes = list(map(size, [first, second, local]))
+        check(sizes[:2], sizes)
+        self.cli("cancel", "first", first["request"])
+        check([sizes[1]], sizes)
+        answer = '检查 "库存"\n完成'
+        for expected in (True, False):
+            result = session.tool("resolve", id="second", request=second["request"], answer=answer)
+            self.assertEqual(result["committed"], expected)
+            check([], sizes, len(answer.encode()))
+
     def test_failure_rate(self):
         script = ROOT / "examples/rate.mica"
         wait = script.read_text().replace("return report(run, rates)",

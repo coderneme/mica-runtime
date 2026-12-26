@@ -114,6 +114,10 @@ time.sleep(15)
         self.assertEqual(self.cli("pending","--details"), {"items": [], "next_after": None})
         status=self.cli("status")
         self.assertEqual((status["expired"],status["cancelled"],status["done"]),(1,0,0))
+        size = len(json.dumps(item["summary"], separators=(",", ":")).encode())
+        self.assertEqual(status["waiting_summary_bytes"], 0)
+        self.assertEqual(status["retained_summary_bytes"], size)
+        self.assertEqual(status["retained_answer_bytes"], 0)
 
     def test_migration_race(self):
         old=self.home/"old"

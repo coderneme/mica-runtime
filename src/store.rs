@@ -436,17 +436,35 @@ impl Store {
     }
     pub fn status(&self) -> Result<Value> {
         self.observe_expiry()?;
-        let (waiting,done,cancelled,expired,bytes,largest):(i64,i64,i64,i64,i64,i64)=self.db.query_row(
-            "SELECT count(*) FILTER (WHERE phase='waiting'),count(*) FILTER (WHERE phase='done'),
-             count(*) FILTER (WHERE phase='cancelled'),count(*) FILTER (WHERE phase='expired'),
-             coalesce(sum(length(CAST(summary AS BLOB))) FILTER (WHERE phase='waiting'),0),
-             coalesce(max(length(CAST(summary AS BLOB))) FILTER (WHERE phase='waiting'),0) FROM visible_jobs",[],
-             |r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?)))?;
+        // Every job retains its summary. Only a committed reply adds answer bytes.
+        // Read all counters in one snapshot, without decoding either text column.
+        let mut status = self.db.query_row(
+            "SELECT count(*) FILTER (WHERE phase='waiting') AS waiting,
+                    count(*) FILTER (WHERE phase='done') AS done,
+                    count(*) FILTER (WHERE phase='cancelled') AS cancelled,
+                    count(*) FILTER (WHERE phase='expired') AS expired,
+                    coalesce(sum(octet_length(summary)) FILTER (WHERE phase='waiting'),0)
+                        AS waiting_summary_bytes,
+                    coalesce(max(octet_length(summary)) FILTER (WHERE phase='waiting'),0)
+                        AS max_waiting_summary_bytes,
+                    coalesce(sum(octet_length(summary)),0) AS retained_summary_bytes,
+                    coalesce(sum(octet_length(answer)),0) AS retained_answer_bytes
+             FROM visible_jobs",
+            [],
+            |row| {
+                let mut counters = json!({});
+                for i in 0..row.as_ref().column_count() {
+                    counters[row.as_ref().column_name(i)?] = row.get::<_, u64>(i)?.into();
+                }
+                Ok(counters)
+            },
+        )?;
         let usage = storage::usage(&self.home, &self.db)?;
-        Ok(
-            json!({"waiting":waiting,"done":done,"expired":expired,"scan_capacity":slots::CAPACITY,"cancelled":cancelled,"waiting_summary_bytes":bytes,
-            "max_waiting_summary_bytes":largest,"db_bytes":usage["db_bytes"],"storage":usage,"version":env!("CARGO_PKG_VERSION")}),
-        )
+        status["scan_capacity"] = slots::CAPACITY.into();
+        status["version"] = env!("CARGO_PKG_VERSION").into();
+        status["db_bytes"] = usage["db_bytes"].clone();
+        status["storage"] = usage;
+        Ok(status)
     }
 }
 
