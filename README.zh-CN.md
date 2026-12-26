@@ -8,7 +8,7 @@
 
 如果 Agent 在写入第 **37** 份结论后断线，重连时把 **100** 份回复全发了一遍，会怎样？Mica 保留前 37 份，只补写剩下的 63 份。下面的实验可以在你自己的电脑上验证这一点。
 
-**v0.3.1** · 实验阶段 · 本地命令行与 MCP 标准输入输出 · 无需 API 密钥
+**v0.4.0** · 实验阶段 · 本地命令行与 MCP 标准输入输出 · 无需 API 密钥
 
 ## 快速上手
 
@@ -31,7 +31,7 @@ Finish    100 done  /  0 waiting
 
 演示会创建临时数据库，用同一份小样本生成 100 个不同编号的任务。它删掉自己的输入副本，写入 37 份回复后关闭 MCP 服务的标准输入。等进程正常退出，再启动新进程，**逐一核对哪些任务发生了新提交**。演示结束时自动清理临时目录。
 
-**如果进程意外退出呢？** 独立的[存储实验](scripts/storage_trial.py)验证了数据库写入失败和进程异常退出后的恢复。[当时的记录](evidence/storage.json)显示，已提交的 37 份答案全部保留，补写其余 63 份后，逐一核对全部答案通过。快速上手只演示正常重启。
+**如果进程意外退出呢？** v0.3.1 的[存储实验](scripts/storage_trial.py)验证了数据库写入失败和进程异常退出后的恢复。[当时的记录](evidence/storage.json)显示，已提交的 37 份答案全部保留，补写其余 63 份后，逐一核对全部答案通过。快速上手只演示正常重启。
 
 去重的范围是同一个本地数据库中已经提交的结论。外部模型请求、重试、计费以及其他副作用仍由调用方管理。
 
@@ -84,6 +84,23 @@ mica_demo check examples/summary.mica
 mica_demo submit slow ci.jsonl --script examples/summary.mica
 ```
 
+### 哪一次失败耗时最长？
+
+两份报告可以有完全相同的失败次数和累计耗时，最慢的一次却出现在不同的测试中。用[按单次耗时排名的脚本](examples/peak.mica)试试这两份各有三行的输入。
+
+| 输入 | `compile` 两次耗时 | `publish` 单次耗时 | 累计耗时最长 | 单次耗时最长 |
+| --- | ---: | ---: | --- | --- |
+| [steady.jsonl](examples/steady.jsonl) | 60 + 60 毫秒 | 80 毫秒 | compile · 120 毫秒 | **publish · 80 毫秒** |
+| [burst.jsonl](examples/burst.jsonl) | 99 + 21 毫秒 | 80 毫秒 | compile · 120 毫秒 | **compile · 99 毫秒** |
+
+```sh
+cp examples/steady.jsonl examples/burst.jsonl "$MICA_HOME/inputs/"
+mica_demo submit steady steady.jsonl --script examples/peak.mica
+mica_demo submit burst burst.jsonl --script examples/peak.mica
+```
+
+`ci.by_max_time(failed, 1)` 按每组中最慢的一次记录排名。结果保留次数，`duration_ms` 仍表示累计耗时，只有这种排序会额外返回 `max_duration_ms`。只取第一组时，两份紧凑 JSON 摘要分别占 **173 和 174 字节**，用 `ci.by_time(failed, 1)` 则均为 **149 字节**。单次最大值无法说明根因，也无法判断这个峰值出现了几次。
+
 ### 导入 JUnit 报告
 
 ```sh
@@ -115,7 +132,7 @@ return report(run, evidence, decision)
 ```
 
 1. **检查脚本。** 扫描之前，[编译器](src/plan.rs)先检查每一步接收的值。数据流只能消费一次，跨过 `await` 时只保留聚合后的证据。
-2. **汇总输入。** [扫描器](src/stream.rs)按标识累加次数和耗时。`ci.top` 按次数排列，`ci.by_time` 按累计耗时排列。两者都取前 1 到 20 组，同分时按标识升序排列。
+2. **汇总输入。** [扫描器](src/stream.rs)按标识累加次数和耗时。`ci.top` 按次数排列，`ci.by_time` 按累计耗时排列，`ci.by_max_time` 按单次最长耗时排列。均可取前 1 到 20 组，同分时按标识升序排列。
 3. **保存进度。** [存储层](src/store.rs)把任务号、输入文件名、请求编号、摘要、状态和可选的截止时间写进 SQLite。等待中的任务不占扫描槽，不持有打开的输入文件，也不用让解释器一直运行。没有匹配记录时，直接跳过等待。
 4. **写回结论。** 由接入方读取摘要，决定交给人、模型还是规则来判断。Mica 在事务中核对请求编号并提交答案。`llm.analyze` 标记了这次交接，Mica 自身不会向外部模型发请求。
 
@@ -155,11 +172,13 @@ return report(run, evidence, decision)
 
 本地守护进程最多同时处理四个会话。主线程和另外三个工作线程共享一个 Unix 监听器，各自持有独立的数据库连接。四个会话都占用时，新连接会在操作系统队列中等待。单次空闲读取的超时为 30 秒，整个会话没有统一的截止时间。
 
-[回归测试](src/protocol.rs)让三个客户端各发出半条消息后停下，再让第四个客户端发起 ping。原来的串行处理超过了两秒等待时限。改用四个工作线程后，[本地 15 次测试](evidence/daemon.json)均收到回复。测试使用进程内 Unix 套接字对。真实文件系统监听器和重启另由 [Linux 验收测试](tests/acceptance.py)验证。
+v0.3.1 的[回归测试](src/protocol.rs)让三个客户端各发出半条消息后停下，再让第四个客户端发起 ping。原来的串行处理超过了两秒等待时限。改用四个工作线程后，[本地 15 次测试](evidence/daemon.json)均收到回复。测试使用进程内 Unix 套接字对。真实文件系统监听器和重启另由 [Linux 验收测试](tests/acceptance.py)验证。
 
 ## 性能实测
 
-[三轮原始数据](evidence/benchmark.json)均来自 **macOS arm64**。每轮使用 100 份不同的合成报告，每份 4,096 行，合计 **409,600 行、24,530,999 字节**。[基准程序](scripts/benchmark.py)独立算出参考值，再逐份核对三种实现的失败数和前五组统计。
+**v0.4.0 · 核对单次耗时。** 在 macOS arm64 上的[一次实测](evidence/peak.json)中，CLI 批处理使用 4 个扫描槽，进程峰值 RSS 为 **4.250 MiB**。[验证程序](examples/peak_batch.py)把上面的两份三行输入各用 50 次。批处理退出后，另一个进程经 MCP 标准输入输出读回 100 份结果。全部与独立的逐行最大值计算一致。内存统计不含 Python 和后续读回进程。日常检查会运行这个小样例。
+
+**v0.3.1 · 较大输入的历史对照。** [三轮原始数据](evidence/benchmark.json)均来自 **macOS arm64**。每轮使用 100 份不同的合成报告，每份 4,096 行，合计 **409,600 行、24,530,999 字节**。[基准程序](scripts/benchmark.py)独立算出参考值，再逐份核对三种实现的失败数和前五组统计。
 
 | 程序 | 扫描线程 | 持久化 | 峰值 RSS 中位数 | 墙钟时间中位数 |
 | --- | ---: | :---: | ---: | ---: |
@@ -184,12 +203,12 @@ sh scripts/verify.sh source
 
 **专项验收单独选择。** 其中包括本地 Unix 套接字、测试子进程异常退出、文件大小限制、数据库分配失败、多客户端争用和基准测量。请先审阅测试内容，并使用获准的隔离环境。日常命令不会运行这些项目。直接执行单个 Python 测试文件可能运行其中全部用例。
 
-只有专项验收才会生成测量报告。保存报告时，本地脚本的参数为 `--extended source NEW_REPORT_DIR`，[Linux 严格验收脚本](scripts/cloud.sh)的参数为 `--extended NEW_REPORT_DIR source`。两者都要求显式选择专项模式并指定新目录。Linux 验收要求宿主机支持 Unix 套接字，会保留平台信息和校验清单，并[核对测量结果](scripts/summarize.py)与本次程序是否一致。日常检查通过时，专项结果仍须单独列出。
+保存专项验收报告时，本地脚本的参数为 `--extended source NEW_REPORT_DIR`，[Linux 严格验收脚本](scripts/cloud.sh)的参数为 `--extended NEW_REPORT_DIR source`。两者都要求显式选择专项模式并指定新目录。Linux 验收要求宿主机支持 Unix 套接字，会保留平台信息和校验清单，并[核对测量结果](scripts/summarize.py)与本次程序是否一致。日常检查通过时，专项结果仍须单独列出。
 
-| 平台 | v0.3.1 的验证状态 |
+| 平台 | v0.4.0 的验证状态 |
 | --- | --- |
-| macOS arm64 · Rust 1.92 | CLI、MCP 标准输入输出和强制重启均已验证。宿主机禁止绑定 Unix 套接字，跳过了守护进程重启测试。 |
-| Linux x86_64 · musl | 已交叉编译。Linux 原生运行及云端验收仍待完成。 |
+| macOS arm64 · Rust 1.92 | 已验证 CLI、MCP 标准输入输出和正常重启。本版未重跑专项验收。 |
+| Linux x86_64 · musl | Linux 原生运行及云端验收仍待完成。 |
 
 ## 使用与维护
 
@@ -253,7 +272,7 @@ mica_demo status
 
 [查看存储实现](src/storage.rs) · [故障测试](tests/storage.py) · [数据库写满实验](scripts/storage_trial.py)
 
-**从 v0.1.0 或 v0.2.0 升级。** 请先关闭所有客户端，备份整个目录。v0.3.x 首次打开旧库时会迁移到格式 3。若需退回旧格式，请恢复备份。v0.3.0 和 v0.3.1 使用相同的数据库格式。旧记录没有输入内容摘要，仅凭这类记录无法回收文件。详见[从 v0.2.0 升级的实测结果](evidence/upgrade-03.json)和[验证脚本](scripts/check_upgrade.py)。归档时建议先验证完整备份，再启用新的工作目录。
+**从 v0.1.0 或 v0.2.0 升级。** 请先关闭所有客户端，备份整个目录。v0.4.0 首次打开旧库时会迁移到格式 3。若需退回旧格式，请恢复备份。v0.3.x 已使用格式 3。已保存的摘要保留原有字段。若需更换排序，请保留或找回输入文件，并用新任务号提交。旧记录没有输入内容摘要，仅凭这类记录无法回收文件。详见[从 v0.2.0 升到 v0.3.1 的实测结果](evidence/upgrade-03.json)和[验证脚本](scripts/check_upgrade.py)。归档时建议先验证完整备份，再启用新的工作目录。
 
 ## 路线图
 

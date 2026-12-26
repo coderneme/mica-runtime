@@ -38,9 +38,10 @@ case "$mode" in
         cargo test --locked --bin mica -- --ignored --exact protocol::tests::slow_client_does_not_block_other_sessions
     else
         # Name the daily cases so new integration tests cannot join by discovery.
-        cargo test --locked --bin mica -- --exact \
+        cargo test --locked --bin mica -- --exact --test-threads=4 \
             plan::tests::pipelines plan::tests::rejects_unsafe_or_malformed_plans \
-            stream::tests::ranks_and_filters stream::tests::bounds
+            stream::tests::ranks_and_filters stream::tests::bounds \
+            stream::tests::longest_run_is_not_the_total stream::tests::peak_ties_and_limits
     fi
     python3 scripts/notices.py | cmp - THIRD_PARTY_NOTICES.txt
     cargo build --locked --release --bin mica --example control
@@ -81,7 +82,8 @@ if [ "$extended" = false ]; then
         Storage.test_admin_operations_are_cli_only
     python3 tests/acceptance.py Acceptance.test_sync_and_no_failures \
         Acceptance.test_replay_mutation_cancel Acceptance.test_mcp_tools_and_invalid_source \
-        Acceptance.test_junit_import
+        Acceptance.test_junit_import Acceptance.test_peak_summary
+    python3 examples/peak_batch.py
     echo 'Daily checks passed. Extended trials and benchmarks were not run.'
     exit 0
 fi

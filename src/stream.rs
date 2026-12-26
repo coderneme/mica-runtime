@@ -15,6 +15,7 @@ use std::{
 pub const MAX_INPUT: u64 = 32 * 1024 * 1024;
 const ROW_LIMIT: usize = 16384;
 const GROUP_LIMIT: usize = 2048;
+const MAX_ROWS: u32 = 500_000;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -29,11 +30,22 @@ struct Event {
     signature: String,
     duration_ms: u32,
 }
+
+// One count per input row at most. Only the sum can exceed u32.
+#[derive(Default)]
+struct Totals {
+    count: u32,
+    duration_ms: u64,
+    max_duration_ms: u32,
+}
+
 #[derive(Debug, Serialize, Deserialize, PartialEq)]
 pub struct Bucket {
     pub signature: String,
-    pub count: u64,
+    pub count: u32,
     pub duration_ms: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_duration_ms: Option<u32>,
 }
 #[derive(Debug, Serialize, Deserialize, PartialEq)]
 pub struct Summary {
@@ -87,7 +99,7 @@ pub fn analyze(home: &Path, name: &str, plan: &Plan) -> Result<Analysis> {
 }
 fn fold(mut reader: impl BufRead, plan: &Plan) -> Result<Analysis> {
     let start = Instant::now();
-    let mut counts: BTreeMap<String, (u64, u64)> = BTreeMap::new();
+    let mut counts: BTreeMap<String, Totals> = BTreeMap::new();
     let (mut rows, mut matched, mut bytes) = (0u64, 0u64, 0u64);
     let mut hasher = Sha256::new();
     let mut line = Vec::new();
@@ -103,7 +115,7 @@ fn fold(mut reader: impl BufRead, plan: &Plan) -> Result<Analysis> {
         bytes += n as u64;
         rows += 1;
         ensure!(
-            n <= ROW_LIMIT && bytes <= MAX_INPUT && rows <= 500_000,
+            n <= ROW_LIMIT && bytes <= MAX_INPUT && rows <= u64::from(MAX_ROWS),
             "input budget exceeded on row {rows}"
         );
         ensure!(
@@ -124,8 +136,9 @@ fn fold(mut reader: impl BufRead, plan: &Plan) -> Result<Analysis> {
         }
         matched += 1;
         let entry = counts.entry(row.signature).or_default();
-        entry.0 += 1;
-        entry.1 += u64::from(row.duration_ms);
+        entry.count += 1;
+        entry.duration_ms += u64::from(row.duration_ms);
+        entry.max_duration_ms = entry.max_duration_ms.max(row.duration_ms);
         ensure!(
             counts.len() <= GROUP_LIMIT,
             "too many distinct signatures (max 2048)"
@@ -133,22 +146,25 @@ fn fold(mut reader: impl BufRead, plan: &Plan) -> Result<Analysis> {
     }
     ensure!(rows > 0, "empty input");
     let groups = counts.len();
-    let mut top: Vec<_> = counts
-        .into_iter()
-        .map(|(signature, (count, duration_ms))| Bucket {
-            signature,
-            count,
-            duration_ms,
-        })
-        .collect();
-    top.sort_unstable_by(|a, b| {
+    let mut ranked: Vec<_> = counts.into_iter().collect();
+    ranked.sort_unstable_by(|(name_a, a), (name_b, b)| {
         let primary = match plan.order {
             Order::Count => b.count.cmp(&a.count),
             Order::Duration => b.duration_ms.cmp(&a.duration_ms),
+            Order::MaxDuration => b.max_duration_ms.cmp(&a.max_duration_ms),
         };
-        primary.then_with(|| a.signature.cmp(&b.signature))
+        primary.then_with(|| name_a.cmp(name_b))
     });
-    top.truncate(plan.limit);
+    let top = ranked
+        .into_iter()
+        .take(plan.limit)
+        .map(|(signature, totals)| Bucket {
+            signature,
+            count: totals.count,
+            duration_ms: totals.duration_ms,
+            max_duration_ms: (plan.order == Order::MaxDuration).then_some(totals.max_duration_ms),
+        })
+        .collect();
     Ok(Analysis {
         digest: format!("{:x}", hasher.finalize()),
         summary: Summary {
@@ -184,6 +200,55 @@ mod tests {
         assert_eq!(b.summary.top[0].signature, "db-unavailable");
         assert_eq!(a.digest, b.digest);
     }
+    #[test]
+    fn longest_run_is_not_the_total() {
+        let a = include_bytes!("../examples/steady.jsonl");
+        let b = include_bytes!("../examples/burst.jsonl");
+        for source in [plan::DEFAULT, include_str!("../examples/summary.mica")] {
+            let plan = plan::compile(source).unwrap();
+            let first = fold(&a[..], &plan).unwrap();
+            let second = fold(&b[..], &plan).unwrap();
+            assert_eq!(first.summary, second.summary);
+            assert_ne!(first.digest, second.digest);
+            assert_eq!(first.summary.top.len(), 2);
+            assert_eq!(first.summary.top[0].signature, "compile");
+        }
+        let plan = plan::compile(include_str!("../examples/peak.mica")).unwrap();
+        let report =
+            |input: &[u8]| serde_json::to_value(fold(input, &plan).unwrap().summary).unwrap();
+        assert_eq!(
+            report(a)["top"],
+            serde_json::json!([
+                {"signature":"publish","count":1,"duration_ms":80,"max_duration_ms":80}
+            ])
+        );
+        assert_eq!(
+            report(b)["top"],
+            serde_json::json!([
+                {"signature":"compile","count":2,"duration_ms":120,"max_duration_ms":99}
+            ])
+        );
+    }
+
+    #[test]
+    fn peak_ties_and_limits() {
+        let plan = plan::compile(&plan::DEFAULT.replace("ci.top", "ci.by_max_time")).unwrap();
+        let data = br#"{"status":"failed","signature":"z","duration_ms":4294967295}
+{"status":"failed","signature":"z","duration_ms":1}
+{"status":"failed","signature":"a","duration_ms":4294967295}
+{"status":"failed","signature":"zero","duration_ms":0}
+{"status":"passed","signature":"ignored","duration_ms":4294967295}
+{"status":"skipped","signature":"ignored","duration_ms":4294967295}
+"#;
+        let summary = fold(&data[..], &plan).unwrap().summary;
+        assert_eq!((summary.rows, summary.matched, summary.groups), (6, 4, 3));
+        assert_eq!(summary.top[0].signature, "a");
+        assert_eq!(summary.top[1].duration_ms, 1u64 << 32);
+        assert_eq!(summary.top[1].max_duration_ms, Some(u32::MAX));
+        assert_eq!(summary.top[2].max_duration_ms, Some(0));
+        assert_eq!(size_of::<Totals>(), size_of::<(u64, u64)>());
+    }
+
     #[test]
     fn bounds() {
         let p = plan::compile(plan::DEFAULT).unwrap();

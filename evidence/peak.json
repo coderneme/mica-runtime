@@ -1,0 +1,30 @@
+{
+  "version": "0.4.0",
+  "platform": "darwin",
+  "arch": "arm64",
+  "binary_sha256": "bf52778c64f8b4d262cd32641643feb907e89435210c2ed9375955b7d000538a",
+  "scope": "One CLI batch, two synthetic inputs reused 50 times each. Excludes Python and subsequent MCP reads.",
+  "jobs_verified": 100,
+  "scan_slots": 4,
+  "batch_peak_rss_mib": 4.25,
+  "fixtures": {
+    "steady.jsonl": {
+      "first": {
+        "count": 1,
+        "duration_ms": 80,
+        "max_duration_ms": 80,
+        "signature": "publish"
+      },
+      "summary_bytes": 173
+    },
+    "burst.jsonl": {
+      "first": {
+        "count": 2,
+        "duration_ms": 120,
+        "max_duration_ms": 99,
+        "signature": "compile"
+      },
+      "summary_bytes": 174
+    }
+  }
+}

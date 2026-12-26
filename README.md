@@ -8,7 +8,7 @@
 
 What happens if the agent loses its connection after reply **37** and retries **all 100**? Mica keeps the first 37 answers and commits the remaining 63. You can run that experiment on your own machine.
 
-**v0.3.1** · Experimental · Local CLI and MCP over stdio · No API key required
+**v0.4.0** · Experimental · Local CLI and MCP over stdio · No API key required
 
 ## Quickstart
 
@@ -31,7 +31,7 @@ Finish    100 done  /  0 waiting
 
 The demo creates a temporary database and 100 job IDs from one tiny fixture. It removes its input copy, saves 37 replies and closes the server's standard input. After a clean exit, it starts a second process and checks **which IDs** commit on replay. The temporary directory is cleaned up on exit.
 
-**What if the process exits unexpectedly?** A separate [storage trial](scripts/storage_trial.py) tested a failed database write and an abrupt exit. The [recorded run](evidence/storage.json) recovered the 37 committed answers, retried the remaining 63 and verified every answer. The quickstart runs only the clean restart.
+**What if the process exits unexpectedly?** A separate v0.3.1 [storage trial](scripts/storage_trial.py) tested a failed database write and an abrupt exit. The [recorded run](evidence/storage.json) recovered the 37 committed answers, retried the remaining 63 and verified every answer. The quickstart runs only the clean restart.
 
 The guarantee covers committed answers in one local database. Your caller still owns model requests, retries, billing and any side effects outside Mica.
 
@@ -84,6 +84,23 @@ mica_demo check examples/summary.mica
 mica_demo submit slow ci.jsonl --script examples/summary.mica
 ```
 
+### Which single failure took the longest?
+
+Two reports can have identical counts and totals, even when the slowest failure changes. Try the [maximum-duration script](examples/peak.mica) on these two three-row inputs.
+
+| Input | `compile` runs | `publish` run | Highest total | Longest single run |
+| --- | ---: | ---: | --- | --- |
+| [steady.jsonl](examples/steady.jsonl) | 60 + 60 ms | 80 ms | compile · 120 ms | **publish · 80 ms** |
+| [burst.jsonl](examples/burst.jsonl) | 99 + 21 ms | 80 ms | compile · 120 ms | **compile · 99 ms** |
+
+```sh
+cp examples/steady.jsonl examples/burst.jsonl "$MICA_HOME/inputs/"
+mica_demo submit steady steady.jsonl --script examples/peak.mica
+mica_demo submit burst burst.jsonl --script examples/peak.mica
+```
+
+`ci.by_max_time(failed, 1)` ranks signatures by their longest matching run. The winning group still has a count and a total in `duration_ms`. Only this ranking adds `max_duration_ms`. With one group returned, the compact summaries here take **173 and 174 bytes**, compared with **149 bytes** each for `ci.by_time(failed, 1)`. A maximum alone tells you neither the cause nor how often that peak occurred.
+
 ### Bring a JUnit report
 
 ```sh
@@ -115,7 +132,7 @@ return report(run, evidence, decision)
 ```
 
 1. **Check the program.** The [planner](src/plan.rs) checks each value before scanning. A stream can be consumed once. Only a summary can cross `await`.
-2. **Reduce the input.** The [scanner](src/stream.rs) keeps counts and elapsed time per matching signature. `ci.top` orders by count, `ci.by_time` by total duration. Ties use ascending signature order. Both take a limit from 1 to 20.
+2. **Reduce the input.** The [scanner](src/stream.rs) keeps counts and elapsed time per matching signature. `ci.top` orders by count, `ci.by_time` by total duration and `ci.by_max_time` by the longest single run. Each takes a limit from 1 to 20. Ties use ascending signature order.
 3. **Persist the wait.** [SQLite](src/store.rs) records the ID, filename, request key, summary, state and optional deadline. A waiting job holds no scan slot, open input or running interpreter. Zero matches skip the wait.
 4. **Accept the reply.** Your application reads the summary and chooses a human, a model or a rule to answer. Mica validates the request and commits the answer in a transaction. `llm.analyze` marks this handoff. Mica makes no outbound model calls.
 
@@ -155,11 +172,13 @@ On reconnect, call `mica_pending`, then `mica_show` for each ID. **Recovery need
 
 A local daemon handles up to four sessions at a time. The calling thread and three more workers accept connections from the same Unix listener. Each has its own database connection. When all four are occupied, later clients wait in the OS queue. A 30-second socket read timeout limits idle reads. There is no deadline for an entire session.
 
-In the [regression test](src/protocol.rs), three clients stop in the middle of a message. A fourth sends a ping. The old serial loop missed the two-second deadline. With four workers, [15 local runs](evidence/daemon.json) all received replies. These measurements used in-process Unix socket pairs. The [Linux acceptance test](tests/acceptance.py) separately exercises a real listener and restart.
+In the v0.3.1 [regression test](src/protocol.rs), three clients stop in the middle of a message. A fourth sends a ping. The old serial loop missed the two-second deadline. With four workers, [15 local runs](evidence/daemon.json) all received replies. These measurements used in-process Unix socket pairs. The [Linux acceptance test](tests/acceptance.py) separately exercises a real listener and restart.
 
 ## Benchmarks
 
-The [three recorded rounds](evidence/benchmark.json) ran on **macOS arm64**. Each round used 100 different synthetic reports with 4,096 rows each, **409,600 rows** and **24,530,999 bytes** in total. The [benchmark](scripts/benchmark.py) checked failure counts and the top five groups against an independent calculation for every report in every mode.
+**v0.4.0 · Checking the result.** In [one local run](evidence/peak.json) on macOS arm64, the CLI batch used four scan slots and peaked at **4.250 MiB** RSS. The [driver](examples/peak_batch.py) reused each three-row fixture 50 times. After the batch exited, a separate MCP client read all 100 results over stdio. All matched an independent single-pass maximum. Python and the later reads are outside the RSS measurement. This small check runs with the daily suite.
+
+**v0.3.1 · Historical comparison on larger inputs.** The [three recorded rounds](evidence/benchmark.json) ran on **macOS arm64**. Each round used 100 different synthetic reports with 4,096 rows each, **409,600 rows** and **24,530,999 bytes** in total. The [benchmark](scripts/benchmark.py) checked failure counts and the top five groups against an independent calculation for every report in every mode.
 
 | Program | Scan threads | Durable state | Median peak RSS | Median wall time |
 | --- | ---: | :---: | ---: | ---: |
@@ -184,12 +203,12 @@ sh scripts/verify.sh source
 
 **Extended checks require a separate decision.** These include local Unix sockets, abrupt exits of test processes, file size limits, database allocation failure, competing clients and benchmarks. Review the suite first and use an isolated, authorized environment. The daily command never runs these checks. Directly running a Python test file can select its entire suite.
 
-For extended measurements only, the local runner takes `--extended source NEW_REPORT_DIR`. The [strict Linux runner](scripts/cloud.sh) takes `--extended NEW_REPORT_DIR source`. Both require the explicit flag before a report directory. The Linux runner requires Unix socket support, records the host and checksums, and [checks the measurements](scripts/summarize.py) against the executable. A daily pass provides no evidence for these trials.
+For extended measurement reports, the local runner takes `--extended source NEW_REPORT_DIR`. The [strict Linux runner](scripts/cloud.sh) takes `--extended NEW_REPORT_DIR source`. Both require the explicit flag before a report directory. The Linux runner requires Unix socket support, records the host and checksums, and [checks the measurements](scripts/summarize.py) against the executable. A daily pass provides no evidence for these trials.
 
-| Platform | Evidence available for v0.3.1 |
+| Platform | Evidence available for v0.4.0 |
 | --- | --- |
-| macOS arm64 · Rust 1.92 | CLI and stdio verified, including forced restart. The host denied Unix socket binding, so the daemon restart test was skipped. |
-| Linux x86_64 · musl | Cross-compiled. Native Linux and cloud verification are pending. |
+| macOS arm64 · Rust 1.92 | Daily CLI, stdio and clean restart verified. Extended checks have not been repeated for this version. |
+| Linux x86_64 · musl | Native Linux and cloud verification are pending. |
 
 ## Operating guide
 
@@ -253,7 +272,7 @@ To preview reclamation, run `mica_demo prune-input ci.jsonl` after every job usi
 
 [Inspect the storage code](src/storage.rs) · [Run the failure tests](tests/storage.py) · [Replay a full database](scripts/storage_trial.py)
 
-**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. The first v0.3.x open migrates the database to format 3. Restoring the backup is required to return to an earlier database format. v0.3.0 and v0.3.1 use the same format. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
+**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with v0.4.0 migrates it to format 3. Restoring the backup is required to return to an earlier database format. v0.3.x already uses format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
 
 ## Roadmap
 

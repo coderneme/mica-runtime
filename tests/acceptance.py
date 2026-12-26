@@ -54,6 +54,43 @@ class Acceptance(unittest.TestCase):
         self.fixture.write_text('{"status":"passed","signature":"unit","duration_ms":1}\n')
         self.assertEqual(self.cli("submit", "passed", "ci.jsonl")["state"], "done")
 
+    def test_peak_summary(self):
+        template = (ROOT / "examples/peak.mica").read_text()
+        cases = {}
+        client = MCP(self.args)
+        try:
+            for name in ("steady", "burst"):
+                src = ROOT / "examples" / (name + ".jsonl")
+                shutil.copyfile(src, self.inputs / src.name)
+                with src.open() as rows:
+                    failed = (r for r in map(json.loads, rows) if r["status"] == "failed")
+                    slowest = min(failed, key=lambda r: (-r["duration_ms"], r["signature"]))
+                for op in ("top", "by_time", "by_max_time"):
+                    key = name + "-" + op
+                    script = template.replace("ci.by_max_time", "ci." + op)
+                    result = client.tool("submit", id=key, input=src.name, script=script)
+                    self.assertTrue(result.pop("created"))
+                    self.assertEqual(result["state"], "done")
+                    cases[key] = result
+                best = cases[name + "-by_max_time"]["summary"]["top"][0]
+                self.assertEqual((best["signature"], best["max_duration_ms"]),
+                                 (slowest["signature"], slowest["duration_ms"]))
+        finally:
+            client.close()
+        for key, result in cases.items():
+            self.assertEqual(self.cli("show", key), result)
+        evidence = json.loads((ROOT / "evidence/peak.json").read_text())["fixtures"]
+        for name in ("steady", "burst"):
+            measured = evidence[name + ".jsonl"]
+            peak = cases[name + "-by_max_time"]["summary"]
+            total = cases[name + "-by_time"]["summary"]
+            self.assertEqual(peak["top"], [measured["first"]])
+            self.assertEqual(len(json.dumps(peak, separators=(",", ":")).encode()), measured["summary_bytes"])
+            self.assertEqual(len(json.dumps(total, separators=(",", ":")).encode()), 149)
+        for op in ("top", "by_time"):
+            self.assertEqual(cases["steady-" + op]["summary"], cases["burst-" + op]["summary"])
+            self.assertNotIn("max_duration_ms", cases["steady-" + op]["summary"]["top"][0])
+
     def test_replay_mutation_cancel(self):
         task = self.cli("submit", "id", "ci.jsonl")
         self.assertFalse(self.cli("submit", "id", "ci.jsonl")["created"])

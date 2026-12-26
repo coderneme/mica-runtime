@@ -26,7 +26,7 @@ mica_case submit duration rare-failure.jsonl --script examples/summary.mica
 | Includes `schema-migration` | No | Yes |
 | State | `waiting` | `done` |
 
-All five repeating groups have the same count, so the first column uses the signature as its tie-breaker. The second script changes the ranking and skips the external wait. Neither report establishes **causality**. To explore the information lost in aggregation, try a fixture where both rankings omit a signal. State the question, the evidence needed to answer it and how many extra bytes it would cost to retain that evidence.
+All five repeating groups have the same count, so the first column uses the signature as its tie-breaker. The second script changes the ranking and skips the external wait. Neither report establishes **causality**. [Two three-row inputs](examples/peak_batch.py) show a different limit. Even returning every group leaves the longest individual run unknown. The [new ranking](examples/peak.mica) retains the maximum. Try finding a question it still cannot answer and estimate the cost in bytes of preserving the missing information.
 
 ## How we decide what to change
 
@@ -64,7 +64,7 @@ Please submit only material you have the right to share. Unless you explicitly s
 
 先跑上面的两条 `submit` 命令。样例中五种故障各出现两次，另有一个 `schema-migration` 只出现一次，却耗时 8,000 毫秒。按频次取前五名会遗漏它，按累计耗时排序则会把它排在第一位。两种统计都不足以直接认定故障根因。
 
-一个值得尝试的问题是，能否构造一份更小的输入，让两种排序都漏掉同一条重要线索。请写明需要回答的问题、缺失的证据，以及保留它要增加多少字节。
+[三行样例](examples/peak_batch.py)揭示了另一个局限。即使保留了全部分组，按次数或累计耗时排名的摘要也无法回答哪次失败最慢。[新脚本](examples/peak.mica)保留了最大值。可以试试它还漏掉了哪些证据，并估算保存这些信息需要增加多少字节。
 
 - 使用合成样例，记录环境、命令、预期值和实际值。不要公开真实日志、模型提示词、凭据、机器路径或任务数据库。
 - 修改脚本、调度或恢复行为时，覆盖正常值、边界值和越界失败，并确认已有结论仍可读取。CLI 与 MCP 的行为应保持一致。

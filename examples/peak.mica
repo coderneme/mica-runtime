@@ -1,0 +1,4 @@
+rows = ci.read(run)
+failed = ci.failed(rows)
+slowest = ci.by_max_time(failed, 1)
+return report(run, slowest)

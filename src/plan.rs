@@ -11,6 +11,7 @@ pub const LIMIT: usize = 4096;
 pub enum Order {
     Count,
     Duration,
+    MaxDuration,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -79,31 +80,33 @@ pub fn compile(source: &str) -> Result<Plan> {
             "line {n}: invalid or reused variable"
         );
         let (op, args) = call(rhs.trim())?;
-        match op {
-            "ci.read" if names.is_empty() && args == ["run"] => stream = Some(dst),
-            "ci.failed" if !failed_only && args.len() == 1 && stream == Some(args[0]) => {
+        match (op, args.as_slice()) {
+            ("ci.read", ["run"]) if names.is_empty() => stream = Some(dst),
+            ("ci.failed", [input]) if !failed_only && stream == Some(*input) => {
                 failed_only = true;
                 stream = Some(dst);
             }
-            "ci.top" | "ci.by_time" if args.len() == 2 && stream == Some(args[0]) => {
-                let limit: usize = args[1].parse().context("top K must be an integer")?;
+            (op, [input, k]) if stream == Some(*input) => {
+                let order = match op {
+                    "ci.top" => Order::Count,
+                    "ci.by_time" => Order::Duration,
+                    "ci.by_max_time" => Order::MaxDuration,
+                    _ => bail!("line {n}: unknown aggregation"),
+                };
+                let limit: usize = k.parse().context("top K must be an integer")?;
                 ensure!((1..=20).contains(&limit), "top K must be 1..20");
                 plan = Some(Plan {
                     failed_only,
-                    order: if op == "ci.top" {
-                        Order::Count
-                    } else {
-                        Order::Duration
-                    },
+                    order,
                     limit,
                     wait: false,
                 });
                 stream = None;
                 stats = Some(dst);
             }
-            "await llm.analyze" => {
+            ("await llm.analyze", [input]) => {
                 ensure!(
-                    answer.is_none() && args.len() == 1 && stats == Some(args[0]),
+                    answer.is_none() && stats == Some(*input),
                     "line {n}: await expects Summary, not a live Stream or repeated call"
                 );
                 plan.as_mut().context("missing summary")?.wait = true;
@@ -133,6 +136,9 @@ mod tests {
             DEFAULT.replace("ci.read", "os.system"),
             DEFAULT.replace("5)", "99)"),
             DEFAULT.replace("top(failed", "top(rows"),
+            DEFAULT.replace("ci.top(failed, 5)", "ci.by_max_time(failed, 0)"),
+            DEFAULT.replace("ci.top(failed, 5)", "ci.by_max_time(rows, 5)"),
+            DEFAULT.replace("ci.top(failed, 5)", "ci.unknown(failed, 5)"),
             DEFAULT.replace("decision =", "rows ="),
             DEFAULT.replace("decision)", "rows)"),
             format!("{DEFAULT}extra = ci.read(run)"),
