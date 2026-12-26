@@ -1,0 +1,120 @@
+{
+  "platform": "Darwin arm64",
+  "data": "First 10 or all 100 jobs from examples/independent.py, each with its own file. Fresh home per mode. One scan worker.",
+  "scope": "Submission only. Separate instrumented builds report counts, never used for timings. No initialization or verification passes included in the counts.",
+  "modes": {
+    "cli": "One CLI batch",
+    "single": "One MCP session with one mica_submit per job",
+    "batch": "One MCP session with one mica_batch"
+  },
+  "counters": {
+    "directories": "Number of completed storage::inventory calls",
+    "entries": "Sum of result.files at inventory return",
+    "scans": "Number of successful stream::analyze calls in store::scan",
+    "writes": "Entries to Store::prepare_write, not physical writes",
+    "created": "New jobs committed by Store::persist"
+  },
+  "versions": {
+    "0.7.3": {
+      "source_commit": "9eb2d60571ea92cd4d3159c554b227886cb1ef29",
+      "counting_binary_sha256": "c9e5ee861224c0555e637b69ed327cd9049e991e81144cbcdb41add849d75f99",
+      "counts": {
+        "10": {
+          "cli": {
+            "directories": 1,
+            "entries": 10,
+            "scans": 10,
+            "writes": 10,
+            "created": 10
+          },
+          "single": {
+            "directories": 10,
+            "entries": 100,
+            "scans": 10,
+            "writes": 10,
+            "created": 10
+          }
+        },
+        "100": {
+          "cli": {
+            "directories": 1,
+            "entries": 100,
+            "scans": 100,
+            "writes": 100,
+            "created": 100
+          },
+          "single": {
+            "directories": 100,
+            "entries": 10000,
+            "scans": 100,
+            "writes": 100,
+            "created": 100
+          }
+        }
+      }
+    },
+    "0.8.0": {
+      "counting_binary_sha256": "85a4b281e010eed032e596f443de6765db8e3f8c5fb0eae7ae7f47a872db2054",
+      "counts": {
+        "10": {
+          "cli": {
+            "directories": 1,
+            "entries": 10,
+            "scans": 10,
+            "writes": 10,
+            "created": 10
+          },
+          "single": {
+            "directories": 10,
+            "entries": 100,
+            "scans": 10,
+            "writes": 10,
+            "created": 10
+          },
+          "batch": {
+            "directories": 1,
+            "entries": 10,
+            "scans": 10,
+            "writes": 10,
+            "created": 10
+          }
+        },
+        "100": {
+          "cli": {
+            "directories": 1,
+            "entries": 100,
+            "scans": 100,
+            "writes": 100,
+            "created": 100
+          },
+          "single": {
+            "directories": 100,
+            "entries": 10000,
+            "scans": 100,
+            "writes": 100,
+            "created": 100
+          },
+          "batch": {
+            "directories": 1,
+            "entries": 100,
+            "scans": 100,
+            "writes": 100,
+            "created": 100
+          }
+        }
+      }
+    }
+  },
+  "compatibility": {
+    "tools_list": "One stdio tools/list response with id 1, including the newline. The six prior definitions are unchanged and mica_batch is last.",
+    "tools_list_bytes": {
+      "0.7.3": 2616,
+      "0.8.0": 3712
+    },
+    "replay": "v0.7.3 CLI created 37 jobs, resolved one and cancelled another. v0.8.0 MCP submitted all 100 with four workers. v0.7.3 CLI submitted them again and MCP read all jobs back.",
+    "preserved": 37,
+    "created": 63,
+    "replay_created": 0,
+    "verified": 100
+  }
+}

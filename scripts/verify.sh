@@ -44,6 +44,7 @@ case "$mode" in
             stream::tests::longest_run_is_not_the_total stream::tests::peak_ties_and_limits \
             stream::tests::failure_rates stream::tests::close_rates \
             stream::tests::duration_filter_precedes_grouping stream::tests::signature_storage \
+            protocol::tests::batch_bounds \
             store::tests::replay_does_not_touch_other_jobs store::tests::submission_replay_and_expiry
     fi
     python3 scripts/notices.py | cmp - THIRD_PARTY_NOTICES.txt
@@ -76,7 +77,7 @@ uname -sm
 "$MICA_BIN" --version
 "$MICA_BIN" check examples/triage.mica
 if [ "$extended" = false ]; then
-    python3 tests/readme.py Walkthrough.test_local_links_and_json Walkthrough.test_independent_reports \
+    python3 tests/readme.py Walkthrough.test_local_links_and_json Walkthrough.test_independent_reports Walkthrough.test_batch_submission \
         Walkthrough.test_recorded_benchmark_and_script Walkthrough.test_rare_failure \
         Walkthrough.test_replay_and_diagram
     python3 tests/scheduling.py Scheduling.test_deadline_persistence_replay_and_conflict \
@@ -87,7 +88,7 @@ if [ "$extended" = false ]; then
         Acceptance.test_replay_mutation_cancel Acceptance.test_mcp_tools_and_invalid_source \
         Acceptance.test_junit_import Acceptance.test_peak_summary Acceptance.test_failure_rate \
         Acceptance.test_duration_filter \
-        Acceptance.test_batch_shares_scans_not_decisions Acceptance.test_mcp_tool_contract \
+        Acceptance.test_batch_shares_scans_not_decisions Acceptance.test_mcp_tool_contract Acceptance.test_mcp_batch \
         Acceptance.test_pending_detail_cursor Acceptance.test_pending_detail_bytes
     python3 examples/peak_batch.py
     echo 'Daily checks passed. Extended trials and benchmarks were not run.'

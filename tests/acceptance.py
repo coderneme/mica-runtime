@@ -261,6 +261,7 @@ class Acceptance(unittest.TestCase):
             "mica_resolve": (["id", "request", "answer"], []),
             "mica_cancel": (["id", "request"], []),
             "mica_status": ([], []),
+            "mica_batch": (["jobs"], ["script", "ttl_seconds", "workers"]),
         }
         self.assertEqual([t["name"] for t in listing], list(expected))
         for tool in listing:
@@ -269,8 +270,16 @@ class Acceptance(unittest.TestCase):
             self.assertEqual(schema["required"], required)
             self.assertIs(schema["additionalProperties"], False)
             fields = {k: v["type"] for k, v in schema["properties"].items()}
-            types = {"ttl_seconds": "integer", "limit": "integer", "details": "boolean"}
+            types = {"ttl_seconds": "integer", "limit": "integer", "details": "boolean",
+                     "jobs": "array", "workers": "integer"}
             self.assertEqual(fields, {k: types.get(k, "string") for k in required + optional})
+            if tool["name"] == "mica_batch":
+                jobs = schema["properties"]["jobs"]
+                self.assertEqual((jobs["minItems"], jobs["maxItems"]), (1, 100))
+                self.assertEqual(jobs["items"]["required"], ["id", "input"])
+                self.assertIs(jobs["items"]["additionalProperties"], False)
+                workers = schema["properties"]["workers"]
+                self.assertEqual((workers["minimum"], workers["default"], workers["maximum"]), (1, 4, 4))
         script = (ROOT / "examples/triage.mica").read_text()
         job = session.tool("submit", id="b", input="ci.jsonl", script=script, ttl_seconds=600)
         self.assertEqual(session.tool("pending", after="a")["items"],
@@ -278,6 +287,56 @@ class Acceptance(unittest.TestCase):
         self.assertEqual(session.tool("pending", after="b")["items"], [])
         self.assertIsNotNone(session.tool("show", id="b")["expires_at_ms"])
         self.assertEqual(session.rpc("tools/list", {})["tools"], listing)
+
+    def test_mcp_batch(self):
+        jobs = [{"id": k, "input": "ci.jsonl"} for k in ("c", "a", "b")]
+        client = MCP(self.args)
+        self.addCleanup(client.close)
+        for fields in (
+            {}, {"jobs": []}, {"jobs": jobs[:1] * 2}, {"jobs": [dict(jobs[0], extra=True)]},
+            {"jobs": [{"id": "incomplete"}]}, {"jobs": jobs, "workers": 0},
+            {"jobs": jobs, "workers": "2"}, {"jobs": jobs, "ttl_seconds": 0},
+        ):
+            with self.assertRaises(ValueError):
+                client.tool("batch", **fields)
+        self.assertEqual(client.tool("pending")["items"], [])
+
+        source = (ROOT / "examples/triage.mica").read_text()
+        first = client.tool("batch", jobs=jobs, ttl_seconds=600, script=source)
+        self.assertEqual((first["created"], first["errors"], first["input_scans"]), (3, 0, 1))
+        self.assertEqual((first["worker_limit"], first["scan_workers"]), (3, 1))
+        self.assertEqual([t["id"] for t in first["items"]], ["c", "a", "b"])
+        self.assertTrue(all("summary" not in t for t in first["items"]))
+        saved = client.tool("show", id="c")
+        self.assertIsNotNone(saved["expires_at_ms"])
+        self.assertTrue(client.tool("resolve", id="c", request=saved["request"], answer="keep")["committed"])
+
+        # A conflict on one existing ID must not discard a valid new job.
+        mixed = [jobs[0], {"id": "d", "input": "ci.jsonl"}]
+        result = client.tool("batch", jobs=mixed, workers=1)
+        self.assertEqual((result["errors"], result["created"]), (1, 1))
+        self.assertIn("different input or program", result["items"][0]["error"])
+        self.assertTrue(result["items"][1]["created"])
+        self.assertEqual(client.tool("show", id="c"), dict(saved, state="done", answer="keep"))
+
+        path = self.home / "jobs.json"
+        path.write_text(json.dumps(jobs))
+        cli = self.cli("batch", path, "--workers", "1", "--ttl-seconds", "600")
+        retry = client.tool("batch", jobs=jobs, workers=1, ttl_seconds=600)
+        self.assertEqual(retry, cli)
+        self.assertEqual(retry["created"], 0)
+        self.assertEqual([item["state"] for item in retry["items"]], ["done", "waiting", "waiting"])
+        self.assertEqual([item["request"] for item in retry["items"]],
+                         [item["request"] for item in first["items"]])
+        self.assertEqual(client.tool("show", id="c")["expires_at_ms"], saved["expires_at_ms"])
+
+        self.fixture.write_bytes(EXAMPLE.read_bytes() * 2)
+        changed = client.tool("batch", jobs=[jobs[0], {"id": "new", "input": "ci.jsonl"}],
+                              ttl_seconds=600)
+        self.assertEqual((changed["errors"], changed["created"], changed["input_scans"]), (1, 1, 1))
+        self.assertIn("different input or program", changed["items"][0]["error"])
+        self.assertEqual(client.tool("show", id="new")["summary"]["rows"], 12)
+        self.assertEqual(client.tool("show", id="c")["summary"]["rows"], 6)
 
     def test_pending_detail_cursor(self):
         jobs = [{"id": k, "input": "ci.jsonl"} for k in "edcba"]
@@ -351,7 +410,6 @@ class Acceptance(unittest.TestCase):
     def test_mcp_tools_and_invalid_source(self):
         session = MCP(self.args)
         try:
-            self.assertEqual(len(session.rpc("tools/list", {})["tools"]), 6)
             with self.assertRaises(ValueError):
                 session.tool("submit", id="a", input="ci.jsonl", script="x = ci.read(run)\ny = await llm.analyze(x)")
             with self.assertRaises(ValueError):

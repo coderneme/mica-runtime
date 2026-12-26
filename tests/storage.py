@@ -157,7 +157,7 @@ class Storage(unittest.TestCase):
     def test_admin_operations_are_cli_only(self):
         session = self.session()
         names = {t["name"] for t in session.rpc("tools/list", {})["tools"]}
-        self.assertEqual(names, {"mica_submit","mica_show","mica_cancel","mica_pending","mica_resolve","mica_status"})
+        self.assertEqual(names, {"mica_submit","mica_batch","mica_show","mica_cancel","mica_pending","mica_resolve","mica_status"})
         self.assertEqual(session.tool("status")["storage"]["input_bytes"], self.size)
         self.assertEqual(self.cli("quota")["tracked_bytes"], self.size + self.cli("status")["db_bytes"])
 

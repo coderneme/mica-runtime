@@ -15,7 +15,7 @@ from replay import frame, ROOT
 BIN = Path(os.environ.get("MICA_BIN", ROOT / "target/release/mica")).resolve()
 
 
-def session(args, calls):
+def session(args, calls, *, wire=False):
     """Measure one server from startup to EOF. No client work in the timed region."""
     with tempfile.TemporaryFile() as src, tempfile.TemporaryFile() as dst:
         src.write(frame("initialize", {
@@ -33,6 +33,8 @@ def session(args, calls):
             if p.returncode:
                 raise RuntimeError(f"serve returned {p.returncode}")
         elapsed = time.monotonic() - start
+        if wire:
+            wire_bytes = src.seek(0, os.SEEK_END) + dst.seek(0, os.SEEK_END)
         dst.seek(0)
         messages = [json.loads(line) for line in dst]
     if [m["id"] for m in messages] != list(range(len(calls) + 1)):
@@ -49,6 +51,8 @@ def session(args, calls):
         "cpu_ms": round((usage.ru_utime + usage.ru_stime) * 1000, 3),
         "peak_rss_mib": round(rss, 3),
     }
+    if wire:
+        stats["wire_bytes"] = wire_bytes
     return server["version"], [json.loads(r["content"][0]["text"]) for r in results], stats
 
 

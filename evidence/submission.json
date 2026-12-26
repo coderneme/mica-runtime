@@ -1,0 +1,138 @@
+{
+  "driver": "examples/submission.py",
+  "platform": "Darwin arm64",
+  "version": "0.8.0",
+  "binary_sha256": "87270169700f3057896b2da5e9fe444ac79abd63238e058d3aa0da4222370783",
+  "verified_per_run": 100,
+  "files": 100,
+  "receipts_sha256": "e8baccaa28c12455dbd910f4482ab4e3f995805b29e59abbde3e596191e99ea5",
+  "workers": 1,
+  "order": [
+    "cli",
+    "individual",
+    "batch",
+    "details"
+  ],
+  "rounds": 4,
+  "rotation": "Rotate left after each round.",
+  "scope": "One CLI process or one prepared MCP stdio session, startup through EOF. MCP bytes include initialization. No tools/list, model calls, setup or subsequent verification.",
+  "details": "One batch plus four pages of 25 waiting jobs, using known sorted IDs in a fresh home. Each cursor and every saved summary were verified.",
+  "samples": {
+    "cli": {
+      "wall_ms": [
+        58.074,
+        57.08,
+        55.182,
+        55.433
+      ],
+      "cpu_ms": [
+        53.695,
+        52.503,
+        52.079,
+        49.634
+      ],
+      "peak_rss_mib": [
+        4.484,
+        4.484,
+        4.438,
+        4.453
+      ]
+    },
+    "individual": {
+      "wall_ms": [
+        146.37,
+        118.313,
+        118.536,
+        109.536
+      ],
+      "cpu_ms": [
+        116.774,
+        110.011,
+        110.818,
+        102.54
+      ],
+      "peak_rss_mib": [
+        4.469,
+        4.422,
+        4.484,
+        4.453
+      ],
+      "wire_bytes": [
+        89246,
+        89246,
+        89246,
+        89246
+      ],
+      "calls": [
+        100,
+        100,
+        100,
+        100
+      ]
+    },
+    "batch": {
+      "wall_ms": [
+        58.13,
+        59.833,
+        59.315,
+        57.462
+      ],
+      "cpu_ms": [
+        55.678,
+        55.942,
+        54.382,
+        52.698
+      ],
+      "peak_rss_mib": [
+        4.641,
+        4.672,
+        4.609,
+        4.594
+      ],
+      "wire_bytes": [
+        18786,
+        18786,
+        18786,
+        18786
+      ],
+      "calls": [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    "details": {
+      "wall_ms": [
+        59.26,
+        58.262,
+        72.221,
+        56.541
+      ],
+      "cpu_ms": [
+        56.845,
+        54.015,
+        66.589,
+        52.592
+      ],
+      "peak_rss_mib": [
+        4.672,
+        4.734,
+        4.719,
+        4.672
+      ],
+      "wire_bytes": [
+        84717,
+        84717,
+        84717,
+        84717
+      ],
+      "calls": [
+        5,
+        5,
+        5,
+        5
+      ]
+    }
+  }
+}

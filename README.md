@@ -8,7 +8,7 @@
 
 What happens if the agent loses its connection after reply **37** and retries **all 100**? Mica keeps the first 37 answers and commits the remaining 63. You can run that experiment on your own machine.
 
-**v0.7.3** · Experimental · Local CLI and MCP over stdio · No API key required
+**v0.8.0** · Experimental · Local CLI and MCP over stdio · No API key required
 
 ## Quickstart
 
@@ -202,6 +202,21 @@ Try this instruction with the sample data.
 | `mica_resolve` | `id`, `request`, `answer` | Commit a decision or retry the identical answer. |
 | `mica_cancel` | `id`, `request` | Cancel a waiting job. |
 | `mica_status` | None | Read state counts, retained summary and answer sizes, and storage use. |
+| `mica_batch` | `jobs`, optional `script`, `ttl_seconds`, `workers` | Submit up to 100 jobs and check the receipt for each one. |
+
+### Submit a batch
+
+Already have a list of reports? Pass these arguments to [`mica_batch`](src/protocol.rs) after importing the JUnit sample.
+
+```json
+{"jobs":[{"id":"ci-a","input":"ci.jsonl"},{"id":"ci-b","input":"run.jsonl"}],"workers":2}
+```
+
+Use 1–100 distinct job IDs. All jobs share one script and reply timeout. Set `workers` to 1–4, default 4. A duplicate ID or invalid argument shape rejects the batch before submission. Each input name is scanned once per batch. Later batches check the files and quotas again.
+
+**Check `errors` even when the tool succeeds.** Jobs commit independently. Each entry in `items` follows the input order and contains `id` with either `created`, `request`, `state` or an `error`. To retry a successful job, keep its ID, filename, contents, script and timeout unchanged. This preserves the original deadline.
+
+The compact result fits in 24 KiB before MCP wrapping. It omits summaries and shortens long errors. Use `mica_show` for selected IDs or finished jobs. For all waiting summaries, page through `mica_pending` with `details: true`. That list covers the whole home. Match IDs against your receipts when other jobs share it.
 
 ### Recover the waiting summaries
 
@@ -218,6 +233,23 @@ A local daemon handles up to four sessions at a time. The calling thread and thr
 In the v0.3.1 [regression test](src/protocol.rs), three clients stop in the middle of a message. A fourth sends a ping. The old serial loop missed the two-second deadline. With four workers, [15 local runs](evidence/daemon.json) all received replies. These measurements used in-process Unix socket pairs. The [Linux acceptance test](tests/acceptance.py) separately exercises a real listener and restart.
 
 ## Benchmarks
+
+### How much does batching save over MCP?
+
+**100 reports, the same 100 summaries, five calls instead of 100.** With one scan worker, the median fell from 118.42 ms to 58.76 ms. The batch plus four pages used 5.1% fewer bytes and slightly more memory. If you need only receipts, one call suffices.
+
+| Mica v0.8.0 | Tool calls | MCP bytes | Median elapsed | Median peak RSS |
+| --- | ---: | ---: | ---: | ---: |
+| CLI batch, receipts | — | — | 56.26 ms | 4.469 MiB |
+| MCP individual submits, with summaries | 100 | 89,246 | 118.42 ms | 4.461 MiB |
+| MCP batch, receipts | 1 | 18,786 | 58.72 ms | 4.625 MiB |
+| MCP batch plus four pages of 25 summaries | 5 | 84,717 | 58.76 ms | 4.696 MiB |
+
+[Separate counts](evidence/inventory.json) show where work disappeared. Individual submits checked the input directory 100 times, visiting 10,000 file entries. A batch checked it once and visited 100 entries. Both paths scanned 100 reports and committed 100 jobs.
+
+[Four macOS arm64 rounds](evidence/submission.json) rotated the order. Each run used a fresh home and one process from startup to normal exit. MCP bytes cover prepared stdin and stdout including initialization. The [driver](examples/submission.py) knew the sorted IDs in advance, verified every cursor and reopened each home to check all summaries. Setup, verification, client latency and tool discovery are excluded. The separate `tools/list` reply grew from 2,616 to 3,712 bytes. No model calls were made.
+
+After the release build, run `python3 examples/submission.py` to reproduce the timings on the same synthetic reports used below.
 
 ### 100 independent reports
 
@@ -369,7 +401,7 @@ sh scripts/verify.sh source
 
 For extended measurement reports, the local runner takes `--extended source NEW_REPORT_DIR`. The [strict Linux runner](scripts/cloud.sh) takes `--extended NEW_REPORT_DIR source`. Both require the explicit flag before a report directory. The Linux runner requires Unix socket support, records the host and checksums, and [checks the measurements](scripts/summarize.py) against the executable. A daily pass provides no evidence for these trials.
 
-| Platform | Evidence available for v0.7.3 |
+| Platform | Evidence available for v0.8.0 |
 | --- | --- |
 | macOS arm64 · Rust 1.92 | Daily CLI, stdio and clean restart verified. Extended checks have not been repeated for this version. |
 | Linux x86_64 · musl | Native Linux and cloud verification are pending. |
@@ -415,7 +447,7 @@ Use one private local directory per trusted operator. The CLI defaults to `.mica
 | Input | 32 MiB, 500,000 rows, 16 KiB per row including the line ending, 2,048 matching signatures |
 | Scan | 30 seconds checked between reads. A blocked OS read can take longer. |
 | Program / summary / answer | 4 KiB / 8 KiB / 4 KiB |
-| Batch | 1–1,000 jobs in a 256 KiB manifest, 1–4 scan workers |
+| Batch | CLI accepts 1–1,000 jobs in a 256 KiB manifest. MCP accepts 1–100 per frame. Both allow 1–4 scan workers. |
 | Home | 10,000 job records, up to 8,192 main database pages. Input budget defaults to 256 MiB per home. |
 | MCP | 64 KiB per incoming frame. `serve` uses stdio. `daemon` handles up to four sessions on `mica.sock` in the configured home. |
 
@@ -452,7 +484,7 @@ To preview reclamation, run `mica_demo prune-input ci.jsonl` after every job usi
 
 [Inspect the storage code](src/storage.rs) · [Run the failure tests](tests/storage.py) · [Replay a full database](scripts/storage_trial.py)
 
-**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with v0.7.3 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.7.3 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
+**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with v0.8.0 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.8.0 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
 
 ## Roadmap
 

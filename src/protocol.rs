@@ -1,10 +1,11 @@
 //! MCP over stdio and a same-user Unix socket. One frame per line.
 //! No hosts, credentials or outgoing requests are configured by a script.
 use crate::{
-    plan,
+    plan, slots,
     store::{Job, Store},
 };
 use anyhow::{bail, ensure, Context, Result};
+use serde::Deserialize;
 use serde_json::{json, Value};
 use std::io::{BufRead, Read, Write};
 use std::os::unix::{
@@ -12,11 +13,12 @@ use std::os::unix::{
     net::{UnixListener, UnixStream},
 };
 use std::{fs, time::Duration};
+const MAX_BATCH_JOBS: usize = 100;
 const MAX_FRAME: u64 = 65536;
 const VERSION: &str = "2025-11-25";
 
 // Discovery and invocation share the same argument names. Only tools/list
-// needs the JSON descriptions of all six tools.
+// needs the JSON descriptions of the tools.
 struct Tool {
     name: &'static str,
     description: &'static str,
@@ -67,10 +69,26 @@ const TOOLS: &[Tool] = &[
         required: &[],
         optional: &[],
     },
+    Tool {
+        name: "mica_batch",
+        description: "Submit jobs with one script. Returns receipts in input order. Check errors and each item. Use mica_pending with details or mica_show for results.",
+        required: &["jobs"],
+        optional: &["script", "ttl_seconds", "workers"],
+    },
 ];
 
 fn property(key: &str) -> Value {
     let help = match key {
+        "jobs" => return json!({
+            "type":"array", "minItems":1, "maxItems":MAX_BATCH_JOBS,
+            "description":"One entry per job. IDs must be distinct. Jobs commit independently.",
+            "items":{"type":"object","required":["id","input"],"additionalProperties":false,
+                     "properties":{"id":property("id"),"input":property("input")}}
+        }),
+        "workers" => return json!({
+            "type":"integer", "minimum":1, "maximum":slots::CAPACITY, "default":slots::CAPACITY,
+            "description":"Maximum number of scan workers for this batch."
+        }),
         "input" => "Flat name such as ci.jsonl inside the configured inputs directory.",
         "script" => "Optional Mica source. Default counts failed signatures (top 5) and waits for your answer.",
         "request" => "Copy the request from submit, show or pending.",
@@ -108,13 +126,39 @@ fn tools() -> Value {
         .collect()
 }
 
+fn batch_jobs(value: &Value) -> Result<Vec<Job>> {
+    let jobs = value.as_array().context("jobs array is required")?;
+    ensure!(
+        (1..=MAX_BATCH_JOBS).contains(&jobs.len()),
+        "expected 1..{MAX_BATCH_JOBS} jobs"
+    );
+    // Serde also accepts a positional sequence for a struct. MCP requires objects.
+    ensure!(jobs.iter().all(Value::is_object), "expected job objects");
+    Ok(Vec::<Job>::deserialize(value)?)
+}
+
+fn batch_receipts(mut batch: Value) -> Result<Value> {
+    // IDs use at most 80 ASCII bytes. Limit each quoted error to 128 bytes
+    // so even 100 failed jobs fit in 24 KiB before JSON-RPC wrapping.
+    for item in batch["items"].as_array_mut().context("missing receipts")? {
+        if let Some(error) = item.get_mut("error") {
+            if error.to_string().len() > 128 {
+                *error =
+                    "Error details too long. Check the input and retry with mica_submit.".into();
+            }
+        }
+    }
+    Ok(batch)
+}
+
 fn invoke(store: &mut Store, tool: &Tool, args: &Value) -> Result<String> {
     let map = args.as_object().context("arguments must be an object")?;
     for (k, v) in map {
         ensure!(
             tool.keys().any(|key| key == k)
                 && match k.as_str() {
-                    "ttl_seconds" | "limit" => v.is_u64(),
+                    "ttl_seconds" | "limit" | "workers" => v.is_u64(),
+                    "jobs" => v.is_array(),
                     "details" => v.is_boolean(),
                     _ => v.is_string(),
                 },
@@ -122,15 +166,23 @@ fn invoke(store: &mut Store, tool: &Tool, args: &Value) -> Result<String> {
         );
     }
     let arg = |k: &str| args[k].as_str().with_context(|| format!("{k} is required"));
+    let script = args["script"].as_str().unwrap_or(plan::DEFAULT);
+    let ttl = args["ttl_seconds"].as_u64();
     let value = match tool.name {
         "mica_submit" => store.submit(
             Job {
                 id: arg("id")?.into(),
                 input: arg("input")?.into(),
             },
-            args["script"].as_str().unwrap_or(plan::DEFAULT),
-            args["ttl_seconds"].as_u64(),
+            script,
+            ttl,
         ),
+        "mica_batch" => batch_receipts(store.batch(
+            batch_jobs(&args["jobs"])?,
+            script,
+            usize::try_from(args["workers"].as_u64().unwrap_or(slots::CAPACITY as u64))?,
+            ttl,
+        )?),
         "mica_show" => store.show(arg("id")?),
         "mica_status" => store.status(),
         "mica_pending" => {
@@ -302,6 +354,31 @@ mod tests {
         thread,
         time::Instant,
     };
+
+    #[test]
+    fn batch_bounds() -> Result<()> {
+        // Check list shape and the length guard without submitting any jobs.
+        assert!(batch_jobs(&json!([["a", "ci.jsonl"]])).is_err());
+        let oversized = Value::Array(vec![Value::Null; MAX_BATCH_JOBS + 1]);
+        assert!(matches!(batch_jobs(&oversized), Err(e) if e.to_string().contains("1..100")));
+
+        // A quote costs two bytes in JSON. Include the outer quotes as well.
+        let exact = "\"".repeat(63);
+        let items: Vec<_> = (0..MAX_BATCH_JOBS)
+            .map(|i| json!({"id":format!("{i:080}"),"error":exact}))
+            .collect();
+        let mut batch = json!({"items":items,"created":0,"errors":MAX_BATCH_JOBS,
+                               "input_scans":100,"worker_limit":4,"scan_workers":4});
+        batch["items"][0]["error"] = format!("{exact}x").into();
+        let output = batch_receipts(batch)?;
+        assert_eq!(output["items"][1]["error"], exact);
+        assert!(output["items"][0]["error"]
+            .as_str()
+            .unwrap()
+            .contains("too long"));
+        assert!(output.to_string().len() <= 24 * 1024);
+        Ok(())
+    }
 
     #[test]
     #[ignore = "Unix socket integration test, reserved for the extended suite"]

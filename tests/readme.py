@@ -66,6 +66,38 @@ class Walkthrough(unittest.TestCase):
                                f'{median(metrics["peak_rss_mib"]):.3f} MiB |')
                         self.assertIn(row, doc)
 
+    def test_batch_submission(self):
+        data = json.loads(read("evidence/submission.json"))
+        reference = json.loads(read("evidence/independent.json"))["checks_per_mica_batch"]
+        self.assertEqual(data["receipts_sha256"], reference["receipts_sha256"])
+        self.assertEqual((data["verified_per_run"], data["files"], data["workers"]), (100, 100, 1))
+        inventory = json.loads(read("evidence/inventory.json"))
+        for size, counts in inventory["versions"][data["version"]]["counts"].items():
+            n = int(size)
+            self.assertEqual(counts["cli"], counts["batch"])
+            for mode, passes in (("single", n), ("batch", 1)):
+                self.assertEqual(counts[mode], dict(directories=passes, entries=passes * n,
+                                                    scans=n, writes=n, created=n))
+        for name in DOCUMENTS[:2]:
+            doc = read(name)
+            self.assertIn(f'python3 {data["driver"]}', doc)
+            self.assertIn('| `mica_batch` |', doc)
+            for size in inventory["compatibility"]["tools_list_bytes"].values():
+                self.assertIn(f'{size:,}', doc)
+            for mode, calls in (("cli", 0), ("individual", 100), ("batch", 1), ("details", 5)):
+                metrics = data["samples"][mode]
+                self.assertEqual(len(metrics["wall_ms"]), data["rounds"])
+                self.assertLess(max(metrics["peak_rss_mib"]), 256)
+                prefix = "| — | — |"
+                if calls:
+                    size = metrics["wire_bytes"][0]
+                    self.assertEqual(metrics["wire_bytes"], [size] * data["rounds"])
+                    self.assertEqual(metrics["calls"], [calls] * data["rounds"])
+                    prefix = f'| {calls} | {size:,} |'
+                row = (f'{prefix} {median(metrics["wall_ms"]):.2f} ms | '
+                       f'{median(metrics["peak_rss_mib"]):.3f} MiB |')
+                self.assertIn(row, doc)
+
     def test_recorded_benchmark_and_script(self):
         data = json.loads(read("evidence/benchmark.json"))
         peak = json.loads(read("evidence/peak.json"))
