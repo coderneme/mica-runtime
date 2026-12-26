@@ -58,7 +58,9 @@ case "$mode" in
             store::tests::replay_does_not_touch_other_jobs store::tests::submission_replay_and_expiry
     fi
     python3 scripts/notices.py | cmp - THIRD_PARTY_NOTICES.txt
-    cargo build --locked --release --bin mica --example control
+    # Building the example together with mica also enables development features on the CLI.
+    cargo build --locked --release --example control
+    cargo build --locked --release --bin mica
     MICA_BIN="$PWD/target/release/mica"
     MICA_CONTROL="$PWD/target/release/examples/control"
     ;;
@@ -98,6 +100,10 @@ if [ "$extended" = false ]; then
     python3 tests/readme.py Walkthrough.test_short_queries
     python3 tests/readme.py Walkthrough.test_questions
     python3 tests/readme.py Walkthrough.test_missing_fields
+    python3 tests/readme.py Walkthrough.test_top_files
+    python3 tests/readme.py Walkthrough.test_top_tools
+    python3 tests/readme.py Walkthrough.test_top_tests
+    python3 tests/readme.py Walkthrough.test_sum_cost
     python3 tests/readme.py Walkthrough.test_filter_cost
     python3 tests/readme.py Walkthrough.test_jq_rankings
     python3 tests/readme.py Walkthrough.test_jq_tasks Walkthrough.test_varied_answer
@@ -110,7 +116,7 @@ if [ "$extended" = false ]; then
         Acceptance.test_replay_mutation_cancel Acceptance.test_mcp_tools_and_invalid_source \
         Acceptance.test_junit_import Acceptance.test_peak_summary Acceptance.test_failure_rate \
         Acceptance.test_manifest_ownership Acceptance.test_manifest_all_or_nothing \
-        Acceptance.test_run_stdout Acceptance.test_run_requires_local_result Acceptance.test_inline_script \
+        Acceptance.test_run_stdout Acceptance.test_run_requires_local_result Acceptance.test_inline_script Acceptance.test_top_only \
         Acceptance.test_argument_diagnostics Acceptance.test_sum_resume Acceptance.test_named_count Acceptance.test_text_selection Acceptance.test_record_columns Acceptance.test_failure_streaks Acceptance.test_count_and_duration \
         Acceptance.test_duration_filter Acceptance.test_combined_filters Acceptance.test_short_queries \
         Acceptance.test_batch_shares_scans_not_decisions Acceptance.test_mcp_tool_contract Acceptance.test_mcp_batch \

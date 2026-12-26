@@ -320,6 +320,39 @@ class Walkthrough(unittest.TestCase):
                         roles[error[1]] += 1
         self.assertEqual(roles, {"grouping": 30, "sum": 14, "integer": 11, "text filter": 12})
 
+    def check_top_only(self, family, expected):
+        from check_answer import varied_samples
+        from short_queries import query
+        from tasks import answer, task_inputs
+
+        cases = full_bytes = list_bytes = truncated = 0
+        with tempfile.TemporaryDirectory() as tmp:
+            for task, path in task_inputs():
+                if not task.startswith(family + "-"):
+                    continue
+                cmd = [BIN, "--home", tmp, "run", "-e", query(task)]
+                for label, data in varied_samples(task, path.read_bytes()):
+                    full = sp.check_output(cmd, input=data)
+                    top = sp.check_output([*cmd, "--top-only"], input=data)
+                    ref = answer(task, data)
+                    self.assertEqual(json.loads(full)["top"], ref["top"], (task, label))
+                    wanted = json.dumps(ref["top"], ensure_ascii=False, separators=(",", ":"))
+                    self.assertEqual(top, (wanted + "\n").encode(), (task, label))
+                    cases += 1
+                    full_bytes += len(full)
+                    list_bytes += len(top)
+                    truncated += ref["groups"] > len(ref["top"])
+        self.assertEqual((cases, full_bytes, list_bytes, truncated), expected)
+
+    def test_top_files(self):
+        self.check_top_only("file", (32, 5375, 1330, 6))
+
+    def test_top_tools(self):
+        self.check_top_only("tool", (23, 3995, 1302, 9))
+
+    def test_top_tests(self):
+        self.check_top_only("test", (36, 6941, 2045, 15))
+
     def test_short_plans(self):
         from short_queries import query
         from tasks import cases
@@ -427,6 +460,59 @@ class Walkthrough(unittest.TestCase):
             peak = max(s["peak_rss_mib"] for r in rows if "runs" in r for s in r["runs"][mode])
             for doc in docs:
                 self.assertIn(f"{peak:.3f} MiB", doc)
+
+    def test_sum_cost(self):
+        from hashlib import sha256
+        from io import BytesIO
+        from sum_cost import ARGS, TOOLS, cases, commands, encode, rank, rotations
+        from tasks import answer
+
+        data = json.loads(read("evidence/sum-cost.json"))
+        self.assertEqual(data["model_calls"], 0)
+        self.assertEqual(data["order"], [list(order) for _, order in rotations()])
+        self.assertEqual(len(data["results"]), 12)
+        docs = [read(name) for name in DOCUMENTS[:2]]
+        peaks = dict.fromkeys(TOOLS, 0)
+        with tempfile.TemporaryDirectory() as tmp:
+            for case, row in zip(cases(), data["results"], strict=True):
+                task, variant, raw = case
+                self.assertEqual((row["id"], row["variant"]), (task, variant))
+                self.assertEqual(row["input_sha256"], sha256(raw).hexdigest())
+                ref = answer(task, raw)
+                self.assertEqual({k: row[k] for k in ref}, ref)
+                expected = encode(ref["top"])
+                self.assertEqual(row["stdout_bytes"], len(expected))
+                self.assertEqual(rank(BytesIO(raw), *ARGS[task]), expected)
+                cmd = commands(Path(tmp), task)
+                # jq stays optional. Reproduce the Mica and Python outputs without timing.
+                for mode in ("mica", "python"):
+                    self.assertEqual(sp.check_output(cmd[mode], input=raw), expected)
+                if variant in ("tie", "below"):
+                    self.assertNotIn("runs", row)
+                    keys = [entry["key"] for entry in ref["top"]]
+                    self.assertEqual(keys, ["a", "a, b", "b"] if variant == "tie" else [])
+                    continue
+
+                runs = row["runs"]
+                timings = []
+                for mode in TOOLS:
+                    self.assertEqual([s["stdout_bytes"] for s in runs[mode]], [len(expected)] * 3)
+                    peaks[mode] = max(peaks[mode], *(s["peak_rss_mib"] for s in runs[mode]))
+                    timings.append(median(s["wall_ms"] for s in runs[mode]))
+                self.assertEqual(len(runs["in_process_ms"]), 3)
+                timings.append(median(runs["in_process_ms"]))
+                fragment = f'| {ref["rows"]:,} | {len(expected)} |' + "".join(f" {v:.3f} |" for v in timings)
+                for doc in docs:
+                    self.assertIn(fragment, doc)
+        for doc in docs:
+            for mode in TOOLS:
+                self.assertIn(f'{peaks[mode]:.3f} MiB', doc)
+                self.assertIn(f'{median(s["wall_ms"] for s in data["controls"][mode]):.3f} ms', doc)
+            self.assertIn("run --top-only examples/size-short.mica < examples/files.jsonl", doc)
+            self.assertIn(encode(data["results"][0]["top"]).decode().strip(), doc)
+            self.assertIn("python3 examples/sum_cost.py", doc)
+            self.assertIn("16,311", doc)
+            self.assertIn("4,677", doc)
 
     def test_filter_cost(self):
         from hashlib import sha256

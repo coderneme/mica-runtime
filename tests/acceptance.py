@@ -262,6 +262,34 @@ class Acceptance(unittest.TestCase):
         self.assertIn("submit", json.loads(p.stderr)["error"])
         self.assertFalse(home.exists())
 
+    def test_top_only(self):
+        home = self.home / "standalone"
+        cmd = [EXE, "--home", home, "run", "--top-only"]
+        examples = ROOT / "examples"
+        for args, status in [([examples / "size.mica", "--manifest", "jobs.json"], 2),
+                             ([examples / "triage.mica"], 1)]:
+            p = sp.run([*cmd, *args], input=b"", capture_output=True)
+            self.assertEqual((p.returncode, p.stdout), (status, b""))
+            self.assertFalse(home.exists())
+
+        # Embedded punctuation and a 64-bit integer survive an exact projection.
+        group = '中文, "top":[]'
+        row = dict(key=group, units=2**63 - 1)
+        raw = json.dumps(row).encode() + b"\n"
+        src = "jsonl.sum_by(.key, .units, 1)"
+        result = sp.check_output([*cmd, "-e", src], input=raw)
+        expected = [dict(key=group, sum=row["units"])]
+        self.assertEqual(result, (json.dumps(expected, ensure_ascii=False, separators=(",", ":")) + "\n").encode())
+        failure = sp.run([*cmd, "-e", src], input=raw + b'{"key":"x"}\n', capture_output=True)
+        self.assertEqual((failure.returncode, failure.stdout), (1, b""))
+        self.assertIn("row 2: missing sum field .units", json.loads(failure.stderr)["error"])
+
+        script = examples / "summary.mica"
+        ci = self.fixture.read_bytes()
+        full = json.loads(sp.check_output([*self.args, "run", script], input=ci))
+        self.assertEqual(json.loads(sp.check_output([*cmd, script], input=ci)), full["top"])
+        self.assertFalse((home / "jobs.sqlite").exists())
+
     def test_short_queries(self):
         from independent import call, session
 

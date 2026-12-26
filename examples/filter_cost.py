@@ -38,10 +38,10 @@ def cases():
             yield name, copies, data * copies, case["script"], args, expected
 
 
-def in_process(source, args):
+def in_process(source, args, compute=summarize):
     with source.open("rb") as src, tempfile.TemporaryFile() as dst:
         start = time.monotonic_ns()
-        dst.write(summarize(src, *args))
+        dst.write(compute(src, *args))
         dst.flush()
         elapsed = time.monotonic_ns() - start
         dst.seek(0)

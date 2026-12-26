@@ -61,6 +61,9 @@ enum Command {
         /// Read 1-100 {id,input} jobs under HOME/inputs instead of stdin.
         #[arg(long)]
         manifest: Option<PathBuf>,
+        /// Print only the top array for stdin. Omits the number of groups and query metadata.
+        #[arg(long, conflicts_with = "manifest")]
+        top_only: bool,
     },
     #[command(flatten)]
     Stored(Stored),
@@ -161,7 +164,11 @@ fn run() -> Result<Option<Value>> {
     let command = match cli.command {
         Command::Stored(command) => command,
         Command::Check(script) => return Ok(Some(json!(script.compile()?))),
-        Command::Run { script, manifest } => {
+        Command::Run {
+            script,
+            manifest,
+            top_only,
+        } => {
             let plan = script.compile()?;
             ensure!(
                 !plan.wait,
@@ -174,6 +181,17 @@ fn run() -> Result<Option<Value>> {
                     let _grant = slots::acquire(&cli.home, 1, wait)?;
                     stream::read_evidence(&mut io::stdin().lock(), &plan)?.summary
                 }
+            };
+            // Project only after the full summary has passed validation and size limits.
+            let output = if top_only {
+                #[derive(serde::Deserialize)]
+                struct Ranked<'a> {
+                    #[serde(borrow)]
+                    top: &'a serde_json::value::RawValue,
+                }
+                serde_json::from_str::<Ranked>(&output)?.top.get()
+            } else {
+                output.as_str()
             };
             println!("{output}");
             return Ok(None);

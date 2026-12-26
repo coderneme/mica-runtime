@@ -1,0 +1,686 @@
+{
+  "driver": "examples/sum_cost.py",
+  "system": "Darwin",
+  "arch": "arm64",
+  "versions": {
+    "mica": "mica 0.20.0",
+    "jq": "jq-1.7.1",
+    "python": "3.14.4"
+  },
+  "python_flags": [
+    "-S",
+    "-B"
+  ],
+  "binary_sha256": "9a47f49c1dc79876ac570659c6ef8f3ecd424b3b358ca95f4f0967fee8cfee21",
+  "scope": "Valid JSONL, identical compact arrays including newline. Pre-opened regular files. Commands include startup through exit. The Python call reads, computes, encodes and flushes in the current process. Its time excludes imports and startup.",
+  "order": [
+    [
+      "mica",
+      "jq",
+      "python"
+    ],
+    [
+      "jq",
+      "python",
+      "mica"
+    ],
+    [
+      "python",
+      "mica",
+      "jq"
+    ]
+  ],
+  "controls": {
+    "mica": [
+      {
+        "wall_ms": 4.803,
+        "peak_rss_mib": 2.25,
+        "stdout_bytes": 12
+      },
+      {
+        "wall_ms": 4.228,
+        "peak_rss_mib": 2.266,
+        "stdout_bytes": 12
+      },
+      {
+        "wall_ms": 4.23,
+        "peak_rss_mib": 2.25,
+        "stdout_bytes": 12
+      }
+    ],
+    "jq": [
+      {
+        "wall_ms": 4.185,
+        "peak_rss_mib": 1.719,
+        "stdout_bytes": 9
+      },
+      {
+        "wall_ms": 4.535,
+        "peak_rss_mib": 1.719,
+        "stdout_bytes": 9
+      },
+      {
+        "wall_ms": 3.975,
+        "peak_rss_mib": 1.719,
+        "stdout_bytes": 9
+      }
+    ],
+    "python": [
+      {
+        "wall_ms": 14.294,
+        "peak_rss_mib": 11.922,
+        "stdout_bytes": 0
+      },
+      {
+        "wall_ms": 13.768,
+        "peak_rss_mib": 12.047,
+        "stdout_bytes": 0
+      },
+      {
+        "wall_ms": 13.902,
+        "peak_rss_mib": 11.922,
+        "stdout_bytes": 0
+      }
+    ]
+  },
+  "results": [
+    {
+      "id": "file-size",
+      "variant": "original",
+      "input_sha256": "68b7bef2cf5b78de8b148d3b181ff682509d410dcb798b754e3ad1003bb52d5e",
+      "stdout_bytes": 76,
+      "matched": 4,
+      "groups": 3,
+      "top": [
+        {
+          "key": "map",
+          "sum": 8192
+        },
+        {
+          "key": "js",
+          "sum": 6144
+        },
+        {
+          "key": "css",
+          "sum": 1024
+        }
+      ],
+      "rows": 6,
+      "input_bytes": 303,
+      "runs": {
+        "mica": [
+          {
+            "wall_ms": 4.452,
+            "peak_rss_mib": 2.547,
+            "stdout_bytes": 76
+          },
+          {
+            "wall_ms": 4.714,
+            "peak_rss_mib": 2.547,
+            "stdout_bytes": 76
+          },
+          {
+            "wall_ms": 4.675,
+            "peak_rss_mib": 2.547,
+            "stdout_bytes": 76
+          }
+        ],
+        "jq": [
+          {
+            "wall_ms": 4.674,
+            "peak_rss_mib": 2.703,
+            "stdout_bytes": 76
+          },
+          {
+            "wall_ms": 5.034,
+            "peak_rss_mib": 2.719,
+            "stdout_bytes": 76
+          },
+          {
+            "wall_ms": 4.726,
+            "peak_rss_mib": 2.719,
+            "stdout_bytes": 76
+          }
+        ],
+        "python": [
+          {
+            "wall_ms": 18.922,
+            "peak_rss_mib": 14.484,
+            "stdout_bytes": 76
+          },
+          {
+            "wall_ms": 18.989,
+            "peak_rss_mib": 14.312,
+            "stdout_bytes": 76
+          },
+          {
+            "wall_ms": 18.952,
+            "peak_rss_mib": 14.312,
+            "stdout_bytes": 76
+          }
+        ],
+        "in_process_ms": [
+          0.077,
+          0.071,
+          0.072
+        ]
+      }
+    },
+    {
+      "id": "file-size",
+      "variant": "repeated",
+      "input_sha256": "f7bc664f6ce7e3e9a0dda89db0f8607c17c56f5278bd3b87ffd3bf3d62b1d164",
+      "stdout_bytes": 84,
+      "matched": 1024,
+      "groups": 3,
+      "top": [
+        {
+          "key": "map",
+          "sum": 2097152
+        },
+        {
+          "key": "js",
+          "sum": 1572864
+        },
+        {
+          "key": "css",
+          "sum": 262144
+        }
+      ],
+      "rows": 1536,
+      "input_bytes": 77568,
+      "runs": {
+        "mica": [
+          {
+            "wall_ms": 4.522,
+            "peak_rss_mib": 2.562,
+            "stdout_bytes": 84
+          },
+          {
+            "wall_ms": 6.067,
+            "peak_rss_mib": 2.562,
+            "stdout_bytes": 84
+          },
+          {
+            "wall_ms": 5.16,
+            "peak_rss_mib": 2.562,
+            "stdout_bytes": 84
+          }
+        ],
+        "jq": [
+          {
+            "wall_ms": 8.315,
+            "peak_rss_mib": 2.734,
+            "stdout_bytes": 84
+          },
+          {
+            "wall_ms": 9.045,
+            "peak_rss_mib": 2.719,
+            "stdout_bytes": 84
+          },
+          {
+            "wall_ms": 8.562,
+            "peak_rss_mib": 2.719,
+            "stdout_bytes": 84
+          }
+        ],
+        "python": [
+          {
+            "wall_ms": 21.008,
+            "peak_rss_mib": 14.422,
+            "stdout_bytes": 84
+          },
+          {
+            "wall_ms": 23.952,
+            "peak_rss_mib": 14.375,
+            "stdout_bytes": 84
+          },
+          {
+            "wall_ms": 21.255,
+            "peak_rss_mib": 14.594,
+            "stdout_bytes": 84
+          }
+        ],
+        "in_process_ms": [
+          1.727,
+          1.866,
+          1.762
+        ]
+      }
+    },
+    {
+      "id": "file-size",
+      "variant": "tie",
+      "input_sha256": "b99726c0046a9b1dcf259da288aed422b5ef92f48d3ed7b79c48f47902c796f6",
+      "stdout_bytes": 74,
+      "matched": 4,
+      "groups": 4,
+      "top": [
+        {
+          "key": "a",
+          "sum": 1024
+        },
+        {
+          "key": "a, b",
+          "sum": 1024
+        },
+        {
+          "key": "b",
+          "sum": 1024
+        }
+      ],
+      "rows": 4,
+      "input_bytes": 127
+    },
+    {
+      "id": "file-size",
+      "variant": "below",
+      "input_sha256": "b3d3e003baa61a999042656a2eea195fbe862be674e8b98683bc2f9e2ac12599",
+      "stdout_bytes": 3,
+      "matched": 0,
+      "groups": 0,
+      "top": [],
+      "rows": 1,
+      "input_bytes": 31
+    },
+    {
+      "id": "tool-units",
+      "variant": "original",
+      "input_sha256": "64c1bdbcdb47b2273caa18003bea98160c18210eb6f390ad02dc49f9369d4f7f",
+      "stdout_bytes": 73,
+      "matched": 5,
+      "groups": 4,
+      "top": [
+        {
+          "key": "build",
+          "sum": 10
+        },
+        {
+          "key": "lint",
+          "sum": 9
+        },
+        {
+          "key": "test",
+          "sum": 5
+        }
+      ],
+      "rows": 8,
+      "input_bytes": 490,
+      "runs": {
+        "mica": [
+          {
+            "wall_ms": 4.029,
+            "peak_rss_mib": 2.562,
+            "stdout_bytes": 73
+          },
+          {
+            "wall_ms": 4.757,
+            "peak_rss_mib": 2.562,
+            "stdout_bytes": 73
+          },
+          {
+            "wall_ms": 4.597,
+            "peak_rss_mib": 2.547,
+            "stdout_bytes": 73
+          }
+        ],
+        "jq": [
+          {
+            "wall_ms": 4.562,
+            "peak_rss_mib": 2.703,
+            "stdout_bytes": 73
+          },
+          {
+            "wall_ms": 5.32,
+            "peak_rss_mib": 2.703,
+            "stdout_bytes": 73
+          },
+          {
+            "wall_ms": 4.651,
+            "peak_rss_mib": 2.719,
+            "stdout_bytes": 73
+          }
+        ],
+        "python": [
+          {
+            "wall_ms": 19.349,
+            "peak_rss_mib": 14.328,
+            "stdout_bytes": 73
+          },
+          {
+            "wall_ms": 18.824,
+            "peak_rss_mib": 14.328,
+            "stdout_bytes": 73
+          },
+          {
+            "wall_ms": 18.919,
+            "peak_rss_mib": 14.312,
+            "stdout_bytes": 73
+          }
+        ],
+        "in_process_ms": [
+          0.07,
+          0.069,
+          0.069
+        ]
+      }
+    },
+    {
+      "id": "tool-units",
+      "variant": "repeated",
+      "input_sha256": "3f8e0f22f05fd928392087b1a2ef3e75009da5c37228e0a65be4c6522bdfc02e",
+      "stdout_bytes": 81,
+      "matched": 1280,
+      "groups": 4,
+      "top": [
+        {
+          "key": "build",
+          "sum": 2560
+        },
+        {
+          "key": "lint",
+          "sum": 2304
+        },
+        {
+          "key": "test",
+          "sum": 1280
+        }
+      ],
+      "rows": 2048,
+      "input_bytes": 125440,
+      "runs": {
+        "mica": [
+          {
+            "wall_ms": 4.897,
+            "peak_rss_mib": 2.562,
+            "stdout_bytes": 81
+          },
+          {
+            "wall_ms": 5.249,
+            "peak_rss_mib": 2.578,
+            "stdout_bytes": 81
+          },
+          {
+            "wall_ms": 5.224,
+            "peak_rss_mib": 2.562,
+            "stdout_bytes": 81
+          }
+        ],
+        "jq": [
+          {
+            "wall_ms": 9.94,
+            "peak_rss_mib": 2.719,
+            "stdout_bytes": 81
+          },
+          {
+            "wall_ms": 10.534,
+            "peak_rss_mib": 2.719,
+            "stdout_bytes": 81
+          },
+          {
+            "wall_ms": 10.011,
+            "peak_rss_mib": 2.719,
+            "stdout_bytes": 81
+          }
+        ],
+        "python": [
+          {
+            "wall_ms": 21.833,
+            "peak_rss_mib": 14.406,
+            "stdout_bytes": 81
+          },
+          {
+            "wall_ms": 21.489,
+            "peak_rss_mib": 14.422,
+            "stdout_bytes": 81
+          },
+          {
+            "wall_ms": 21.454,
+            "peak_rss_mib": 14.422,
+            "stdout_bytes": 81
+          }
+        ],
+        "in_process_ms": [
+          2.458,
+          2.482,
+          2.495
+        ]
+      }
+    },
+    {
+      "id": "tool-units",
+      "variant": "tie",
+      "input_sha256": "f8fafa94b25f71b38b8425f9d7d1eb20bef8ab2368fcc58aa0087caa3e0d72e6",
+      "stdout_bytes": 65,
+      "matched": 4,
+      "groups": 4,
+      "top": [
+        {
+          "key": "a",
+          "sum": 1
+        },
+        {
+          "key": "a, b",
+          "sum": 1
+        },
+        {
+          "key": "b",
+          "sum": 1
+        }
+      ],
+      "rows": 4,
+      "input_bytes": 95
+    },
+    {
+      "id": "tool-units",
+      "variant": "below",
+      "input_sha256": "b018e29471fd4fc498b65c21dbc28c700a7b996b4a041292458e99ac949b454b",
+      "stdout_bytes": 3,
+      "matched": 0,
+      "groups": 0,
+      "top": [],
+      "rows": 1,
+      "input_bytes": 23
+    },
+    {
+      "id": "test-time",
+      "variant": "original",
+      "input_sha256": "b734eb024e3ea038128a9c89a48a852333ad0505de0d674be74dcb84ad386409",
+      "stdout_bytes": 81,
+      "matched": 6,
+      "groups": 3,
+      "top": [
+        {
+          "key": "failed",
+          "sum": 3701
+        },
+        {
+          "key": "passed",
+          "sum": 7
+        },
+        {
+          "key": "skipped",
+          "sum": 0
+        }
+      ],
+      "rows": 6,
+      "input_bytes": 377,
+      "runs": {
+        "mica": [
+          {
+            "wall_ms": 4.125,
+            "peak_rss_mib": 2.547,
+            "stdout_bytes": 81
+          },
+          {
+            "wall_ms": 4.683,
+            "peak_rss_mib": 2.547,
+            "stdout_bytes": 81
+          },
+          {
+            "wall_ms": 4.741,
+            "peak_rss_mib": 2.547,
+            "stdout_bytes": 81
+          }
+        ],
+        "jq": [
+          {
+            "wall_ms": 4.497,
+            "peak_rss_mib": 2.719,
+            "stdout_bytes": 81
+          },
+          {
+            "wall_ms": 5.18,
+            "peak_rss_mib": 2.703,
+            "stdout_bytes": 81
+          },
+          {
+            "wall_ms": 4.878,
+            "peak_rss_mib": 2.703,
+            "stdout_bytes": 81
+          }
+        ],
+        "python": [
+          {
+            "wall_ms": 19.242,
+            "peak_rss_mib": 14.281,
+            "stdout_bytes": 81
+          },
+          {
+            "wall_ms": 18.972,
+            "peak_rss_mib": 14.266,
+            "stdout_bytes": 81
+          },
+          {
+            "wall_ms": 19.148,
+            "peak_rss_mib": 14.266,
+            "stdout_bytes": 81
+          }
+        ],
+        "in_process_ms": [
+          0.074,
+          0.081,
+          0.079
+        ]
+      }
+    },
+    {
+      "id": "test-time",
+      "variant": "repeated",
+      "input_sha256": "587694136efb028a84b1ea3f76ff1fa622909b822037216625995200185a2d98",
+      "stdout_bytes": 86,
+      "matched": 1536,
+      "groups": 3,
+      "top": [
+        {
+          "key": "failed",
+          "sum": 947456
+        },
+        {
+          "key": "passed",
+          "sum": 1792
+        },
+        {
+          "key": "skipped",
+          "sum": 0
+        }
+      ],
+      "rows": 1536,
+      "input_bytes": 96512,
+      "runs": {
+        "mica": [
+          {
+            "wall_ms": 4.771,
+            "peak_rss_mib": 2.562,
+            "stdout_bytes": 86
+          },
+          {
+            "wall_ms": 5.373,
+            "peak_rss_mib": 2.562,
+            "stdout_bytes": 86
+          },
+          {
+            "wall_ms": 5.218,
+            "peak_rss_mib": 2.562,
+            "stdout_bytes": 86
+          }
+        ],
+        "jq": [
+          {
+            "wall_ms": 9.63,
+            "peak_rss_mib": 2.719,
+            "stdout_bytes": 86
+          },
+          {
+            "wall_ms": 9.929,
+            "peak_rss_mib": 2.719,
+            "stdout_bytes": 86
+          },
+          {
+            "wall_ms": 9.702,
+            "peak_rss_mib": 2.719,
+            "stdout_bytes": 86
+          }
+        ],
+        "python": [
+          {
+            "wall_ms": 20.872,
+            "peak_rss_mib": 14.422,
+            "stdout_bytes": 86
+          },
+          {
+            "wall_ms": 21.007,
+            "peak_rss_mib": 14.406,
+            "stdout_bytes": 86
+          },
+          {
+            "wall_ms": 20.822,
+            "peak_rss_mib": 14.422,
+            "stdout_bytes": 86
+          }
+        ],
+        "in_process_ms": [
+          1.789,
+          1.823,
+          1.849
+        ]
+      }
+    },
+    {
+      "id": "test-time",
+      "variant": "tie",
+      "input_sha256": "41c5df0dbc40a61ef776d7104b6b3b4684e5951abc43706ff681c316342c8821",
+      "stdout_bytes": 65,
+      "matched": 4,
+      "groups": 4,
+      "top": [
+        {
+          "key": "a",
+          "sum": 0
+        },
+        {
+          "key": "a, b",
+          "sum": 0
+        },
+        {
+          "key": "b",
+          "sum": 0
+        }
+      ],
+      "rows": 4,
+      "input_bytes": 127
+    },
+    {
+      "id": "test-time",
+      "variant": "below",
+      "input_sha256": "4941e5c6bc2eecefd8611ec86c4d2a25760d48bf03c43822b07e0ca4f2b4aab2",
+      "stdout_bytes": 3,
+      "matched": 0,
+      "groups": 0,
+      "top": [],
+      "rows": 1,
+      "input_bytes": 32
+    }
+  ],
+  "model_calls": 0
+}

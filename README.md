@@ -4,7 +4,7 @@
 
 Give Mica a stream of JSON objects and a few lines of typed code. It checks the script, reads the input once and prints a compact answer. A job that needs a later decision can save its progress and release its worker.
 
-**v0.19.0** · Experimental · Rust · Local CLI and MCP over stdio · No API key required
+**v0.20.0** · Experimental · Rust · Local CLI and MCP over stdio · No API key required
 
 **Which file type takes up the most space?** JavaScript has the most files in this [build inventory](examples/files.jsonl). These [two lines](examples/size-short.mica) keep files of at least 1 KiB, add the bytes by extension and return the top three.
 
@@ -42,6 +42,20 @@ return report(run, counts)
 ```
 
 Four files qualify. The counts are **js × 2, css × 1, map × 1**. Each command prints one JSON object with `rows: 6`, `matched: 4` and three entries in `top`. Use **`mica run SCRIPT < input.jsonl`** for a local answer. Errors go to stderr. A bad row yields no partial summary.
+
+**Passing the ranking to another step?** Add `--top-only` to print the `top` array directly. The size query above goes from 213 to 76 bytes including the newline.
+
+```sh
+./target/release/mica --home "$FILES_HOME" run --top-only examples/size-short.mica < examples/files.jsonl
+```
+
+```json
+[{"key":"map","sum":8192},{"key":"js","sum":6144},{"key":"css","sum":1024}]
+```
+
+Across [91 comparisons](tests/readme.py), output fell from **16,311** to **4,677** bytes with identical arrays. In **30 cases**, the ranking omitted at least one key. For example, four tools in the [tool log](examples/usage.jsonl) have positive usage. The top three leave out `format, lint`. To check coverage, keep the default report and compare `groups` with the length of `top`.
+
+Use this option with `run` reading data from stdin, with a script file or `-e`. An empty result is `[]`. Mica validates the full summary and checks its size before printing the array. A manifest needs job IDs, so `--manifest` and `--top-only` are mutually exclusive.
 
 The caller supplies a finite stream. Mica keeps the same row, byte, time, group and summary limits as a stored scan. The home (default `.mica`) coordinates four scan slots. A new home gets four empty lock files. When reading stdin, `run` leaves no input copy, job or database and never opens a pre-existing job store. A producer that stalls can hold a slot because the deadline is checked between reads. Finish the input before calling when the producer might wait.
 
@@ -610,6 +624,33 @@ In the v0.3.1 [regression test](src/protocol.rs), three clients stop in the midd
 
 ## Benchmarks
 
+### Which tool for the top three?
+
+Filter the same rows, sum by key and take the three highest totals, breaking ties by ascending key. Mica v0.20.0, jq 1.7.1 and Python 3.14.4 produced byte-identical JSON arrays on [12 inputs](evidence/sum-cost.json). On the small originals the Mica and jq medians differed by less than 0.2 ms. **Inside a running Python process, the function was fastest in all six timed cases.**
+
+| macOS arm64 · ms | Rows | Output bytes | Mica | jq | Fresh Python | Python function |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| File size | 6 | 76 | 4.675 | 4.726 | 18.952 | 0.072 |
+| File size | 1,536 | 84 | 5.160 | 8.562 | 21.255 | 1.762 |
+| Tool units | 8 | 73 | 4.597 | 4.651 | 18.919 | 0.069 |
+| Tool units | 2,048 | 81 | 5.224 | 10.011 | 21.489 | 2.482 |
+| Test time | 6 | 81 | 4.683 | 4.878 | 19.148 | 0.079 |
+| Test time | 1,536 | 86 | 5.218 | 9.702 | 20.872 | 1.823 |
+
+The [driver](examples/sum_cost.py) rotates command order across three rounds on each original and on 256 copies. The table shows medians. Repetition increases rows while keeping group counts fixed. Three ties and three empty selections are checked without timing. All inputs are valid. The [reference calculation](examples/tasks.py) is separate.
+
+Files are pre-opened. Fresh commands include startup, output and normal exit. Mica uses a fresh home. The in-process call covers reading, computation, encoding and flushing, excluding imports and startup. Maximum child peak RSS was **2.578 MiB** for Mica, **2.734 MiB** for jq and **14.594 MiB** for Python. Median startup controls were 4.230 ms for `mica --version`, 4.185 ms for `jq --version` and 13.902 ms for `python3 -S -B -c pass`. Six of the 18 full Mica commands exceeded 5 ms, all on repeated inputs.
+
+The three [short queries](evidence/short-queries.json) total 193 UTF-8 bytes and the [jq expressions](examples/jq_tasks.py) total 444, including final newlines. The [reusable Python script](examples/sum_three.py) takes 651 bytes. Once available, it needs only a group field, value field and minimum. Each [standalone exercise](examples/question.py) includes another 825 shared bytes, of which 622 cover syntax and separator newlines. These byte counts cannot establish model token costs.
+
+Use the quickstart build to reproduce the comparison. Daily checks build the CLI separately to keep the example’s development features out of it. The second command runs the Python size query. The third needs a local jq. Daily checks work without jq.
+
+```sh
+cargo build --release --locked --bin mica
+python3 -S -B examples/sum_three.py extension bytes 1024 < examples/files.jsonl
+python3 examples/sum_cost.py
+```
+
 ### When five names hide a sixth
 
 Add `typecheck` and `scan` to the [tool log](examples/usage.jsonl) as 50 ms checks. Now add `zip` at 50 ms. The five leaders stay exactly the same. Each name occurs once and `zip` sorts last. A caller reading just the list cannot tell whether it saw every tool. In Mica, compare `groups` with the length of `top` before treating a missing name as a zero.
@@ -1060,7 +1101,7 @@ sh scripts/verify.sh source
 
 For extended measurement reports, the local runner takes `--extended source NEW_REPORT_DIR`. The [strict Linux runner](scripts/cloud.sh) takes `--extended NEW_REPORT_DIR source`. Both require the explicit flag before a report directory. The Linux runner requires Unix socket support, records the host and checksums, and [checks the measurements](scripts/summarize.py) against the executable. A daily pass provides no evidence for these trials.
 
-| Platform | Evidence available for v0.19.0 |
+| Platform | Evidence available for v0.20.0 |
 | --- | --- |
 | macOS arm64 · Rust 1.92 | Daily CLI, stdio and clean restart verified. Extended checks have not been repeated for this version. |
 | Linux x86_64 · musl | Native Linux and cloud verification are pending. |
@@ -1144,7 +1185,7 @@ To preview reclamation, run `mica_demo prune-input ci.jsonl` after every job usi
 
 [Inspect the storage code](src/storage.rs) · [Run the failure tests](tests/storage.py) · [Replay a full database](scripts/storage_trial.py)
 
-**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with a stored job command in v0.19.0 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.19.0 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
+**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with a stored job command in v0.20.0 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.20.0 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
 
 ## Roadmap
 
