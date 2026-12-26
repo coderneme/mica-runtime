@@ -240,6 +240,29 @@ class Walkthrough(unittest.TestCase):
         self.assertEqual(len(cells.findall("{*}circle")), 63)
         self.assertEqual(len(cells), 100)
 
+    def test_recorded_streaks(self):
+        data = json.loads(read("evidence/streaks.json"))
+        methods = data["methods"]
+        default, active = methods["default"], methods["streaks"]
+        self.assertEqual(methods["previous_default"]["records_sha256"], default["records_sha256"])
+        self.assertEqual((data["reports"], active["exact_sets"], active["missed_waits"]),
+                         (100, 100, 0))
+        self.assertEqual(active["waiting"], data["client_waits"])
+        self.assertEqual(default["waiting"] - active["waiting"],
+                         default["waits_without_current_failures"])
+        self.assertEqual(active["restart"], dict(preserved=37, replayed=75, distinct_replies=75,
+                                               verified=100, new_commits=38, duplicate_commits=0))
+        for name in DOCUMENTS[:2]:
+            doc = read(name)
+            script = read("examples/streaks.mica").split("\n", 1)[1].strip()
+            self.assertIn(script, doc)
+            self.assertIn(f'python3 {data["driver"]}', doc)
+            self.assertIn(f'{active["batch"]["batch_peak_rss_mib"]:.3f} MiB', doc)
+            for case in (default, active):
+                row = (f'| {case["exact_sets"]} / 100 | {case["waiting"]} | '
+                       f'{case["waiting_summary_bytes"]:,} | {case["retained_summary_bytes"]:,} |')
+                self.assertIn(row, doc)
+
     def test_reply_steps(self):
         record = json.loads(read("evidence/reply-steps.json"))
         self.assertEqual((record["preserved"], record["new_commits"], record["replayed"],

@@ -1,0 +1,102 @@
+{
+  "driver": "examples/streaks.py",
+  "platform": [
+    "Darwin",
+    "arm64"
+  ],
+  "reports": 100,
+  "rows": 420,
+  "client_waits": 75,
+  "scope": "Ordered synthetic attempts. Each method runs separately. Two names fit in the top five. Waits are local states, no model calls. Fresh processes include startup.",
+  "methods": {
+    "previous_default": {
+      "exact_sets": 81,
+      "waiting": 84,
+      "waits_without_current_failures": 9,
+      "missed_waits": 0,
+      "waiting_summary_bytes": 13656,
+      "retained_summary_bytes": 15176,
+      "records_sha256": "71f438fc928b004ee9ebd342892f83b6b888fd239c7d89fded2d79fc94b189a0",
+      "batch": {
+        "wall_ms": 64.11,
+        "cpu_ms": 55.923,
+        "batch_peak_rss_mib": 4.531
+      },
+      "read": {
+        "wall_ms": 12.804,
+        "cpu_ms": 11.186,
+        "peak_rss_mib": 3.906
+      },
+      "version": "0.9.1",
+      "binary_sha256": "6b8adaf3a5d23c2b01c9a9fdfaa7820d469620f06379c0ac3ba7e0385e1d0d6a"
+    },
+    "default": {
+      "exact_sets": 81,
+      "waiting": 84,
+      "waits_without_current_failures": 9,
+      "missed_waits": 0,
+      "waiting_summary_bytes": 13656,
+      "retained_summary_bytes": 15176,
+      "records_sha256": "71f438fc928b004ee9ebd342892f83b6b888fd239c7d89fded2d79fc94b189a0",
+      "batch": {
+        "wall_ms": 61.038,
+        "cpu_ms": 52.355,
+        "batch_peak_rss_mib": 4.609
+      },
+      "read": {
+        "wall_ms": 10.38,
+        "cpu_ms": 8.993,
+        "peak_rss_mib": 3.938
+      },
+      "version": "0.10.0",
+      "binary_sha256": "ec8832cf93c280628e516b2c3569454f090591b8631ded308aeac716b072e294"
+    },
+    "streaks": {
+      "exact_sets": 100,
+      "waiting": 75,
+      "waits_without_current_failures": 0,
+      "missed_waits": 0,
+      "waiting_summary_bytes": 12600,
+      "retained_summary_bytes": 15225,
+      "records_sha256": "ae5eac4f8d1700ab8249e766b83021420df5965adf345b0158c97a17c6255c35",
+      "batch": {
+        "wall_ms": 66.333,
+        "cpu_ms": 52.264,
+        "batch_peak_rss_mib": 4.609
+      },
+      "read": {
+        "wall_ms": 10.717,
+        "cpu_ms": 9.185,
+        "peak_rss_mib": 3.984
+      },
+      "restart": {
+        "preserved": 37,
+        "replayed": 75,
+        "distinct_replies": 75,
+        "verified": 100,
+        "new_commits": 38,
+        "duplicate_commits": 0
+      },
+      "version": "0.10.0",
+      "binary_sha256": "ec8832cf93c280628e516b2c3569454f090591b8631ded308aeac716b072e294"
+    }
+  },
+  "first_batch": {
+    "previous_default": {
+      "wall_ms": 848.737,
+      "cpu_ms": 58.701,
+      "batch_peak_rss_mib": 4.594
+    },
+    "default": {
+      "wall_ms": 62.642,
+      "cpu_ms": 57.693,
+      "batch_peak_rss_mib": 4.609
+    },
+    "streaks": {
+      "wall_ms": 55.426,
+      "cpu_ms": 50.627,
+      "batch_peak_rss_mib": 4.641
+    }
+  },
+  "first_batch_note": "Initial batch observations, collected before making the later simulated replies unique. No comparison of startup speeds."
+}

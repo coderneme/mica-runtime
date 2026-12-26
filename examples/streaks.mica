@@ -1,0 +1,5 @@
+# Rows must be in execution order for each signature. Skips do not end a streak.
+rows = ci.read(run)
+open_failures = ci.failure_streaks(rows, 5)
+decision = await llm.analyze(open_failures)
+return report(run, open_failures, decision)

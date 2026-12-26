@@ -8,7 +8,7 @@
 
 What happens if the agent loses its connection after reply **37** and retries **all 100**? Mica keeps the first 37 answers and commits the remaining 63. You can run that experiment on your own machine.
 
-**v0.9.1** · Experimental · Local CLI and MCP over stdio · No API key required
+**v0.10.0** · [Current failure streaks](#current-failure-streaks) · Experimental · Local CLI and MCP over stdio · No API key required
 
 ## Quickstart
 
@@ -167,6 +167,30 @@ Use `ci.by_failure_rate(rows, 2)` directly on `ci.read`. Applying `ci.failed` fi
 
 For this ranking, `failed_only: false` means the input stream was unfiltered. The report counts failures in `matched` and signatures with failures in `groups` before taking the top K. Each group's `duration_ms` covers failed runs only. No failures means an empty list and no wait. With two groups here the compact summary grows from 190 bytes for `ci.top(failed, 2)` to 224 bytes for the rate.
 
+### Current failure streaks
+
+**Which tests still need attention?** In [this report](examples/auth-passed.jsonl), `auth` fails twice and then passes. `cart` fails twice and is skipped. The [streak script](examples/streaks.mica) keeps only `cart`, with two failures totalling 80 ms. Swap lines 3 and 4. The counts, failure rates and cumulative times stay the same, but now `auth` ends with one 50 ms failure.
+
+```text
+rows = ci.read(run)
+open_failures = ci.failure_streaks(rows, 5)
+decision = await llm.analyze(open_failures)
+return report(run, open_failures, decision)
+```
+
+Use this only when file order reflects execution order for each signature and the same signature identifies the same test. Mica cannot infer retry order from a merged report. For historical failures or unordered events, keep the default script.
+
+A failure adds one to the current streak and adds its duration. A pass removes that signature. A skip changes nothing. Read directly from `ci.read` so the scanner sees every pass. With `order` set to `failure_streak`, `matched` counts failures in the remaining streaks and `groups` counts those streaks before taking the longest K. Ties use ascending signature order. If all streaks end, the job finishes without waiting. Up to 2,048 streaks may be open at a time.
+
+| Same 100 reports | Correct set of still-failing tests | Jobs waiting | Waiting summary bytes | All summary bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Default, all historical failures | 81 / 100 | 84 | 13,656 | 15,176 |
+| Current streaks | 100 / 100 | 75 | 12,600 | 15,225 |
+
+The [independent client](examples/streaks.py) kept the last executed status for each test. It also flagged 75 reports. The two test names always fit in the top five. Each had ten histories, covering every pair of pass, fail and skip plus fail → pass → fail. In these [synthetic results](evidence/streaks.json), nine reports no longer needed a reply. Keeping all summaries cost 49 extra bytes. The streak batch used four scan slots and peaked at 4.609 MiB RSS on macOS arm64. No model was called.
+
+Run `python3 examples/streaks.py` after building. The driver removes its input copies, saves 37 replies, reopens the store and replays 75 distinct replies. It checks all 100 records and exactly 38 new commits. Add `--baseline PATH_TO_V0_9_1` to compare the default records against a local build of commit `db8bedb`.
+
 ### Bring a JUnit report
 
 ```sh
@@ -199,11 +223,11 @@ return report(run, evidence, decision)
 ```
 
 1. **Check the program.** The [planner](src/plan.rs) checks each value before scanning. A stream can be consumed once. Only a summary can cross `await`.
-2. **Reduce the input.** The [scanner](src/stream.rs) keeps counts and elapsed time per matching signature. `ci.top` orders by count, `ci.by_time` by total duration, `ci.by_max_time` by the longest single run and `ci.by_failure_rate` by failures per attempt. Each of these four rankings takes a limit from 1 to 20. `ci.leaders` selects the count and total duration winners from the same groups. Ties use ascending signature order.
+2. **Reduce the input.** The [scanner](src/stream.rs) keeps counts and elapsed time per matching signature. `ci.top` orders by count, `ci.by_time` by total duration, `ci.by_max_time` by the longest single run `ci.by_failure_rate` by failures per attempt and `ci.failure_streaks` by current streak length. Each of these five rankings takes a limit from 1 to 20. `ci.leaders` selects the count and total duration winners from the same groups. Ties use ascending signature order.
 3. **Persist the wait.** [SQLite](src/store.rs) records the ID, filename, request key, summary, state and optional deadline. A waiting job holds no scan slot, open input or running interpreter. Zero matches skip the wait.
 4. **Accept the reply.** Your application reads the summary and chooses a human, a model or a rule to answer. Mica validates the request and commits the answer in a transaction. `llm.analyze` marks this handoff. Mica makes no outbound model calls.
 
-For counts and timings, `ci.at_least_ms(stream, n)` accepts an integer from 1 to 4,294,967,295. It checks duration alone, including any qualifying passed or skipped rows. Combine it with `ci.failed` in either order to limit the result to failures. Each filter may appear once. `rows` and `input_bytes` cover the whole file. Only matching rows contribute to groups. A failure rate requires the original unfiltered stream.
+For counts and timings, `ci.at_least_ms(stream, n)` accepts an integer from 1 to 4,294,967,295. It checks duration alone, including any qualifying passed or skipped rows. Combine it with `ci.failed` in either order to limit the result to failures. Each filter may appear once. `rows` and `input_bytes` cover the whole file. Only matching rows contribute to groups. Failure rates and current streaks both require the original unfiltered stream.
 
 Omit `await` and use `return report(run, evidence)` for a local report. The language has no loops, arbitrary file paths, shell execution or package imports.
 
@@ -524,7 +548,7 @@ sh scripts/verify.sh source
 
 For extended measurement reports, the local runner takes `--extended source NEW_REPORT_DIR`. The [strict Linux runner](scripts/cloud.sh) takes `--extended NEW_REPORT_DIR source`. Both require the explicit flag before a report directory. The Linux runner requires Unix socket support, records the host and checksums, and [checks the measurements](scripts/summarize.py) against the executable. A daily pass provides no evidence for these trials.
 
-| Platform | Evidence available for v0.9.1 |
+| Platform | Evidence available for v0.10.0 |
 | --- | --- |
 | macOS arm64 · Rust 1.92 | Daily CLI, stdio and clean restart verified. Extended checks have not been repeated for this version. |
 | Linux x86_64 · musl | Native Linux and cloud verification are pending. |
@@ -567,7 +591,7 @@ Use one private local directory per trusted operator. The CLI defaults to `.mica
 | Resource | Current bound |
 | --- | --- |
 | Job ID and input name | 1–80 ASCII characters, starting with a letter or digit, then letters, digits, `.`, `_` or `-`. Inputs require a flat `.jsonl` name. No symbolic or multiple hard links. |
-| Input | 32 MiB, 500,000 rows, 16 KiB per row including the line ending, 2,048 matching signatures |
+| Input | 32 MiB, 500,000 rows, 16 KiB per row including the line ending, 2,048 matching signatures (simultaneously open groups for streaks) |
 | Scan | 30 seconds checked between reads. A blocked OS read can take longer. |
 | Program / summary / answer | 4 KiB / 8 KiB / 4 KiB |
 | Batch | CLI accepts 1–1,000 jobs in a 256 KiB manifest. MCP accepts 1–100 per frame. Both allow 1–4 scan workers. |
@@ -607,7 +631,7 @@ To preview reclamation, run `mica_demo prune-input ci.jsonl` after every job usi
 
 [Inspect the storage code](src/storage.rs) · [Run the failure tests](tests/storage.py) · [Replay a full database](scripts/storage_trial.py)
 
-**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with v0.9.1 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.9.1 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
+**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with v0.10.0 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.10.0 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
 
 ## Roadmap
 

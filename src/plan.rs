@@ -15,6 +15,13 @@ pub enum Order {
     Duration,
     MaxDuration,
     FailureRate,
+    FailureStreak,
+}
+
+impl Order {
+    pub fn needs_all_attempts(self) -> bool {
+        matches!(self, Self::FailureRate | Self::FailureStreak)
+    }
 }
 
 // A stream's filters travel with its summary, including after a restart.
@@ -124,15 +131,14 @@ pub fn compile(source: &str) -> Result<Plan> {
                     ("ci.top", [k]) => (Order::Count, top_k(k)?),
                     ("ci.by_time", [k]) => (Order::Duration, top_k(k)?),
                     ("ci.by_max_time", [k]) => (Order::MaxDuration, top_k(k)?),
-                    ("ci.by_failure_rate", [k]) => {
-                        ensure!(
-                            filter == Filter::default(),
-                            "line {n}: ci.by_failure_rate needs all attempts, use the stream from ci.read"
-                        );
-                        (Order::FailureRate, top_k(k)?)
-                    }
+                    ("ci.by_failure_rate", [k]) => (Order::FailureRate, top_k(k)?),
+                    ("ci.failure_streaks", [k]) => (Order::FailureStreak, top_k(k)?),
                     _ => bail!("line {n}: unknown aggregation or wrong argument count"),
                 };
+                ensure!(
+                    !order.needs_all_attempts() || filter == Filter::default(),
+                    "line {n}: {op} needs all attempts, use the stream from ci.read"
+                );
                 plan = Some(Plan {
                     filter,
                     order,
@@ -187,6 +193,30 @@ mod tests {
         let repeated = src.replace("decision =", "other = ci.leaders(failed)\ndecision =");
         assert!(compile(&repeated).is_err());
         assert!(compile(&src.replace("analyze(evidence)", "analyze(failed)")).is_err());
+    }
+
+    #[test]
+    fn streaks_need_all_attempts() {
+        let src = include_str!("../examples/streaks.mica");
+        let plan = compile(src).unwrap();
+        assert_eq!(plan.filter, Filter::default());
+        assert_eq!(
+            (plan.order, plan.limit, plan.wait),
+            (Order::FailureStreak, 5, true)
+        );
+        for filter in ["ci.failed(rows)", "ci.at_least_ms(rows, 1)"] {
+            let filtered = src.replace(
+                "open_failures = ci.failure_streaks(rows, 5)",
+                &format!("subset = {filter}\nopen_failures = ci.failure_streaks(subset, 5)"),
+            );
+            assert!(compile(&filtered)
+                .unwrap_err()
+                .to_string()
+                .contains("ci.read"));
+        }
+        for args in ["rows", "rows, 0", "rows, 21"] {
+            assert!(compile(&src.replace("rows, 5", args)).is_err());
+        }
     }
 
     #[test]

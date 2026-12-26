@@ -145,6 +145,43 @@ class Acceptance(unittest.TestCase):
         self.assertEqual([j["id"] for j in session.tool("pending", details=True)["items"]],
                          ["auth-wait", "cart-wait"])
 
+    def test_failure_streaks(self):
+        path = ROOT / "examples/streaks.mica"
+        self.assertEqual(self.cli("check", path), dict(
+            failed_only=False, order="failure_streak", limit=5, wait=True))
+        lines = (ROOT / "examples/auth-passed.jsonl").read_bytes().splitlines(keepends=True)
+        self.fixture.write_bytes(b"".join(lines))
+        first = self.cli("submit", "original", "ci.jsonl", "--script", path)
+        swapped = self.inputs / "swapped.jsonl"
+        lines[2], lines[3] = lines[3], lines[2]
+        swapped.write_bytes(b"".join(lines))
+
+        client = MCP(self.args)
+        self.addCleanup(client.close)
+        for legacy in ("triage", "leaders", "rate"):
+            script = (ROOT / f"examples/{legacy}.mica").read_text()
+            pair = [client.tool("submit", id=f"{legacy}-{i}", input=p.name, script=script)
+                    for i, p in enumerate([self.fixture, swapped])]
+            self.assertEqual(pair[0]["summary"], pair[1]["summary"])
+        second = client.tool("submit", id="swapped", input=swapped.name, script=path.read_text())
+        cart = dict(signature="cart", count=2, duration_ms=80)
+        auth = dict(signature="auth", count=1, duration_ms=50)
+        self.assertEqual(first["summary"]["top"], [cart])
+        self.assertEqual(second["summary"]["top"], [cart, auth])
+        self.assertEqual((first["state"], second["state"]), ("waiting", "waiting"))
+
+        # Finish the last open streak. A later skip cannot re-open it.
+        clean = self.inputs / "clean.jsonl"
+        clean.write_bytes(self.fixture.read_bytes() +
+                          b'{"status":"passed","signature":"cart","duration_ms":1}\n' + lines[-1])
+        row = client.tool("submit", id="clean", input=clean.name, script=path.read_text(), ttl_seconds=600)
+        self.assertEqual((row["summary"]["matched"], row["summary"]["top"]), (0, []))
+        self.assertEqual((row["state"], row["answer"], row["expires_at_ms"]), ("done", None, None))
+        for p in (self.fixture, swapped, clean):
+            p.unlink()
+        self.assertEqual(self.cli("show", "clean")["summary"], row["summary"])
+        self.assertEqual(self.cli("show", "swapped")["summary"], second["summary"])
+
     def test_count_and_duration(self):
         script = ROOT / "examples/leaders.mica"
         self.assertEqual(self.cli("check", script), dict(

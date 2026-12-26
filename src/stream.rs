@@ -55,7 +55,7 @@ impl Totals {
                 }
             }
             Order::MaxDuration => self.detail = self.detail.max(ms),
-            Order::Count | Order::CountAndDuration | Order::Duration => {}
+            Order::Count | Order::CountAndDuration | Order::Duration | Order::FailureStreak => {}
         }
         self.count += 1;
         self.duration_ms += u64::from(ms);
@@ -63,7 +63,9 @@ impl Totals {
 
     fn compare(&self, other: &Self, order: Order) -> Ordering {
         match order {
-            Order::Count | Order::CountAndDuration => self.count.cmp(&other.count),
+            Order::Count | Order::CountAndDuration | Order::FailureStreak => {
+                self.count.cmp(&other.count)
+            }
             Order::Duration => self.duration_ms.cmp(&other.duration_ms),
             Order::MaxDuration => self.detail.cmp(&other.detail),
             Order::FailureRate => {
@@ -181,8 +183,14 @@ fn fold(mut reader: impl BufRead, plan: &Plan) -> Result<Analysis> {
         );
         if row.duration_ms < minimum
             || (plan.filter.failed_only && !matches!(row.status, Status::Failed))
-            || (plan.order == Order::FailureRate && matches!(row.status, Status::Skipped))
+            || (plan.order.needs_all_attempts() && matches!(row.status, Status::Skipped))
         {
+            continue;
+        }
+        // For a streak, membership means the last executed attempt failed.
+        // A pass drops both the count and the duration, even across other tests.
+        if plan.order == Order::FailureStreak && matches!(row.status, Status::Passed) {
+            counts.remove(row.signature.as_ref());
             continue;
         }
         // Copy a borrowed name only on insertion. Reuse decoded strings as keys.
@@ -337,6 +345,37 @@ mod tests {
             );
             assert_eq!(compare(&source, rare).len(), length);
         }
+    }
+
+    #[test]
+    fn streaks_end_on_pass() {
+        let src = include_str!("../examples/streaks.mica");
+        let data = br#"{"signature":"a","status":"failed","duration_ms":10}
+{"signature":"b","status":"failed","duration_ms":4294967295}
+{"signature":"\u0061","status":"passed","duration_ms":0}
+{"signature":"c","status":"failed","duration_ms":14}
+{"signature":"b","status":"skipped","duration_ms":19}
+{"signature":"b","status":"failed","duration_ms":1}
+{"signature":"a","status":"failed","duration_ms":0}
+{"signature":"c","status":"passed","duration_ms":0}
+{"signature":"d","status":"failed","duration_ms":70}
+{"signature":"a","status":"skipped","duration_ms":4}
+"#;
+        let scan = |script: &str| fold(&data[..], &plan::compile(script).unwrap()).unwrap();
+        let full = scan(src);
+        let limited = scan(&src.replace("rows, 5", "rows, 2"));
+        assert_eq!(full.digest, limited.digest);
+        assert_eq!(full.digest, scan(plan::DEFAULT).digest);
+        let s = limited.summary;
+        assert_eq!((s.rows, s.matched, s.groups), (10, 4, 3));
+        assert_eq!(s.top, full.summary.top[..2]);
+        assert_eq!(
+            serde_json::to_value(s.top).unwrap(),
+            serde_json::json!([
+                {"signature":"b", "count":2, "duration_ms":4294967296_u64},
+                {"signature":"a", "count":1, "duration_ms":0}
+            ])
+        );
     }
 
     #[test]
