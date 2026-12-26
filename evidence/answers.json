@@ -1,0 +1,96 @@
+{
+  "driver": "examples/check_answer.py",
+  "tasks": 30,
+  "runs": 80,
+  "model_calls": 0,
+  "boundary_rows": {
+    "file": {
+      "extension": "css",
+      "bytes": 1024,
+      "path": "print.css"
+    },
+    "test": {
+      "status": "passed",
+      "signature": "unit",
+      "duration_ms": 8
+    }
+  },
+  "first_top_difference": {
+    "original": [
+      "file-size",
+      "file-count",
+      "file-all",
+      "file-css",
+      "file-paths",
+      "file-filter",
+      "tool-adjust",
+      "tool-time",
+      "tool-tie",
+      "tool-check",
+      "tool-comma",
+      "tool-zero",
+      "test-time",
+      "test-tie",
+      "test-count",
+      "test-missing",
+      "test-burst"
+    ],
+    "extended": [
+      "file-empty",
+      "file-limit",
+      "tool-units",
+      "tool-net",
+      "tool-stage",
+      "tool-long",
+      "test-rare",
+      "test-publish",
+      "test-skipped",
+      "test-passed"
+    ],
+    "boundary": [
+      "file-grown",
+      "test-failure"
+    ],
+    "none": [
+      "file-exact"
+    ]
+  },
+  "boundary_answers": {
+    "file-grown": {
+      "expected": [
+        {
+          "key": "css",
+          "sum": 10241
+        }
+      ],
+      "actual": [
+        {
+          "key": "js",
+          "sum": 10240
+        }
+      ]
+    },
+    "test-failure": {
+      "expected": [
+        {
+          "key": "cache-timeout",
+          "count": 2
+        },
+        {
+          "key": "db-unavailable",
+          "count": 1
+        }
+      ],
+      "actual": [
+        {
+          "key": "cache-timeout",
+          "count": 2
+        },
+        {
+          "key": "unit",
+          "count": 2
+        }
+      ]
+    }
+  }
+}

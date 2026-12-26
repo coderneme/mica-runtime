@@ -164,7 +164,7 @@ def answer(task, data):
     return expected
 
 
-def cases():
+def task_inputs():
     questions = json.loads((HERE / "tasks.json").read_text())["tasks"]
     if len(questions) != 30 or [q["id"] for q in questions] != list(SOLUTIONS):
         raise ValueError("expected exactly one solution per question in order")
@@ -173,6 +173,11 @@ def cases():
         source = HERE / question["input"]
         if source.parent != HERE or source.suffix != ".jsonl":
             raise ValueError("expected a local fixture")
+        yield task, source
+
+
+def cases():
+    for task, source in task_inputs():
         where, operation, _ = SOLUTIONS[task]
         yield task, source, program(where, operation), answer(task, source.read_bytes())
 

@@ -67,6 +67,18 @@ mica_files submit sizes files.jsonl --script examples/files.mica
 * [检查器](src/plan.rs)在扫描前拒绝同一字段同时用作整数和文本。每个选中的字段在**每一行**都必须出现一次且类型正确，包括会被过滤的行。扫描器会指出第一处错误所在的行号。
 * 把字段和门槛换成 `.duration_ms`、`7` 和 `.status`，就能用[同样三步](tests/acceptance.py)统计 [ci.jsonl](examples/ci.jsonl) 中耗时至少 7 ms 的记录，得到失败四次、通过一次。
 
+### 核对自己写的脚本
+
+从 [30 道题](examples/tasks.json)中挑一道，把题号交给[离线检查器](examples/check_answer.py)，通过标准输入传入 Mica 脚本。可以先用上面的求和脚本试试第一题。
+
+```sh
+python3 examples/check_answer.py file-size < examples/size.mica
+```
+
+检查器在两到三份小样例上运行脚本，把 `top` 与独立的 [Python 答案](examples/tasks.py)比较。退出码 **0** 表示这些样例上的排名和数值都一致，**1** 表示有差异。查看 `first_top_difference`，把 `added_rows` 里的记录追加到指定输入即可复现。退出码 **2** 表示无法完成检查。`matched` 等统计字段的差异在 JSON 中单列。变量名和查询条件的写法不参与判定。
+
+**退出码为 0 时也值得看一眼统计字段。** 例如 `file-all` 漏掉一个小 SVG 文件后，`matched` 和 `groups` 都变了，前两名的扩展名和数量却保持不变。
+
 ### 在读取数据前定位字段笔误
 
 用 `mica check SCRIPT` 检查脚本，无需提供输入文件。假设[求和脚本](examples/size.mica)第 3 行写成了 `sizes = jsonl.sum_by(large, .extension, bytes, 3)`，命令会以状态码 1 退出，并向标准错误流写入下面的 JSON 对象。
@@ -517,6 +529,25 @@ macOS arm64、Rust 1.92，每题各用一个新进程和新目录运行一次。
 在 `file-exact` 中，名为 `vendor.js` 的文件扩展名恰好都是 js。只有摘要里是否带筛选条件能区分两份脚本。查询写法不同，实际答案仍可能相同。这组固定对照只衡量样例能区分哪些情况。没有调用模型生成脚本。
 
 完成日常检查后运行 `python3 examples/contrasts.py`。[对照程序](examples/contrasts.py)复用日常检查已核对的[原始摘要](evidence/tasks.json)，与 Python 独立答案比对，每题额外做三次本地扫描。[逐题差异](evidence/contrasts.json)中也保存了四条新增记录。
+
+### 领先一个字节
+
+`file-grown` 要求只统计**至少 1,024 字节**的文件，找出总字节数最多的扩展名。试试下面这份把下界多写了 1 的答案。检查器会以状态码 1 退出。
+
+```sh
+python3 examples/check_answer.py file-grown <<'MICA'
+rows = jsonl.read(run)
+selected = jsonl.at_least(rows, .bytes, 1025)
+out = jsonl.sum_by(selected, .extension, .bytes, 1)
+return report(run, out)
+MICA
+```
+
+在[原输入](examples/files-grown.jsonl)上，以及追加 8,193 字节的 `main.css` 后，两个下界都得到 js 第一，共 10,240 字节。再追加一个恰好 1,024 字节的 `print.css`，下界为 `1024` 时，css 总计 1,024 + 8,193 + 1,024 = **10,241** 字节，领先**一个字节**。写成 `1025` 就漏掉了两个刚好达标的文件，仍然是 js 第一。
+
+在 `test-failure` 中，再加一次通过的 `unit` 测试，只有漏掉失败筛选的脚本会让它挤掉第二名 `db-unavailable`。文件题和测试题各自共用本类的新增记录，工具题沿用两份输入。
+
+运行 `python3 examples/check_answer.py --pairs` 可复现[全部 80 次对照](evidence/answers.json)。30 份固定改写中，17 份在原输入上就能看出 `top` 有差异，扩展输入又识别出 10 份，第三份输入再识别出 2 份。剩下的 `file-exact` 在三份输入上都得到相同答案。该结果只反映样例的区分能力，无法证明脚本普遍正确或推算模型准确率。
 
 ### 只读汇总和保存任务各要多久？
 

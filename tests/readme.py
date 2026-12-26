@@ -384,6 +384,72 @@ return report(run, totals)"""
             self.assertIn("10,177", doc)
             self.assertIn("9,000", doc)
 
+    def test_answer_pairs(self):
+        from check_answer import samples
+        from contrasts import run
+        from tasks import answer, cases
+
+        data = json.loads(read("evidence/answers.json"))
+        output = sp.check_output([sys.executable, ROOT / "examples/check_answer.py", "--pairs"])
+        self.assertEqual(json.loads(output), data)
+        self.assertEqual((data["tasks"], data["runs"], data["model_calls"]), (30, 80, 0))
+        first = data["first_top_difference"]
+        old = json.loads(read("evidence/contrasts.json"))["differences"]
+        self.assertEqual(first["original"], [r["id"] for r in old if "top" in r["original"]])
+        self.assertEqual(first["extended"], [r["id"] for r in old
+                                             if "top" in r["extended"] and "top" not in r["original"]])
+        self.assertEqual(first["boundary"], ["file-grown", "test-failure"])
+        self.assertEqual(first["none"], ["file-exact"])
+
+        # The two earlier input sets already run in test_script_tasks and test_script_contrasts.
+        added = 0
+        with tempfile.TemporaryDirectory() as tmp:
+            for task, source, code, _ in cases():
+                inputs = dict(samples(task, source.read_bytes()))
+                if "boundary" not in inputs:
+                    self.assertTrue(task.startswith("tool-"))
+                    continue
+                raw = inputs["boundary"]
+                self.assertEqual(raw.splitlines()[:-1], inputs["extended"].splitlines())
+                expected = answer(task, raw)
+                result = run(Path(tmp), code, raw)
+                self.assertEqual({k: result[k] for k in expected}, expected, task)
+                added += 1
+        self.assertEqual(added, 20)
+
+    def test_check_answer(self):
+        from contrasts import alternative
+        from tasks import program
+
+        def submit(task, script, status):
+            proc = sp.run([sys.executable, ROOT / "examples/check_answer.py", task],
+                          input=script, text=True, capture_output=True)
+            self.assertEqual(proc.returncode, status, proc.stderr)
+            self.assertFalse(proc.stdout if status == 2 else proc.stderr)
+            return json.loads(proc.stderr if status == 2 else proc.stdout)
+
+        other = alternative("file-grown")[1]
+        wrong = submit("file-grown", other, 1)
+        self.assertEqual(wrong["first_top_difference"], "boundary")
+        self.assertEqual(wrong["differences"]["boundary"]["top"], dict(
+            expected=[dict(key="css", sum=10241)], actual=[dict(key="js", sum=10240)]))
+        self.assertEqual([r["path"] for r in wrong["added_rows"]], ["main.css", "print.css"])
+        fixed = submit("file-grown", other.replace("1025", "1024"), 0)
+        self.assertFalse(any(fixed["differences"].values()))
+        self.assertNotIn("added_rows", fixed)
+        invalid = submit("file-grown", other.replace(".extension", "extension"), 2)
+        self.assertEqual(invalid, {"error": "line 3, argument 2 (group key) needs a leading dot"})
+        # Omitting the small SVG changes the statistics but leaves the first two groups intact.
+        partial = program("at_least(rows, .bytes, 900)", "count_by(selected, .extension, 2)")
+        counts = submit("file-all", partial, 0)
+        self.assertIsNone(counts["first_top_difference"])
+        self.assertEqual(set(counts["differences"]["original"]), {"matched", "groups"})
+        for name in DOCUMENTS[:2]:
+            doc = read(name)
+            self.assertIn("python3 examples/check_answer.py file-size < examples/size.mica", doc)
+            self.assertIn("python3 examples/check_answer.py --pairs", doc)
+            self.assertIn("10,241", doc)
+
     def test_recorded_omissions(self):
         data = json.loads(read("evidence/omitted.json"))
         self.assertEqual((data["reports"], data["rows"], data["target_reports"],

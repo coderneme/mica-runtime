@@ -67,6 +67,18 @@ Look for `"state":"done"` and `summary.top`. The [reader](src/stream/records.rs)
 * The [checker](src/plan.rs) rejects incompatible field uses before scanning. Each selected field must occur exactly once with the right type on **every** row, including filtered rows. The scanner reports the first invalid row.
 * For a second example, use `.duration_ms`, `7` and `.status` on [ci.jsonl](examples/ci.jsonl). The [same three operations](tests/acceptance.py) count four failures and one pass.
 
+### Check your own answer
+
+Pick one of the [30 questions](examples/tasks.json). Give the [offline checker](examples/check_answer.py) a task ID and pipe in a Mica script. Try the first question with the script above.
+
+```sh
+python3 examples/check_answer.py file-size < examples/size.mica
+```
+
+The checker runs the script on two or three small inputs and compares `top` with an independent [Python answer](examples/tasks.py). Exit **0** means the ranked entries and values matched on those inputs. Exit **1** means a mismatch. Look for `first_top_difference` and append `added_rows` to the named input to reproduce it. Exit **2** means the check could not run. The JSON reports differences in statistics such as `matched` separately. Neither variable names nor query metadata decide the result.
+
+**Read the statistics even on exit 0.** In `file-all`, dropping the small SVG changes `matched` and `groups`. The two most common extensions still have the same counts.
+
 ### Find a field typo before reading data
 
 Run `mica check SCRIPT` to check the program without an input file. Suppose line 3 of the [size script](examples/size.mica) reads `sizes = jsonl.sum_by(large, .extension, bytes, 3)`. The CLI exits with code 1 and writes this object to stderr.
@@ -517,6 +529,25 @@ The five reference fields are `rows`, `input_bytes`, `matched`, `groups` and `to
 In `file-exact`, every occurrence of `vendor.js` already has the js extension. Only filter metadata distinguishes the two scripts. A change in metadata alone need not change the answer. These fixed comparisons measure what the fixtures can distinguish. No model wrote the scripts.
 
 Run `python3 examples/contrasts.py` after the daily checks. The [driver](examples/contrasts.py) reuses the [recorded original summaries](evidence/tasks.json) checked by the daily suite, verifies the reference answers against Python and performs three more local scans per question. The [field differences](evidence/contrasts.json) include the four extra rows.
+
+### A one-byte lead
+
+The `file-grown` question asks for the top extension by total bytes, including files of **at least 1,024 bytes**. Try this off-by-one answer. It exits with code 1.
+
+```sh
+python3 examples/check_answer.py file-grown <<'MICA'
+rows = jsonl.read(run)
+selected = jsonl.at_least(rows, .bytes, 1025)
+out = jsonl.sum_by(selected, .extension, .bytes, 1)
+return report(run, out)
+MICA
+```
+
+Both cutoffs give js at 10,240 bytes on the [original input](examples/files-grown.jsonl) and after adding `main.css` at 8,193 bytes. Now append `print.css` at exactly 1,024 bytes. With `1024`, css wins by **one byte** (1,024 + 8,193 + 1,024 = **10,241**). With `1025`, both boundary files disappear and js still wins.
+
+For `test-failure`, adding a second passing `unit` attempt puts it ahead of `db-unavailable` only when the failure filter is missing. Both additions apply to every task in their respective families. Tool tasks keep their two inputs.
+
+Run `python3 examples/check_answer.py --pairs` to reproduce the [80 comparisons](evidence/answers.json). Of 30 fixed alternatives, 17 first differed in `top` on the original input, 10 more on the extension and two more on the third input. That leaves `file-exact` tied on all three. This measures the reach of these examples. It cannot establish general correctness or model accuracy.
 
 ### What does saving the result cost?
 
