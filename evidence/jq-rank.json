@@ -1,0 +1,687 @@
+{
+  "driver": "examples/jq_rank.py",
+  "system": "Darwin",
+  "arch": "arm64",
+  "mica": "mica 0.18.0",
+  "mica_sha256": "66aa57e7d950cead6b08053f4670ca8d1290b8479090f19cd424aa71014b6319",
+  "jq": "jq-1.7.1",
+  "scope": "Valid rows. Mica prints a full summary. jq prints only the ranked array. jq_groups also reports the group count and is checked without timing. New commands alternate order, Mica first in round one. Launch through normal exit, regular files. No cache flushing or model calls.",
+  "queries": {
+    "files.jsonl": "reduce (inputs | select(.extension == \"js\" and .bytes >= 4096) | .path) as $key\n  ({}; .[$key] += 1)\n| to_entries\n| sort_by(-.value, .key)[:5]\n| map({key, count: .value})",
+    "usage.jsonl": "reduce (inputs | select(.stage == \"check\" and .duration_ms >= 50) | .tool) as $key\n  ({}; .[$key] += 1)\n| to_entries\n| sort_by(-.value, .key)[:5]\n| map({key, count: .value})",
+    "ci.jsonl": "reduce (inputs | select(.status == \"failed\" and .duration_ms >= 100) | .signature) as $key\n  ({}; .[$key] += 1)\n| to_entries\n| sort_by(-.value, .key)[:5]\n| map({key, count: .value})"
+  },
+  "with_groups": {
+    "files.jsonl": "reduce (inputs | select(.extension == \"js\" and .bytes >= 4096) | .path) as $key\n  ({}; .[$key] += 1)\n| to_entries\n| sort_by(-.value, .key)\n| {groups: length, top: (.[:5] | map({key, count: .value}))}",
+    "usage.jsonl": "reduce (inputs | select(.stage == \"check\" and .duration_ms >= 50) | .tool) as $key\n  ({}; .[$key] += 1)\n| to_entries\n| sort_by(-.value, .key)\n| {groups: length, top: (.[:5] | map({key, count: .value}))}",
+    "ci.jsonl": "reduce (inputs | select(.status == \"failed\" and .duration_ms >= 100) | .signature) as $key\n  ({}; .[$key] += 1)\n| to_entries\n| sort_by(-.value, .key)\n| {groups: length, top: (.[:5] | map({key, count: .value}))}"
+  },
+  "results": [
+    {
+      "input": "files.jsonl",
+      "variant": "original",
+      "input_sha256": "68b7bef2cf5b78de8b148d3b181ff682509d410dcb798b754e3ad1003bb52d5e",
+      "rows": 6,
+      "matched": 1,
+      "groups": 1,
+      "top": [
+        {
+          "key": "app.js",
+          "count": 1
+        }
+      ],
+      "stdout_bytes": {
+        "mica": 191,
+        "jq": 29,
+        "jq_groups": 48
+      },
+      "runs": {
+        "mica": [
+          {
+            "wall_ms": 4.952,
+            "peak_rss_mib": 2.484,
+            "stdout_bytes": 191
+          },
+          {
+            "wall_ms": 4.259,
+            "peak_rss_mib": 2.484,
+            "stdout_bytes": 191
+          },
+          {
+            "wall_ms": 4.178,
+            "peak_rss_mib": 2.484,
+            "stdout_bytes": 191
+          },
+          {
+            "wall_ms": 4.276,
+            "peak_rss_mib": 2.5,
+            "stdout_bytes": 191
+          }
+        ],
+        "jq": [
+          {
+            "wall_ms": 4.96,
+            "peak_rss_mib": 2.719,
+            "stdout_bytes": 29
+          },
+          {
+            "wall_ms": 4.809,
+            "peak_rss_mib": 2.719,
+            "stdout_bytes": 29
+          },
+          {
+            "wall_ms": 4.605,
+            "peak_rss_mib": 2.719,
+            "stdout_bytes": 29
+          },
+          {
+            "wall_ms": 4.625,
+            "peak_rss_mib": 2.703,
+            "stdout_bytes": 29
+          }
+        ]
+      }
+    },
+    {
+      "input": "files.jsonl",
+      "variant": "five",
+      "input_sha256": "ba2db1a75c4065af750cfc45d92dcaab181d5f6cb678a3f897aae49679b408fc",
+      "rows": 10,
+      "matched": 5,
+      "groups": 5,
+      "top": [
+        {
+          "key": "app.js",
+          "count": 1
+        },
+        {
+          "key": "c.js",
+          "count": 1
+        },
+        {
+          "key": "e.js",
+          "count": 1
+        },
+        {
+          "key": "k.js",
+          "count": 1
+        },
+        {
+          "key": "q.js",
+          "count": 1
+        }
+      ],
+      "stdout_bytes": {
+        "mica": 292,
+        "jq": 129,
+        "jq_groups": 148
+      }
+    },
+    {
+      "input": "files.jsonl",
+      "variant": "cutoff",
+      "input_sha256": "a9577674ad7d47f3c10588c21e7d33a5dfd40780e993003216caf69737f1b636",
+      "rows": 11,
+      "matched": 6,
+      "groups": 6,
+      "top": [
+        {
+          "key": "app.js",
+          "count": 1
+        },
+        {
+          "key": "c.js",
+          "count": 1
+        },
+        {
+          "key": "e.js",
+          "count": 1
+        },
+        {
+          "key": "k.js",
+          "count": 1
+        },
+        {
+          "key": "q.js",
+          "count": 1
+        }
+      ],
+      "stdout_bytes": {
+        "mica": 292,
+        "jq": 129,
+        "jq_groups": 148
+      }
+    },
+    {
+      "input": "files.jsonl",
+      "variant": "no_match",
+      "input_sha256": "57bf930cee0ff51137d21b595f3e1849c38660935c19bdf843a7d17f02b5036d",
+      "rows": 1,
+      "matched": 0,
+      "groups": 0,
+      "top": [],
+      "stdout_bytes": {
+        "mica": 164,
+        "jq": 3,
+        "jq_groups": 22
+      }
+    },
+    {
+      "input": "files.jsonl",
+      "variant": "repeated",
+      "input_sha256": "f7bc664f6ce7e3e9a0dda89db0f8607c17c56f5278bd3b87ffd3bf3d62b1d164",
+      "rows": 1536,
+      "matched": 256,
+      "groups": 1,
+      "top": [
+        {
+          "key": "app.js",
+          "count": 256
+        }
+      ],
+      "stdout_bytes": {
+        "mica": 200,
+        "jq": 31,
+        "jq_groups": 50
+      },
+      "runs": {
+        "mica": [
+          {
+            "wall_ms": 4.363,
+            "peak_rss_mib": 2.5,
+            "stdout_bytes": 200
+          },
+          {
+            "wall_ms": 4.477,
+            "peak_rss_mib": 2.5,
+            "stdout_bytes": 200
+          },
+          {
+            "wall_ms": 4.327,
+            "peak_rss_mib": 2.5,
+            "stdout_bytes": 200
+          },
+          {
+            "wall_ms": 4.65,
+            "peak_rss_mib": 2.516,
+            "stdout_bytes": 200
+          }
+        ],
+        "jq": [
+          {
+            "wall_ms": 6.792,
+            "peak_rss_mib": 2.719,
+            "stdout_bytes": 31
+          },
+          {
+            "wall_ms": 6.937,
+            "peak_rss_mib": 2.734,
+            "stdout_bytes": 31
+          },
+          {
+            "wall_ms": 6.915,
+            "peak_rss_mib": 2.719,
+            "stdout_bytes": 31
+          },
+          {
+            "wall_ms": 6.878,
+            "peak_rss_mib": 2.719,
+            "stdout_bytes": 31
+          }
+        ]
+      }
+    },
+    {
+      "input": "usage.jsonl",
+      "variant": "original",
+      "input_sha256": "64c1bdbcdb47b2273caa18003bea98160c18210eb6f390ad02dc49f9369d4f7f",
+      "rows": 8,
+      "matched": 3,
+      "groups": 3,
+      "top": [
+        {
+          "key": "format, lint",
+          "count": 1
+        },
+        {
+          "key": "lint",
+          "count": 1
+        },
+        {
+          "key": "test",
+          "count": 1
+        }
+      ],
+      "stdout_bytes": {
+        "mica": 250,
+        "jq": 85,
+        "jq_groups": 104
+      },
+      "runs": {
+        "mica": [
+          {
+            "wall_ms": 4.137,
+            "peak_rss_mib": 2.484,
+            "stdout_bytes": 250
+          },
+          {
+            "wall_ms": 4.142,
+            "peak_rss_mib": 2.5,
+            "stdout_bytes": 250
+          },
+          {
+            "wall_ms": 4.121,
+            "peak_rss_mib": 2.5,
+            "stdout_bytes": 250
+          },
+          {
+            "wall_ms": 4.162,
+            "peak_rss_mib": 2.5,
+            "stdout_bytes": 250
+          }
+        ],
+        "jq": [
+          {
+            "wall_ms": 4.613,
+            "peak_rss_mib": 2.719,
+            "stdout_bytes": 85
+          },
+          {
+            "wall_ms": 4.665,
+            "peak_rss_mib": 2.703,
+            "stdout_bytes": 85
+          },
+          {
+            "wall_ms": 5.273,
+            "peak_rss_mib": 2.703,
+            "stdout_bytes": 85
+          },
+          {
+            "wall_ms": 4.618,
+            "peak_rss_mib": 2.703,
+            "stdout_bytes": 85
+          }
+        ]
+      }
+    },
+    {
+      "input": "usage.jsonl",
+      "variant": "five",
+      "input_sha256": "f18d260dbe43211fbb3249d94815f27ebeb973811d30cb60d23984a74684125e",
+      "rows": 10,
+      "matched": 5,
+      "groups": 5,
+      "top": [
+        {
+          "key": "format, lint",
+          "count": 1
+        },
+        {
+          "key": "lint",
+          "count": 1
+        },
+        {
+          "key": "scan",
+          "count": 1
+        },
+        {
+          "key": "test",
+          "count": 1
+        },
+        {
+          "key": "typecheck",
+          "count": 1
+        }
+      ],
+      "stdout_bytes": {
+        "mica": 306,
+        "jq": 140,
+        "jq_groups": 159
+      }
+    },
+    {
+      "input": "usage.jsonl",
+      "variant": "cutoff",
+      "input_sha256": "7c715ef67dfa417f5e350a95c5da0318ed0f1a6e6a6b3f24cd0be7ff998d8222",
+      "rows": 11,
+      "matched": 6,
+      "groups": 6,
+      "top": [
+        {
+          "key": "format, lint",
+          "count": 1
+        },
+        {
+          "key": "lint",
+          "count": 1
+        },
+        {
+          "key": "scan",
+          "count": 1
+        },
+        {
+          "key": "test",
+          "count": 1
+        },
+        {
+          "key": "typecheck",
+          "count": 1
+        }
+      ],
+      "stdout_bytes": {
+        "mica": 306,
+        "jq": 140,
+        "jq_groups": 159
+      }
+    },
+    {
+      "input": "usage.jsonl",
+      "variant": "no_match",
+      "input_sha256": "ac766598056712ef3d279bb54bc7b3d0fc19bfdc544aac57c4c425db8f7d4a27",
+      "rows": 1,
+      "matched": 0,
+      "groups": 0,
+      "top": [],
+      "stdout_bytes": {
+        "mica": 167,
+        "jq": 3,
+        "jq_groups": 22
+      }
+    },
+    {
+      "input": "usage.jsonl",
+      "variant": "repeated",
+      "input_sha256": "3f8e0f22f05fd928392087b1a2ef3e75009da5c37228e0a65be4c6522bdfc02e",
+      "rows": 2048,
+      "matched": 768,
+      "groups": 3,
+      "top": [
+        {
+          "key": "format, lint",
+          "count": 256
+        },
+        {
+          "key": "lint",
+          "count": 256
+        },
+        {
+          "key": "test",
+          "count": 256
+        }
+      ],
+      "stdout_bytes": {
+        "mica": 264,
+        "jq": 91,
+        "jq_groups": 110
+      },
+      "runs": {
+        "mica": [
+          {
+            "wall_ms": 5.057,
+            "peak_rss_mib": 2.516,
+            "stdout_bytes": 264
+          },
+          {
+            "wall_ms": 4.696,
+            "peak_rss_mib": 2.516,
+            "stdout_bytes": 264
+          },
+          {
+            "wall_ms": 4.521,
+            "peak_rss_mib": 2.5,
+            "stdout_bytes": 264
+          },
+          {
+            "wall_ms": 4.864,
+            "peak_rss_mib": 2.516,
+            "stdout_bytes": 264
+          }
+        ],
+        "jq": [
+          {
+            "wall_ms": 9.052,
+            "peak_rss_mib": 2.734,
+            "stdout_bytes": 91
+          },
+          {
+            "wall_ms": 8.859,
+            "peak_rss_mib": 2.719,
+            "stdout_bytes": 91
+          },
+          {
+            "wall_ms": 8.838,
+            "peak_rss_mib": 2.719,
+            "stdout_bytes": 91
+          },
+          {
+            "wall_ms": 8.748,
+            "peak_rss_mib": 2.719,
+            "stdout_bytes": 91
+          }
+        ]
+      }
+    },
+    {
+      "input": "ci.jsonl",
+      "variant": "original",
+      "input_sha256": "1df65db393f44000aeb23b292cb257bdcc57a416135e30983e9e4024cb3aa72e",
+      "rows": 7,
+      "matched": 3,
+      "groups": 2,
+      "top": [
+        {
+          "key": "cache-timeout",
+          "count": 2
+        },
+        {
+          "key": "db-unavailable",
+          "count": 1
+        }
+      ],
+      "stdout_bytes": {
+        "mica": 244,
+        "jq": 71,
+        "jq_groups": 90
+      },
+      "runs": {
+        "mica": [
+          {
+            "wall_ms": 4.102,
+            "peak_rss_mib": 2.5,
+            "stdout_bytes": 244
+          },
+          {
+            "wall_ms": 4.209,
+            "peak_rss_mib": 2.5,
+            "stdout_bytes": 244
+          },
+          {
+            "wall_ms": 4.051,
+            "peak_rss_mib": 2.516,
+            "stdout_bytes": 244
+          },
+          {
+            "wall_ms": 3.972,
+            "peak_rss_mib": 2.484,
+            "stdout_bytes": 244
+          }
+        ],
+        "jq": [
+          {
+            "wall_ms": 4.733,
+            "peak_rss_mib": 2.719,
+            "stdout_bytes": 71
+          },
+          {
+            "wall_ms": 4.692,
+            "peak_rss_mib": 2.719,
+            "stdout_bytes": 71
+          },
+          {
+            "wall_ms": 5.258,
+            "peak_rss_mib": 2.703,
+            "stdout_bytes": 71
+          },
+          {
+            "wall_ms": 4.536,
+            "peak_rss_mib": 2.703,
+            "stdout_bytes": 71
+          }
+        ]
+      }
+    },
+    {
+      "input": "ci.jsonl",
+      "variant": "five",
+      "input_sha256": "ad6da26212ebff68639a49ccdf7cc29af414d9cf6f0f5dfeb75f35f5ed00128e",
+      "rows": 10,
+      "matched": 6,
+      "groups": 5,
+      "top": [
+        {
+          "key": "cache-timeout",
+          "count": 2
+        },
+        {
+          "key": "checkout",
+          "count": 1
+        },
+        {
+          "key": "db-unavailable",
+          "count": 1
+        },
+        {
+          "key": "oom",
+          "count": 1
+        },
+        {
+          "key": "retry",
+          "count": 1
+        }
+      ],
+      "stdout_bytes": {
+        "mica": 324,
+        "jq": 150,
+        "jq_groups": 169
+      }
+    },
+    {
+      "input": "ci.jsonl",
+      "variant": "cutoff",
+      "input_sha256": "0cbb0e876cd236717ee88b7cf3708534e6f94084812b58709472362685c1547c",
+      "rows": 11,
+      "matched": 7,
+      "groups": 6,
+      "top": [
+        {
+          "key": "cache-timeout",
+          "count": 2
+        },
+        {
+          "key": "checkout",
+          "count": 1
+        },
+        {
+          "key": "db-unavailable",
+          "count": 1
+        },
+        {
+          "key": "oom",
+          "count": 1
+        },
+        {
+          "key": "retry",
+          "count": 1
+        }
+      ],
+      "stdout_bytes": {
+        "mica": 324,
+        "jq": 150,
+        "jq_groups": 169
+      }
+    },
+    {
+      "input": "ci.jsonl",
+      "variant": "no_match",
+      "input_sha256": "026d7bfd6dfb736757112f807c69bdd3609504d475610e18318391e43fa89423",
+      "rows": 1,
+      "matched": 0,
+      "groups": 0,
+      "top": [],
+      "stdout_bytes": {
+        "mica": 175,
+        "jq": 3,
+        "jq_groups": 22
+      }
+    },
+    {
+      "input": "ci.jsonl",
+      "variant": "repeated",
+      "input_sha256": "26eb929e855dfe97af93cf54aaef97b8cb7eb5992223561cab482b09b44afcc5",
+      "rows": 1792,
+      "matched": 768,
+      "groups": 2,
+      "top": [
+        {
+          "key": "cache-timeout",
+          "count": 512
+        },
+        {
+          "key": "db-unavailable",
+          "count": 256
+        }
+      ],
+      "stdout_bytes": {
+        "mica": 256,
+        "jq": 75,
+        "jq_groups": 94
+      },
+      "runs": {
+        "mica": [
+          {
+            "wall_ms": 4.571,
+            "peak_rss_mib": 2.5,
+            "stdout_bytes": 256
+          },
+          {
+            "wall_ms": 4.693,
+            "peak_rss_mib": 2.5,
+            "stdout_bytes": 256
+          },
+          {
+            "wall_ms": 4.6,
+            "peak_rss_mib": 2.5,
+            "stdout_bytes": 256
+          },
+          {
+            "wall_ms": 4.647,
+            "peak_rss_mib": 2.516,
+            "stdout_bytes": 256
+          }
+        ],
+        "jq": [
+          {
+            "wall_ms": 8.299,
+            "peak_rss_mib": 2.719,
+            "stdout_bytes": 75
+          },
+          {
+            "wall_ms": 8.866,
+            "peak_rss_mib": 2.734,
+            "stdout_bytes": 75
+          },
+          {
+            "wall_ms": 8.41,
+            "peak_rss_mib": 2.719,
+            "stdout_bytes": 75
+          },
+          {
+            "wall_ms": 8.419,
+            "peak_rss_mib": 2.719,
+            "stdout_bytes": 75
+          }
+        ]
+      }
+    }
+  ]
+}

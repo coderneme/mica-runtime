@@ -308,6 +308,57 @@ class Walkthrough(unittest.TestCase):
             for a, b, c in counts:
                 self.assertIn(f"| {a} | {b} | {c} |", doc)
 
+    def test_jq_rankings(self):
+        # jq is optional. The standalone driver executes both jq programs.
+        from hashlib import sha256
+        from jq_rank import answers, query, variants
+
+        data = json.loads(read("evidence/jq-rank.json"))
+        docs = [read(name) for name in DOCUMENTS[:2]]
+        rows = data["results"]
+        self.assertEqual(len(rows), 15)
+        for doc in docs:
+            self.assertIn(f'python3 {data["driver"]}', doc)
+            self.assertIn(f"jq -nc '{query('usage.jsonl')}' < examples/usage.jsonl", doc)
+            self.assertIn(query("usage.jsonl", groups=True).split("| to_entries\n")[1], doc)
+        with tempfile.TemporaryDirectory() as tmp:
+            for case, row in zip(variants(), rows, strict=True):
+                name, variant, raw, script, args = case
+                self.assertEqual((name, variant), (row["input"], row["variant"]))
+                self.assertEqual(query(name), data["queries"][name])
+                self.assertEqual(query(name, groups=True), data["with_groups"][name])
+                self.assertEqual(sha256(raw).hexdigest(), row["input_sha256"])
+                expected = answers(raw, args)
+                out = sp.check_output([BIN, "--home", tmp, "run", "-e", script], input=raw)
+                self.assertEqual(out, expected["mica"])
+                summary = json.loads(out)
+                for key in ("top", "rows", "matched", "groups"):
+                    self.assertEqual(row[key], summary[key])
+                sizes = {k: len(v) for k, v in expected.items()}
+                self.assertEqual(sizes, row["stdout_bytes"])
+                self.assertEqual(sizes["jq_groups"] - sizes["jq"], 19)
+                if variant not in ("original", "repeated"):
+                    self.assertNotIn("runs", row)
+                    continue
+                line = f'| {row["rows"]:,} |'
+                for mode in ("mica", "jq"):
+                    runs = row["runs"][mode]
+                    self.assertEqual([s["stdout_bytes"] for s in runs], [sizes[mode]] * 4)
+                    line += f' {median(s["wall_ms"] for s in runs):.2f} ms |'
+                for doc in docs:
+                    self.assertIn(line + ' ' + ' / '.join(map(str, sizes.values())) + ' |', doc)
+        for name in data["queries"]:
+            by_case = {r["variant"]: r for r in rows if r["input"] == name}
+            self.assertEqual(by_case["no_match"]["top"], [])
+            five, six = by_case["five"], by_case["cutoff"]
+            self.assertEqual((five["groups"], six["groups"]), (5, 6))
+            self.assertEqual(len(five["top"]), 5)
+            self.assertEqual(five["top"], six["top"])
+        for mode in ("mica", "jq"):
+            peak = max(s["peak_rss_mib"] for r in rows if "runs" in r for s in r["runs"][mode])
+            for doc in docs:
+                self.assertIn(f"{peak:.3f} MiB", doc)
+
     def test_filter_cost(self):
         from hashlib import sha256
         from io import BytesIO

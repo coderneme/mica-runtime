@@ -99,6 +99,8 @@ Run `python3 examples/filters.py` to [compare both orders with Python](examples/
 
 **Already inside Python?** Keep the [function](examples/count_filtered.py) in that process for these inputs. If each query starts a command, [compare the two launch costs](#one-command-or-a-function-call).
 
+**Already using jq?** Its ranking takes 85 bytes on this input. [See what 19 more bytes tell you](#when-five-names-hide-a-sixth).
+
 ### Check your own answer
 
 Pick one of the [30 questions](examples/tasks.json). Give the [offline checker](examples/check_answer.py) a task ID and pipe in a Mica script. Try the first question with the script above.
@@ -529,6 +531,42 @@ A local daemon handles up to four sessions at a time. The calling thread and thr
 In the v0.3.1 [regression test](src/protocol.rs), three clients stop in the middle of a message. A fourth sends a ping. The old serial loop missed the two-second deadline. With four workers, [15 local runs](evidence/daemon.json) all received replies. These measurements used in-process Unix socket pairs. The [Linux acceptance test](tests/acceptance.py) separately exercises a real listener and restart.
 
 ## Benchmarks
+
+### When five names hide a sixth
+
+Add `typecheck` and `scan` to the [tool log](examples/usage.jsonl) as 50 ms checks. Now add `zip` at 50 ms. The five leaders stay exactly the same. Each name occurs once and `zip` sorts last. A caller reading just the list cannot tell whether it saw every tool. In Mica, compare `groups` with the length of `top` before treating a missing name as a zero.
+
+For a short list on valid rows, this jq query counts each tool as it reads the input and sorts only the distinct names.
+
+```sh
+jq -nc 'reduce (inputs | select(.stage == "check" and .duration_ms >= 50) | .tool) as $key
+  ({}; .[$key] += 1)
+| to_entries
+| sort_by(-.value, .key)[:5]
+| map({key, count: .value})' < examples/usage.jsonl
+```
+
+To include the group count, replace the last two stages with the following. On these inputs the extra field and wrapper cost **19 bytes**. The original eight events take 85 bytes for the list, 104 bytes with the group count and 250 bytes for the Mica summary, including the filters, rows, matches and input size.
+
+```jq
+| sort_by(-.value, .key)
+| {groups: length, top: (.[:5] | map({key, count: .value}))}
+```
+
+| macOS arm64 | Rows | Mica v0.18.0 | jq 1.7.1 | Bytes · Mica / jq list / jq with groups |
+| --- | ---: | ---: | ---: | ---: |
+| Files | 6 | 4.27 ms | 4.72 ms | 191 / 29 / 48 |
+| Files | 1,536 | 4.42 ms | 6.90 ms | 200 / 31 / 50 |
+| Tools | 8 | 4.14 ms | 4.64 ms | 250 / 85 / 104 |
+| Tools | 2,048 | 4.78 ms | 8.85 ms | 264 / 91 / 110 |
+| Tests | 7 | 4.08 ms | 4.71 ms | 244 / 71 / 90 |
+| Tests | 1,792 | 4.62 ms | 8.41 ms | 256 / 75 / 94 |
+
+Both jq queries and Mica matched [independent Python counts](examples/count_filtered.py) on **15 inputs**. Each question has its original input, 256 copies, five groups, six groups and a single row below the threshold. The test log includes the same extra 9,000 ms passing attempt as the filter comparison. Every pair of five and six groups has an identical top five.
+
+Only the Mica summary and the jq list were timed. The [four rounds](evidence/jq-rank.json) alternate command order, with fresh processes, pre-opened files and normal exit. The table gives medians. Maximum child peak RSS was 2.516 MiB for Mica and 2.734 MiB for jq. Mica also checks selected columns and creates a fresh home. The timed inputs have one to three groups. On the small originals, median times differed by less than a millisecond. A working jq pipeline that only needs the list has little reason to switch on this evidence.
+
+After a release build, run `python3 examples/jq_rank.py` with jq installed to [repeat the comparison](examples/jq_rank.py). Daily checks replay the Mica answers against the recorded cases without requiring jq. No model calls or billing measurements.
 
 ### One command or a function call
 

@@ -95,9 +95,11 @@ return report(run, tools)'
 | 检查阶段耗时至少 50 毫秒的事件 | 4 | 5 | 3 |
 | 耗时至少 100 毫秒的失败测试 | 4 | 4 | 3 |
 
-运行 `python3 examples/filters.py` 可将[两种顺序与 Python 对照](examples/filters.py)。测试数据在 [ci.jsonl](examples/ci.jsonl) 上追加了一次耗时 9,000 毫秒的通过记录。[这三组结果](evidence/filters.json)单独记录，不计入 30 道练习。 三份输入各试四种条件组合，12 次运行都通过参数传入源码，省去了对同一个临时脚本文件的 12 次写入。
+运行 `python3 examples/filters.py` 可将[两种顺序与 Python 对照](examples/filters.py)。测试数据在 [ci.jsonl](examples/ci.jsonl) 上追加了一次耗时 9,000 毫秒的通过记录。[这三组结果](evidence/filters.json)单独记录，不计入 30 道练习。三份输入各试四种条件组合，12 次运行都通过参数传入源码，省去了对同一个临时脚本文件的 12 次写入。
 
 **已经在用 Python 进程？** 处理这几份输入时，直接调用[这个函数](examples/count_filtered.py)更快。如果每次都要启动一条命令，可以[比较两种启动方式](#启动命令还是调用函数)。
+
+**已经在用 jq？** 这份输入的排名只占 85 字节。[再加 19 字节能知道什么](#前五名相同却多了一组)？
 
 ### 核对自己写的脚本
 
@@ -529,6 +531,42 @@ for row, text in reviews(waiting(client.tool, receipts), analyze):
 v0.3.1 的[回归测试](src/protocol.rs)让三个客户端各发出半条消息后停下，再让第四个客户端发起 ping。原来的串行处理超过了两秒等待时限。改用四个工作线程后，[本地 15 次测试](evidence/daemon.json)均收到回复。测试使用进程内 Unix 套接字对。真实文件系统监听器和重启另由 [Linux 验收测试](tests/acceptance.py)验证。
 
 ## 性能实测
+
+### 前五名相同却多了一组
+
+在[工具日志](examples/usage.jsonl)中加入 `typecheck` 和 `scan` 两条检查记录，各耗时 50 毫秒。再加入同样耗时的 `zip`，前五名完全不变。每个名字都只出现一次，按名字排序，`zip` 排在最后。只看列表就无法判断是否列出了全部工具。用 Mica 时，先比较 `groups` 和 `top` 的长度，再判断未上榜的工具是否真的没有出现。
+
+如果输入有效，只需要排名，下面的 jq 写法可以逐行计数，最后只对不同的工具名排序。
+
+```sh
+jq -nc 'reduce (inputs | select(.stage == "check" and .duration_ms >= 50) | .tool) as $key
+  ({}; .[$key] += 1)
+| to_entries
+| sort_by(-.value, .key)[:5]
+| map({key, count: .value})' < examples/usage.jsonl
+```
+
+要保留总组数，把最后两步改成下面的写法。在这些样例上，加上字段和外层对象共多 **19 字节**。原始 8 条记录的排名占 85 字节，保留组数后占 104 字节。Mica 的摘要占 250 字节，还包含筛选条件、行数、匹配数和输入字节数。
+
+```jq
+| sort_by(-.value, .key)
+| {groups: length, top: (.[:5] | map({key, count: .value}))}
+```
+
+| macOS arm64 | 行数 | Mica v0.18.0 | jq 1.7.1 | 字节数 · Mica / jq 排名 / jq 含组数 |
+| --- | ---: | ---: | ---: | ---: |
+| 文件 | 6 | 4.27 ms | 4.72 ms | 191 / 29 / 48 |
+| 文件 | 1,536 | 4.42 ms | 6.90 ms | 200 / 31 / 50 |
+| 工具 | 8 | 4.14 ms | 4.64 ms | 250 / 85 / 104 |
+| 工具 | 2,048 | 4.78 ms | 8.85 ms | 264 / 91 / 110 |
+| 测试 | 7 | 4.08 ms | 4.71 ms | 244 / 71 / 90 |
+| 测试 | 1,792 | 4.62 ms | 8.41 ms | 256 / 75 / 94 |
+
+两种 jq 写法和 Mica 在 **15 份输入**上的排名及计数均与[独立 Python 答案](examples/count_filtered.py)一致。每题各用原始输入、重复 256 次、恰好五组、恰好六组和只含一行且低于下界的输入。测试日志沿用双条件对照里新增的 9,000 毫秒通过记录。三对五组和六组的输入都有完全相同的前五名。
+
+计时只覆盖 Mica 完整摘要和 jq 排名。[四轮实测](evidence/jq-rank.json)交替启动顺序，每次新建进程，提前打开文件，计时到正常退出。表中为中位数。子进程最高峰值 RSS 分别为 2.516 MiB 和 2.734 MiB。Mica 还检查选中字段并新建工作目录。计时样例只有一至三组。三份原始输入的中位耗时相差都不到 1 毫秒。已有 jq 流程只需要排名时，单凭这组数据不值得迁移。
+
+构建 release 版本后，在已有 jq 的环境中运行 `python3 examples/jq_rank.py` 可[复现对照](examples/jq_rank.py)。日常检查用已记录的样例重新核对 Mica，不依赖 jq。没有调用模型或测量费用。
 
 ### 启动命令还是调用函数
 
