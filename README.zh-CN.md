@@ -95,6 +95,8 @@ return report(run, tools)
 
 运行 `python3 examples/filters.py` 可将[两种顺序与 Python 对照](examples/filters.py)。测试数据在 [ci.jsonl](examples/ci.jsonl) 上追加了一次耗时 9,000 毫秒的通过记录。[这三组结果](evidence/filters.json)单独记录，不计入 30 道练习。
 
+**已经在用 Python 进程？** 处理这几份输入时，直接调用[这个函数](examples/count_filtered.py)更快。如果每次都要启动一条命令，可以[比较两种启动方式](#启动命令还是调用函数)。
+
 ### 核对自己写的脚本
 
 从 [30 道题](examples/tasks.json)中挑一道，把题号交给[离线检查器](examples/check_answer.py)，通过标准输入传入 Mica 脚本。可以先用上面的求和脚本试试第一题。
@@ -525,6 +527,30 @@ for row, text in reviews(waiting(client.tool, receipts), analyze):
 v0.3.1 的[回归测试](src/protocol.rs)让三个客户端各发出半条消息后停下，再让第四个客户端发起 ping。原来的串行处理超过了两秒等待时限。改用四个工作线程后，[本地 15 次测试](evidence/daemon.json)均收到回复。测试使用进程内 Unix 套接字对。真实文件系统监听器和重启另由 [Linux 验收测试](tests/acceptance.py)验证。
 
 ## 性能实测
+
+### 启动命令还是调用函数
+
+统计 8 条工具事件，输出同样的 250 字节 JSON，新启 Mica 用了 **4.383 ms**，新启 Python 用了 **19.254 ms**。在已有 Python 进程里调用函数只用 **0.082 ms**。选哪种写法，先看调用方是否已有可用的解释器。
+
+| 查询 · macOS arm64 | 行数 | 新启 Mica | 新启 Python | 复用 Python |
+| --- | ---: | ---: | ---: | ---: |
+| 文件 | 6 | 5.158 ms | 19.331 ms | 0.086 ms |
+| 文件 | 1,536 | 4.817 ms | 21.019 ms | 1.793 ms |
+| 工具 | 8 | 4.383 ms | 19.254 ms | 0.082 ms |
+| 工具 | 2,048 | 4.992 ms | 21.826 ms | 2.500 ms |
+| 测试 | 7 | 4.511 ms | 19.261 ms | 0.079 ms |
+| 测试 | 1,792 | 4.949 ms | 21.303 ms | 2.093 ms |
+
+[对照程序](examples/filter_cost.py)逐字节核对[三份完整答案](evidence/filters.json)。每份输入再重复 256 次，只放大行数、字节数和频次，分组数仍为一至三组。[Python 标准库脚本](examples/count_filtered.py)假设输入有效。Mica 还要检查脚本和选中的字段，每次运行都新建工作目录。
+
+表中为[四轮实测](evidence/filter-cost.json)的中位数。两条新启命令交替先后，计时包含输出和正常退出。Mica v0.17.0 与 Python 3.14.4 `-S -B` 的子进程峰值 RSS 最高分别为 **2.484 MiB** 和 **14.703 MiB**。每轮最后在已有解释器里调用函数，计入读取、计算、编码和刷新输出，排除启动和导入，不单列其内存。三种方式都提前打开文件，计时结束后核对答案。
+
+另测启动对照，`mica --version` 中位数为 **4.223 ms**，其中一次为 5.069 ms。`python3 -S -B -c pass` 中位数为 **14.096 ms**。这些短查询的结果无法推算 Agent 总耗时或模型费用。构建 release 版本后，可先运行工具用量题的 Python 写法，再在 macOS 或 Linux 上复现对照。
+
+```sh
+python3 -S -B examples/count_filtered.py stage check duration_ms 50 tool < examples/usage.jsonl
+python3 examples/filter_cost.py
+```
 
 ### 同一段脚本能解决几类问题？
 

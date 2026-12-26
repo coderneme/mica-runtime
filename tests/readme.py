@@ -298,6 +298,59 @@ class Walkthrough(unittest.TestCase):
             for a, b, c in counts:
                 self.assertIn(f"| {a} | {b} | {c} |", doc)
 
+    def test_filter_cost(self):
+        from hashlib import sha256
+        from io import BytesIO
+        from filter_cost import cases, PYTHON, summarize
+
+        data = json.loads(read("evidence/filter-cost.json"))
+        actual = list(cases())
+        self.assertEqual([len(raw.splitlines()) for _, _, raw, *_ in actual],
+                         [6, 1536, 8, 2048, 7, 1792])
+        self.assertEqual(data["rounds"], 4)
+        self.assertEqual(data["flags"], PYTHON[1:])
+        reference = json.loads(read("evidence/tasks-0.17.json"))
+        self.assertEqual(data["version"], reference["version"])
+        self.assertEqual(data["mica_sha256"], reference["binary_sha256"])
+        self.assertEqual(set(data["controls"]), {"mica", "python"})
+        docs = [read(name) for name in DOCUMENTS[:2]]
+        for doc in docs:
+            self.assertIn(f'python3 {data["driver"]}', doc)
+            self.assertIn("python3 -S -B examples/count_filtered.py stage check duration_ms 50 tool", doc)
+        results = data["results"]
+        for mode, controls in data["controls"].items():
+            self.assertEqual(len(controls), 4)
+            peak = max(s["peak_rss_mib"] for r in results for s in r["runs"][mode])
+            for doc in docs:
+                self.assertIn(f'{median(s["wall_ms"] for s in controls):.3f} ms', doc)
+                self.assertIn(f'{peak:.3f} MiB', doc)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "query.mica"
+            for case, record in zip(actual, results, strict=True):
+                name, copies, raw, script, args, expected = case
+                path.write_text(script)
+                self.assertEqual((name, copies), (record["input"], record["copies"]))
+                self.assertEqual(sha256(raw).hexdigest(), record["input_sha256"])
+                self.assertEqual(sha256(expected).hexdigest(), record["stdout_sha256"])
+                self.assertEqual(len(expected), record["stdout_bytes"])
+                summary = json.loads(expected)
+                for key in ("rows", "matched", "input_bytes"):
+                    self.assertEqual(summary[key], record[key])
+                self.assertEqual(summarize(BytesIO(raw), *args), expected)
+                for cmd in ([BIN, "--home", tmp, "run", path],
+                            [*PYTHON, ROOT / "examples/count_filtered.py", *args]):
+                    self.assertEqual(sp.check_output(cmd, input=raw), expected)
+                runs = record["runs"]
+                times = []
+                for mode in ("mica", "python"):
+                    self.assertEqual([s["stdout_bytes"] for s in runs[mode]], [len(expected)] * 4)
+                    times.append(median(s["wall_ms"] for s in runs[mode]))
+                self.assertEqual(len(runs["in_process_ms"]), 4)
+                times.append(median(runs["in_process_ms"]))
+                row = f'| {record["rows"]:,} |' + "".join(f" {ms:.3f} ms |" for ms in times)
+                for doc in docs:
+                    self.assertIn(row, doc)
+
     def test_adjustment(self):
         script = """rows = jsonl.read(run)
 selected = jsonl.at_least(rows, .units, -2)

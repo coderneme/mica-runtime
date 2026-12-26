@@ -95,6 +95,8 @@ The [reader](src/stream/records.rs) checks every selected column, even when the 
 
 Run `python3 examples/filters.py` to [compare both orders with Python](examples/filters.py). The test input adds one passing 9,000 ms attempt to [ci.jsonl](examples/ci.jsonl). The [three comparisons](evidence/filters.json) are separate from the 30 practice questions.
 
+**Already inside Python?** Keep the [function](examples/count_filtered.py) in that process for these inputs. If each query starts a command, [compare the two launch costs](#one-command-or-a-function-call).
+
 ### Check your own answer
 
 Pick one of the [30 questions](examples/tasks.json). Give the [offline checker](examples/check_answer.py) a task ID and pipe in a Mica script. Try the first question with the script above.
@@ -525,6 +527,30 @@ A local daemon handles up to four sessions at a time. The calling thread and thr
 In the v0.3.1 [regression test](src/protocol.rs), three clients stop in the middle of a message. A fourth sends a ping. The old serial loop missed the two-second deadline. With four workers, [15 local runs](evidence/daemon.json) all received replies. These measurements used in-process Unix socket pairs. The [Linux acceptance test](tests/acceptance.py) separately exercises a real listener and restart.
 
 ## Benchmarks
+
+### One command or a function call
+
+On eight tool events, the same 250 bytes of JSON took **4.383 ms** with a new Mica process and **19.254 ms** with a new Python interpreter. With Python already running, the function took **0.082 ms**. The choice depends on what the caller already has open.
+
+| Query · macOS arm64 | Rows | New Mica | New Python | Python already running |
+| --- | ---: | ---: | ---: | ---: |
+| Files | 6 | 5.158 ms | 19.331 ms | 0.086 ms |
+| Files | 1,536 | 4.817 ms | 21.019 ms | 1.793 ms |
+| Tools | 8 | 4.383 ms | 19.254 ms | 0.082 ms |
+| Tools | 2,048 | 4.992 ms | 21.826 ms | 2.500 ms |
+| Tests | 7 | 4.511 ms | 19.261 ms | 0.079 ms |
+| Tests | 1,792 | 4.949 ms | 21.303 ms | 2.093 ms |
+
+The [driver](examples/filter_cost.py) checks every output byte against the [three answers](evidence/filters.json), scaling only row counts, byte totals and frequencies for 256 copies. The number of groups stays fixed at one to three. The [Python standard library script](examples/count_filtered.py) assumes valid rows. Mica also checks the script and selected columns and creates a fresh home on each run.
+
+Each cell is the median of [four rounds](evidence/filter-cost.json). The fresh commands alternate order and include output and normal exit. The largest child peak RSS was **2.484 MiB** for Mica v0.17.0 and **14.703 MiB** for Python 3.14.4 `-S -B`. The in-process call runs last and includes reading, computation, encoding and flushing. It excludes startup and imports. We assign it no separate RSS. All three use pre-opened files. Verification is outside the timer.
+
+Separate startup controls took **4.223 ms** for `mica --version` (one call took 5.069 ms) and **14.096 ms** for `python3 -S -B -c pass` at the median. The measurements cover short local queries. They cannot predict agent latency or model costs. After the release build, try the Python equivalent of the tool query, then reproduce the comparison on macOS or Linux.
+
+```sh
+python3 -S -B examples/count_filtered.py stage check duration_ms 50 tool < examples/usage.jsonl
+python3 examples/filter_cost.py
+```
 
 ### Can one script shape answer different questions?
 
