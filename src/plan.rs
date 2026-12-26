@@ -33,20 +33,56 @@ pub struct Filter {
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
-pub struct Plan {
+pub struct Minimum {
+    pub field: String,
+    pub value: i64,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct Columns {
+    pub count_by: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub at_least: Option<Minimum>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Ranking {
+    pub order: Order,
     #[serde(flatten)]
     pub filter: Filter,
-    pub order: Order,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(untagged)]
+pub enum Query {
+    Ci(Ranking),
+    Records(Columns),
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct Plan {
+    #[serde(flatten)]
+    pub query: Query,
     pub limit: usize,
     pub wait: bool,
 }
 
-fn valid_name(name: &str) -> bool {
+fn identifier(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 40
         && matches!(name.as_bytes()[0], b'a'..=b'z' | b'A'..=b'Z' | b'_')
         && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
-        && !matches!(name, "await" | "return" | "run" | "ci" | "llm" | "report")
+}
+
+fn valid_name(name: &str) -> bool {
+    identifier(name) && !matches!(name, "await" | "return" | "run" | "ci" | "llm" | "report")
+}
+
+fn field(text: &str) -> Result<String> {
+    text.strip_prefix('.')
+        .filter(|name| identifier(name))
+        .map(str::to_owned)
+        .context("expected a field such as .category")
 }
 
 fn call(expr: &str) -> Result<(&str, Vec<&str>)> {
@@ -65,38 +101,44 @@ fn top_k(k: &str) -> Result<usize> {
     Ok(limit)
 }
 
+// The only live value is the previous binding. Each transition consumes it.
+// A summary can cross one wait. A stream cannot.
+enum Stage<'a> {
+    Start,
+    Ci(&'a str, Filter),
+    Records(&'a str, Option<Minimum>),
+    Summary(&'a str, Query, usize, Option<&'a str>),
+}
+
 pub fn compile(source: &str) -> Result<Plan> {
     ensure!(source.len() <= LIMIT, "script exceeds 4096 bytes");
     let mut names = Vec::new();
-    let mut stream = None;
-    let mut stats = None;
-    let mut answer = None;
-    let mut plan = None;
-    let mut filter = Filter::default();
-    let mut returned = false;
-    for (idx, raw) in source.lines().enumerate() {
+    let mut stage = Stage::Start;
+    let mut lines = source.lines().enumerate().filter_map(|(i, raw)| {
         let line = raw.trim();
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        let n = idx + 1;
-        ensure!(!returned, "line {n}: statement after return");
+        (!line.is_empty() && !line.starts_with('#')).then_some((i + 1, line))
+    });
+    while let Some((n, line)) = lines.next() {
         if let Some(ret) = line.strip_prefix("return ") {
+            let Stage::Summary(summary, query, limit, answer) = stage else {
+                bail!("line {n}: cannot return a live stream, group rows first");
+            };
             let (op, args) = call(ret)?;
-            let mut want = vec![
-                "run",
-                stats.context("cannot return a live Stream, group rows first")?,
-            ];
-            if let Some(label) = answer {
-                want.push(label)
-            }
+            let mut want = vec!["run", summary];
+            want.extend(answer);
             ensure!(
                 op == "report" && args == want,
                 "line {n}: expected report({})",
                 want.join(", ")
             );
-            returned = true;
-            continue;
+            if let Some((next, _)) = lines.next() {
+                bail!("line {next}: statement after return");
+            }
+            return Ok(Plan {
+                query,
+                limit,
+                wait: answer.is_some(),
+            });
         }
         let (dst, rhs) = line.split_once('=').context("expected name = call(...)")?;
         let dst = dst.trim();
@@ -105,13 +147,32 @@ pub fn compile(source: &str) -> Result<Plan> {
             "line {n}: invalid or reused variable"
         );
         let (op, args) = call(rhs.trim())?;
-        match (op, args.as_slice()) {
-            ("ci.read", ["run"]) if names.is_empty() => stream = Some(dst),
-            ("ci.failed", [input]) if !filter.failed_only && stream == Some(*input) => {
-                filter.failed_only = true;
-                stream = Some(dst);
+        stage = match (stage, op, args.as_slice()) {
+            (Stage::Start, "jsonl.read", ["run"]) => Stage::Records(dst, None),
+            (Stage::Records(src, None), "jsonl.at_least", [input, col, value]) if src == *input => {
+                let cond = Minimum {
+                    field: field(col)?,
+                    value: value.parse().context("expected a signed 64-bit integer")?,
+                };
+                Stage::Records(dst, Some(cond))
             }
-            ("ci.at_least_ms", [input, ms]) if stream == Some(*input) => {
+            (Stage::Records(src, at_least), "jsonl.count_by", [input, col, k]) if src == *input => {
+                let count_by = field(col)?;
+                ensure!(
+                    at_least.as_ref().is_none_or(|c| c.field != count_by),
+                    "line {n}: one field cannot be both text and integer"
+                );
+                let query = Query::Records(Columns { count_by, at_least });
+                Stage::Summary(dst, query, top_k(k)?, None)
+            }
+            (Stage::Start, "ci.read", ["run"]) => Stage::Ci(dst, Filter::default()),
+            (Stage::Ci(src, mut filter), "ci.failed", [input])
+                if src == *input && !filter.failed_only =>
+            {
+                filter.failed_only = true;
+                Stage::Ci(dst, filter)
+            }
+            (Stage::Ci(src, mut filter), "ci.at_least_ms", [input, ms]) if src == *input => {
                 ensure!(
                     filter.min_duration_ms.is_none(),
                     "line {n}: duplicate ci.at_least_ms"
@@ -122,9 +183,11 @@ pub fn compile(source: &str) -> Result<Plan> {
                         u32::MAX
                     )
                 })?);
-                stream = Some(dst);
+                Stage::Ci(dst, filter)
             }
-            (op, [input, rest @ ..]) if stream == Some(*input) && op.starts_with("ci.") => {
+            (Stage::Ci(src, filter), op, [input, rest @ ..])
+                if src == *input && op.starts_with("ci.") =>
+            {
                 let (order, limit) = match (op, rest) {
                     ("ci.leaders", []) => (Order::CountAndDuration, 2),
                     ("ci.leaders", _) => bail!("line {n}: expected ci.leaders(stream)"),
@@ -139,43 +202,73 @@ pub fn compile(source: &str) -> Result<Plan> {
                     !order.needs_all_attempts() || filter == Filter::default(),
                     "line {n}: {op} needs all attempts, use the stream from ci.read"
                 );
-                plan = Some(Plan {
-                    filter,
-                    order,
-                    limit,
-                    wait: false,
-                });
-                stream = None;
-                stats = Some(dst);
+                Stage::Summary(dst, Query::Ci(Ranking { filter, order }), limit, None)
             }
-            ("await llm.analyze", [input]) => {
-                ensure!(
-                    answer.is_none() && stats == Some(*input),
-                    "line {n}: await expects Summary, not a live Stream or repeated call"
-                );
-                plan.as_mut().context("missing summary")?.wait = true;
-                answer = Some(dst);
+            (Stage::Summary(src, query, limit, None), "await llm.analyze", [input])
+                if src == *input =>
+            {
+                Stage::Summary(src, query, limit, Some(dst))
             }
             _ => bail!("line {n}: unregistered operation, wrong type or consumed input"),
-        }
+        };
         names.push(dst);
     }
-    ensure!(returned, "missing return report(...)");
-    plan.context("expected a bounded summary")
+    bail!("missing return report(...)")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
+    fn columns_have_types() {
+        let src = include_str!("../examples/files.mica");
+        let plan = compile(src).unwrap();
+        assert_eq!(
+            serde_json::to_value(plan).unwrap(),
+            serde_json::json!({
+                "count_by":"extension","at_least":{"field":"bytes","value":1024},
+                "limit":3,"wait":false
+            })
+        );
+        for bad in [
+            src.replace(".bytes", ".extension"),
+            src.replace(".bytes", ".info.bytes"),
+            src.replace(".bytes", "bytes"),
+            src.replace("1024", "1.5"),
+            src.replace("large, .extension", "rows, .extension"),
+            src.replace("jsonl.read", "ci.read"),
+            src.replace("jsonl.count_by(large, .extension, 3)", "ci.top(large, 3)"),
+            src.replace("3)", "0)"),
+            src.replace(
+                "counts =",
+                "more = jsonl.at_least(large, .bytes, 1)\ncounts =",
+            ),
+            src.replace(
+                "return report",
+                "answer = await llm.analyze(large)\nreturn report",
+            ),
+        ] {
+            assert!(compile(&bad).is_err(), "{bad}");
+        }
+    }
+    #[test]
     fn pipelines() {
         assert!(compile(DEFAULT).unwrap().wait);
         let p = compile(include_str!("../examples/summary.mica")).unwrap();
-        assert!(p.filter.failed_only && !p.wait && p.order == Order::Duration);
+        assert!(
+            !p.wait
+                && matches!(p.query, Query::Ci(Ranking{filter,order:Order::Duration}) if filter.failed_only)
+        );
         let rates = include_str!("../examples/rate.mica");
         let p = compile(rates).unwrap();
-        assert_eq!(p.filter, Filter::default());
-        assert!(!p.wait && p.order == Order::FailureRate);
+        assert!(!p.wait);
+        assert_eq!(
+            p.query,
+            Query::Ci(Ranking {
+                filter: Filter::default(),
+                order: Order::FailureRate
+            })
+        );
         assert!(compile(&rates.replace("rows, 2", "rows, 21")).is_err());
         let err = compile(&DEFAULT.replace("ci.top", "ci.by_failure_rate")).unwrap_err();
         assert!(err.to_string().contains("ci.read"));
@@ -184,9 +277,11 @@ mod tests {
     fn leaders_consume_one_stream() {
         let src = include_str!("../examples/leaders.mica");
         let plan = compile(src).unwrap();
-        assert_eq!(plan.order, Order::CountAndDuration);
+        assert!(
+            matches!(plan.query, Query::Ci(Ranking{filter,order:Order::CountAndDuration}) if filter.failed_only)
+        );
         assert_eq!(plan.limit, 2);
-        assert!(plan.wait && plan.filter.failed_only);
+        assert!(plan.wait);
         for expr in ["ci.leaders(rows)", "ci.leaders(failed, 2)", "ci.leaders()"] {
             assert!(compile(&src.replace("ci.leaders(failed)", expr)).is_err());
         }
@@ -199,11 +294,14 @@ mod tests {
     fn streaks_need_all_attempts() {
         let src = include_str!("../examples/streaks.mica");
         let plan = compile(src).unwrap();
-        assert_eq!(plan.filter, Filter::default());
         assert_eq!(
-            (plan.order, plan.limit, plan.wait),
-            (Order::FailureStreak, 5, true)
+            plan.query,
+            Query::Ci(Ranking {
+                filter: Filter::default(),
+                order: Order::FailureStreak
+            })
         );
+        assert_eq!((plan.limit, plan.wait), (5, true));
         for filter in ["ci.failed(rows)", "ci.at_least_ms(rows, 1)"] {
             let filtered = src.replace(
                 "open_failures = ci.failure_streaks(rows, 5)",

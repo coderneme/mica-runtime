@@ -240,6 +240,25 @@ class Walkthrough(unittest.TestCase):
         self.assertEqual(len(cells.findall("{*}circle")), 63)
         self.assertEqual(len(cells), 100)
 
+    def test_recorded_columns(self):
+        data = json.loads(read("evidence/columns.json"))
+        v = data["verified"]
+        self.assertEqual((data["inputs"], data["rows_per_input"]), (100, 9))
+        self.assertEqual((v["verified"], v["distinct_answers"], v["preserved"],
+                          v["new_commits"], v["duplicate_commits"]), (100, 100, 37, 63, 0))
+        for name in DOCUMENTS[:2]:
+            doc = read(name)
+            self.assertIn(read("examples/files.mica").strip(), doc)
+            self.assertIn(f'python3 {data["driver"]}', doc)
+            for field in ("summary_bytes", "db_bytes_after_replay"):
+                self.assertIn(f"{v[field]:,}", doc)
+            for mode in data["order"]:
+                batch = [r["batch"] for r in data["runs"][mode]]
+                self.assertEqual(len(batch), 3)
+                elapsed = median(r["wall_ms"] for r in batch)
+                peak = median(r["batch_peak_rss_mib"] for r in batch)
+                self.assertIn(f"| {elapsed:.3f} ms | {peak:.3f} MiB |", doc)
+
     def test_recorded_streaks(self):
         data = json.loads(read("evidence/streaks.json"))
         methods = data["methods"]

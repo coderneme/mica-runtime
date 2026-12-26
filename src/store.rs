@@ -1,6 +1,9 @@
 //! The row is also the outbox. Only a validated summary survives the scan.
 //! No execution lock, input file, or model connection is held during a wait.
-use crate::{plan, slots, storage, stream};
+use crate::{
+    plan, slots, storage,
+    stream::{self, scan, Evidence},
+};
 use anyhow::{bail, ensure, Context, Result};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::Deserialize;
@@ -25,30 +28,12 @@ pub struct Store {
     db: Connection,
     wait: Duration,
 }
-// A batch has one script. The input determines the evidence, while the
-// job ID, request key and reply deadline belong to each individual job.
-struct Evidence {
-    summary: String,
-    input_digest: String,
-    waiting: bool,
-}
 fn validate_ttl(ttl: Option<u64>) -> Result<()> {
     if let Some(t) = ttl {
         ensure!((1..=604800).contains(&t), "ttl_seconds must be 1..604800");
     }
     Ok(())
 }
-fn scan(home: &Path, input: &str, plan: &plan::Plan) -> Result<Evidence> {
-    let scan = stream::analyze(home, input, plan)?;
-    let summary = serde_json::to_string(&scan.summary)?;
-    ensure!(summary.len() <= 8192, "summary over 8 KiB");
-    Ok(Evidence {
-        summary,
-        input_digest: scan.digest,
-        waiting: plan.wait && scan.summary.matched > 0,
-    })
-}
-
 fn request_key(job: &Job, digest: &str, source: &str, ttl: Option<u64>) -> String {
     let mut h = Sha256::new();
     for s in ["mica/v1", &job.id, &job.input, digest, source] {

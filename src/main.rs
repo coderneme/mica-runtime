@@ -18,7 +18,7 @@ use store::{Job, Store};
 #[command(
     name = "mica",
     version,
-    about = "Resumable CI summaries for agents. No outbound network."
+    about = "Resumable JSONL summaries for agents. No outbound network."
 )]
 struct Cli {
     /// Trusted private state directory. Inputs must be inside HOME/inputs.

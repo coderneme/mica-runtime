@@ -145,6 +145,37 @@ class Acceptance(unittest.TestCase):
         self.assertEqual([j["id"] for j in session.tool("pending", details=True)["items"]],
                          ["auth-wait", "cart-wait"])
 
+    def test_record_columns(self):
+        script = ROOT / "examples/files.mica"
+        name = "files.jsonl"
+        src = script.read_text()
+        shutil.copyfile(ROOT / "examples" / name, self.inputs / name)
+        local = self.cli("submit", "files", name, "--script", script)
+        self.assertEqual(local["state"], "done")
+        self.assertEqual(local["summary"], dict(
+            rows=6, matched=4, groups=3, input_bytes=(self.inputs / name).stat().st_size,
+            count_by="extension", at_least=dict(field="bytes", value=1024),
+            top=[dict(key="js", count=2), dict(key="css", count=1), dict(key="map", count=1)]))
+        client = MCP(self.args)
+        self.addCleanup(client.close)
+        # Same operators, another input schema. No CI-specific ranking.
+        other = src.replace(".extension", ".status").replace(".bytes", ".duration_ms").replace("1024", "7")
+        ci = client.tool("submit", id="states", input="ci.jsonl", script=other)
+        self.assertEqual(ci["summary"]["top"], [dict(key="failed", count=4), dict(key="passed", count=1)])
+        wait = src.replace("return report(run, counts)",
+                           "reply = await llm.analyze(counts)\nreturn report(run, counts, reply)")
+        empty = client.tool("submit", id="empty", input=name, script=wait.replace("1024", "8193"))
+        self.assertEqual((empty["state"], empty["summary"]["matched"]), ("done", 0))
+        job = client.tool("submit", id="review", input=name, script=wait)
+        self.assertEqual((job["state"], job["summary"]), ("waiting", local["summary"]))
+        self.assertFalse(client.tool("submit", id="review", input=name, script=wait)["created"])
+        (self.inputs / name).unlink()
+        pending = self.cli("pending", "--details")
+        self.assertEqual(pending["items"], [self.cli("show", "review")])
+        for first in (True, False):
+            self.assertEqual(self.cli("resolve", "review", job["request"], "js")["committed"], first)
+        self.assertEqual(self.cli("show", "review")["answer"], "js")
+
     def test_failure_streaks(self):
         path = ROOT / "examples/streaks.mica"
         self.assertEqual(self.cli("check", path), dict(

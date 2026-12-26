@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 342" width="1200" height="342" role="img" aria-labelledby="title desc">
-  <title id="title">Mica · CI triage that survives a restart</title>
+  <title id="title">Mica · Agent jobs that survive a restart</title>
   <desc id="desc">Each mark is a real job in the replay example. On restart, 37 commits were preserved, shown as filled squares, and 63 jobs were waiting, shown as open circles.</desc>
   <defs>
     <linearGradient id="ink" x1="0%" x2="100%" y1="10%" y2="75%">
@@ -17,7 +17,7 @@
   </g>
   <g font-family="Arial,Helvetica,sans-serif">
     <text x="207" y="166" font-size="125" font-weight="700" letter-spacing="-2" fill="#f3fbff">Mica</text>
-    <text x="63" y="231" font-size="35" font-weight="500" letter-spacing="-0.8" fill="#e1edfa">Resumable CI triage for agents</text>
+    <text x="63" y="231" font-size="35" font-weight="500" letter-spacing="-0.8" fill="#e1edfa">Small, typed scripts for agents</text>
     <text x="66" y="280" font-family="Menlo,Consolas,monospace" font-size="20" fill="#9bafc5" letter-spacing="2">RUST   /   SQLITE   /   MCP</text>
     <path d="M606 48 V294" stroke="#384357" stroke-width="1.5"/>
     <text x="951" y="77" font-family="Menlo,Consolas,monospace" font-size="18" letter-spacing="2" fill="#b6c7e5">AT RESTART</text>

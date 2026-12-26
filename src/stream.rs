@@ -1,5 +1,6 @@
 //! Only the operator supplies the data directory. Scripts get a logical run.
-use crate::plan::{Filter, Order, Plan};
+use crate::plan::{Order, Plan, Query, Ranking};
+mod records;
 use anyhow::{ensure, Context, Result};
 use hashbrown::HashMap;
 use serde::{Deserialize, Serialize};
@@ -96,19 +97,31 @@ pub struct Bucket {
     pub attempts: Option<u32>,
 }
 #[derive(Debug, Serialize, Deserialize, PartialEq)]
-pub struct Summary {
+struct Summary<T = Bucket, Q = Ranking> {
     pub rows: u64,
     pub matched: u64,
     pub groups: usize,
-    pub top: Vec<Bucket>,
-    pub order: Order,
+    pub top: Vec<T>,
     #[serde(flatten)]
-    pub filter: Filter,
+    criteria: Q,
     pub input_bytes: u64,
 }
-pub struct Analysis {
-    pub summary: Summary,
-    pub digest: String,
+struct Analysis<T = Bucket, Q = Ranking> {
+    summary: Summary<T, Q>,
+    digest: String,
+}
+
+// Every job sharing this scan still gets its own request key and answer.
+pub struct Evidence {
+    pub summary: String,
+    pub input_digest: String,
+    pub waiting: bool,
+}
+
+struct Input {
+    rows: u64,
+    bytes: u64,
+    digest: String,
 }
 
 pub fn valid_id(s: &str) -> bool {
@@ -140,19 +153,69 @@ pub fn open_input(home: &Path, name: &str) -> Result<fs::File> {
     );
     Ok(file)
 }
-pub fn analyze(home: &Path, name: &str, plan: &Plan) -> Result<Analysis> {
-    fold(
-        BufReader::with_capacity(32768, open_input(home, name)?),
-        plan,
-    )
+pub fn scan(home: &Path, name: &str, plan: &Plan) -> Result<Evidence> {
+    let reader = BufReader::with_capacity(32768, open_input(home, name)?);
+    match &plan.query {
+        Query::Ci(ranking) => fold_ci(reader, *ranking, plan.limit)?.encode(plan.wait),
+        Query::Records(cols) => records::fold(reader, cols, plan.limit)?.encode(plan.wait),
+    }
 }
-fn fold(mut reader: impl BufRead, plan: &Plan) -> Result<Analysis> {
+
+impl<T: Serialize, Q: Serialize> Analysis<T, Q> {
+    fn encode(self, wait: bool) -> Result<Evidence> {
+        let summary = serde_json::to_string(&self.summary)?;
+        ensure!(summary.len() <= 8192, "summary over 8 KiB");
+        Ok(Evidence {
+            summary,
+            input_digest: self.digest,
+            waiting: wait && self.summary.matched > 0,
+        })
+    }
+}
+
+impl Input {
+    fn finish<T, Q>(self, matched: u64, groups: usize, top: Vec<T>, criteria: Q) -> Analysis<T, Q> {
+        Analysis {
+            digest: self.digest,
+            summary: Summary {
+                rows: self.rows,
+                matched,
+                groups,
+                top,
+                criteria,
+                input_bytes: self.bytes,
+            },
+        }
+    }
+}
+
+fn valid_key(name: &str) -> bool {
+    !name.trim().is_empty() && name.len() <= 128 && !name.chars().any(char::is_control)
+}
+
+type Groups<T> = HashMap<String, T, std::hash::RandomState>;
+
+fn entry<'a, T: Default>(groups: &'a mut Groups<T>, key: Cow<'_, str>) -> &'a mut T {
+    match key {
+        Cow::Borrowed(s) => groups.entry_ref(s).or_default(),
+        Cow::Owned(s) => groups.entry(s).or_default(),
+    }
+}
+
+fn keep_best<T>(items: &mut Vec<T>, limit: usize, cmp: impl Fn(&T, &T) -> Ordering + Copy) {
+    if items.len() > limit {
+        items.select_nth_unstable_by(limit, cmp);
+        items.truncate(limit);
+    }
+    items.sort_unstable_by(cmp);
+}
+
+// All sources share the same input accounting and byte-for-byte digest.
+fn visit(mut reader: impl BufRead, mut row: impl FnMut(&[u8], u64) -> Result<()>) -> Result<Input> {
     let start = Instant::now();
-    let mut counts: HashMap<String, Totals, std::hash::RandomState> = HashMap::default();
     let (mut rows, mut bytes) = (0u64, 0u64);
     let mut hasher = Sha256::new();
     let mut line = Vec::new();
-    let minimum = plan.filter.min_duration_ms.map_or(0, |ms| ms.get());
     loop {
         line.clear();
         let n = reader
@@ -173,45 +236,50 @@ fn fold(mut reader: impl BufRead, plan: &Plan) -> Result<Analysis> {
             "scan deadline exceeded"
         );
         hasher.update(&line);
-        let row: Event<'_> = serde_json::from_slice(&line)
+        row(&line, rows)?;
+    }
+    ensure!(rows > 0, "empty input");
+    Ok(Input {
+        rows,
+        bytes,
+        digest: format!("{:x}", hasher.finalize()),
+    })
+}
+
+fn fold_ci(reader: impl BufRead, ranking: Ranking, limit: usize) -> Result<Analysis> {
+    let Ranking { order, filter } = ranking;
+    let mut counts = Groups::<Totals>::default();
+    let minimum = filter.min_duration_ms.map_or(0, |ms| ms.get());
+    let input = visit(reader, |line, rows| {
+        let row: Event<'_> = serde_json::from_slice(line)
             .with_context(|| format!("invalid CI JSON at row {rows}"))?;
-        ensure!(
-            !row.signature.trim().is_empty()
-                && row.signature.len() <= 128
-                && !row.signature.chars().any(char::is_control),
-            "invalid signature on row {rows}"
-        );
+        ensure!(valid_key(&row.signature), "invalid signature on row {rows}");
         if row.duration_ms < minimum
-            || (plan.filter.failed_only && !matches!(row.status, Status::Failed))
-            || (plan.order.needs_all_attempts() && matches!(row.status, Status::Skipped))
+            || (filter.failed_only && !matches!(row.status, Status::Failed))
+            || (order.needs_all_attempts() && matches!(row.status, Status::Skipped))
         {
-            continue;
+            return Ok(());
         }
         // For a streak, membership means the last executed attempt failed.
         // A pass drops both the count and the duration, even across other tests.
-        if plan.order == Order::FailureStreak && matches!(row.status, Status::Passed) {
+        if order == Order::FailureStreak && matches!(row.status, Status::Passed) {
             counts.remove(row.signature.as_ref());
-            continue;
+            return Ok(());
         }
-        // Copy a borrowed name only on insertion. Reuse decoded strings as keys.
-        let totals = match row.signature {
-            Cow::Borrowed(name) => counts.entry_ref(name).or_default(),
-            Cow::Owned(name) => counts.entry(name).or_default(),
-        };
-        totals.record(plan.order, row.status, row.duration_ms);
+        entry(&mut counts, row.signature).record(order, row.status, row.duration_ms);
         ensure!(
             counts.len() <= GROUP_LIMIT,
             "too many distinct signatures (max 2048)"
         );
-    }
-    ensure!(rows > 0, "empty input");
+        Ok(())
+    })?;
     // Passing attempts may precede the first failure. Keep them during
     // the scan, then omit groups with no failures from a rate report.
     let mut ranked: Vec<_> = counts.into_iter().filter(|(_, t)| t.count != 0).collect();
     let groups = ranked.len();
     let matched = ranked.iter().map(|(_, t)| u64::from(t.count)).sum();
-    let rank = rank_by(plan.order);
-    if plan.order == Order::CountAndDuration && groups > 1 {
+    let rank = rank_by(order);
+    if order == Order::CountAndDuration && groups > 1 {
         // Put the count winner first. Keep the best remaining group only
         // if it beats that winner on total time, including the name tie-break.
         let (_, first, rest) = ranked.select_nth_unstable_by(0, rank);
@@ -220,11 +288,7 @@ fn fold(mut reader: impl BufRead, plan: &Plan) -> Result<Analysis> {
         let distinct = by_time(second, first).is_lt();
         ranked.truncate(1 + usize::from(distinct));
     } else {
-        if groups > plan.limit {
-            ranked.select_nth_unstable_by(plan.limit, rank);
-            ranked.truncate(plan.limit);
-        }
-        ranked.sort_unstable_by(rank);
+        keep_best(&mut ranked, limit, rank);
     }
     let top = ranked
         .into_iter()
@@ -232,22 +296,19 @@ fn fold(mut reader: impl BufRead, plan: &Plan) -> Result<Analysis> {
             signature,
             count: totals.count,
             duration_ms: totals.duration_ms,
-            max_duration_ms: (plan.order == Order::MaxDuration).then_some(totals.detail),
-            attempts: (plan.order == Order::FailureRate).then_some(totals.detail),
+            max_duration_ms: (order == Order::MaxDuration).then_some(totals.detail),
+            attempts: (order == Order::FailureRate).then_some(totals.detail),
         })
         .collect();
-    Ok(Analysis {
-        digest: format!("{:x}", hasher.finalize()),
-        summary: Summary {
-            rows,
-            matched,
-            groups,
-            top,
-            order: plan.order,
-            filter: plan.filter,
-            input_bytes: bytes,
-        },
-    })
+    Ok(input.finish(matched, groups, top, ranking))
+}
+
+#[cfg(test)]
+fn fold(reader: impl BufRead, plan: &Plan) -> Result<Analysis> {
+    let Query::Ci(ranking) = plan.query else {
+        panic!("expected CI fixture")
+    };
+    fold_ci(reader, ranking, plan.limit)
 }
 
 #[cfg(test)]
@@ -326,7 +387,7 @@ mod tests {
             if time.summary.top != count.summary.top {
                 count.summary.top.extend(time.summary.top);
             }
-            count.summary.order = Order::CountAndDuration;
+            count.summary.criteria.order = Order::CountAndDuration;
             assert_eq!(both.summary, count.summary);
             both.summary.top
         };

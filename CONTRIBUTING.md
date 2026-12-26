@@ -2,6 +2,10 @@
 
 [English README](README.md) · [中文说明](README.zh-CN.md) · [中文贡献指南](#参与开发)
 
+## Try a second input schema
+
+Take the [file inventory script](examples/files.mica) and change only its field selectors and threshold. Try it on [test events](examples/ci.jsonl). Compare the output with a streaming count, then explain what survives the wait. For a new operation, show a second use case with a different schema.
+
 ## Find a failure the summary misses
 
 The [eleven-row fixture](examples/rare-failure.jsonl) contains five failures that repeat and one slow failure that occurs once. Imagine your question is *Which failed test consumed the most time?* The default top five omit the answer.
@@ -61,6 +65,8 @@ sh scripts/verify.sh source
 Please submit only material you have the right to share. Unless you explicitly state otherwise, contributions intentionally submitted for inclusion in Mica are governed by Section 5 of the [Apache License 2.0](LICENSE). Avoid posting security-sensitive details publicly.
 
 ## 参与开发
+
+试试只改[清单脚本](examples/files.mica)的字段和门槛，能否用来统计[测试记录](examples/ci.jsonl)。把结果和简单流式计数对照，并说明哪些数据需要跨过等待点。提出新操作时，请举出另一个字段结构不同的使用场景。
 
 先用失败样例或测量说明问题。明确哪些数据必须保留、由谁持有、何时可以释放。优先选能消除非法状态的数据结构。保护现有任务和接口，说明兼容性变化。与最简单的可行方案比较，并写清优化在什么情况下失效。
 

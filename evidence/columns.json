@@ -1,0 +1,221 @@
+{
+  "driver": "examples/columns.py",
+  "platform": [
+    "Darwin",
+    "arm64"
+  ],
+  "python": "3.14.4",
+  "binary_sha256": "f594f52dd556dbb9a1cbe38d8850e4dbec31261fcbd2bfd5bac82d7c4bc58bdb",
+  "inputs": 100,
+  "rows_per_input": 9,
+  "order": [
+    "python",
+    "one",
+    "four"
+  ],
+  "rotation": "Rotate left after each round.",
+  "scope": "Fresh processes from startup to exit. Python -S -B streams to stdout. Mica also creates a database and commits 100 waiting jobs, returning receipts. Read and replay times separate. Setup, client checks and external tools excluded. RSS is per process. No model calls.",
+  "verified": {
+    "version": "0.11.0",
+    "verified": 100,
+    "distinct_answers": 100,
+    "preserved": 37,
+    "new_commits": 63,
+    "duplicate_commits": 0,
+    "summary_bytes": 19900,
+    "answer_bytes": 2500,
+    "receipts_sha256": "41fceed9129bd1c0de083e586014d02c9c0491cb3a1e9c03b61e2084b2e9fe2d",
+    "db_bytes_after_replay": 77824
+  },
+  "runs": {
+    "python": [
+      {
+        "batch": {
+          "wall_ms": 26.391,
+          "cpu_ms": 23.824,
+          "batch_peak_rss_mib": 14.531
+        }
+      },
+      {
+        "batch": {
+          "wall_ms": 26.014,
+          "cpu_ms": 24.334,
+          "batch_peak_rss_mib": 14.625
+        }
+      },
+      {
+        "batch": {
+          "wall_ms": 27.707,
+          "cpu_ms": 25.859,
+          "batch_peak_rss_mib": 14.797
+        }
+      }
+    ],
+    "one": [
+      {
+        "batch": {
+          "wall_ms": 38.972,
+          "cpu_ms": 34.292,
+          "batch_peak_rss_mib": 4.547
+        },
+        "read": {
+          "wall_ms": 6.475,
+          "cpu_ms": 5.563,
+          "peak_rss_mib": 3.859
+        },
+        "commit_37": {
+          "wall_ms": 16.007,
+          "cpu_ms": 13.702,
+          "peak_rss_mib": 3.922
+        },
+        "replay_100": {
+          "wall_ms": 25.363,
+          "cpu_ms": 21.688,
+          "peak_rss_mib": 4.031
+        },
+        "verify_100": {
+          "wall_ms": 6.496,
+          "cpu_ms": 5.598,
+          "peak_rss_mib": 3.922
+        }
+      },
+      {
+        "batch": {
+          "wall_ms": 39.096,
+          "cpu_ms": 35.014,
+          "batch_peak_rss_mib": 4.5
+        },
+        "read": {
+          "wall_ms": 7.429,
+          "cpu_ms": 6.445,
+          "peak_rss_mib": 3.859
+        },
+        "commit_37": {
+          "wall_ms": 16.251,
+          "cpu_ms": 14.055,
+          "peak_rss_mib": 3.938
+        },
+        "replay_100": {
+          "wall_ms": 23.771,
+          "cpu_ms": 19.784,
+          "peak_rss_mib": 4.062
+        },
+        "verify_100": {
+          "wall_ms": 7.016,
+          "cpu_ms": 6.051,
+          "peak_rss_mib": 3.906
+        }
+      },
+      {
+        "batch": {
+          "wall_ms": 38.366,
+          "cpu_ms": 34.875,
+          "batch_peak_rss_mib": 4.484
+        },
+        "read": {
+          "wall_ms": 7.347,
+          "cpu_ms": 6.363,
+          "peak_rss_mib": 3.859
+        },
+        "commit_37": {
+          "wall_ms": 17.274,
+          "cpu_ms": 14.321,
+          "peak_rss_mib": 3.922
+        },
+        "replay_100": {
+          "wall_ms": 24.369,
+          "cpu_ms": 19.355,
+          "peak_rss_mib": 4.031
+        },
+        "verify_100": {
+          "wall_ms": 6.411,
+          "cpu_ms": 5.547,
+          "peak_rss_mib": 3.922
+        }
+      }
+    ],
+    "four": [
+      {
+        "batch": {
+          "wall_ms": 38.678,
+          "cpu_ms": 35.756,
+          "batch_peak_rss_mib": 4.484
+        },
+        "read": {
+          "wall_ms": 8.459,
+          "cpu_ms": 7.388,
+          "peak_rss_mib": 3.859
+        },
+        "commit_37": {
+          "wall_ms": 17.125,
+          "cpu_ms": 14.855,
+          "peak_rss_mib": 3.922
+        },
+        "replay_100": {
+          "wall_ms": 26.721,
+          "cpu_ms": 21.367,
+          "peak_rss_mib": 4.047
+        },
+        "verify_100": {
+          "wall_ms": 7.665,
+          "cpu_ms": 6.647,
+          "peak_rss_mib": 3.906
+        }
+      },
+      {
+        "batch": {
+          "wall_ms": 37.91,
+          "cpu_ms": 34.783,
+          "batch_peak_rss_mib": 4.5
+        },
+        "read": {
+          "wall_ms": 7.208,
+          "cpu_ms": 6.23,
+          "peak_rss_mib": 3.828
+        },
+        "commit_37": {
+          "wall_ms": 16.307,
+          "cpu_ms": 13.85,
+          "peak_rss_mib": 3.906
+        },
+        "replay_100": {
+          "wall_ms": 23.613,
+          "cpu_ms": 19.842,
+          "peak_rss_mib": 4.031
+        },
+        "verify_100": {
+          "wall_ms": 7.068,
+          "cpu_ms": 6.101,
+          "peak_rss_mib": 3.906
+        }
+      },
+      {
+        "batch": {
+          "wall_ms": 46.07,
+          "cpu_ms": 42.166,
+          "batch_peak_rss_mib": 4.5
+        },
+        "read": {
+          "wall_ms": 8.534,
+          "cpu_ms": 7.423,
+          "peak_rss_mib": 3.859
+        },
+        "commit_37": {
+          "wall_ms": 18.67,
+          "cpu_ms": 15.362,
+          "peak_rss_mib": 3.938
+        },
+        "replay_100": {
+          "wall_ms": 26.847,
+          "cpu_ms": 22.758,
+          "peak_rss_mib": 4.047
+        },
+        "verify_100": {
+          "wall_ms": 7.862,
+          "cpu_ms": 6.718,
+          "peak_rss_mib": 3.922
+        }
+      }
+    ]
+  }
+}

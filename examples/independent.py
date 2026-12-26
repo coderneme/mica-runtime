@@ -54,7 +54,11 @@ def call(name, **args):
     return {"name": "mica_" + name, "arguments": args}
 
 
-def verify(args, jobs, summaries, batch, timings):
+def describe_failure(lead):
+    return "{signature} failed {count} times, {duration_ms} ms total".format(**lead)
+
+
+def verify(args, jobs, summaries, batch, timings, describe=describe_failure):
     # Use the actual saved summaries to produce simple deterministic replies.
     reads = [call("show", id=j["id"]) for j in jobs]
     version, initial, timings["read"] = session(args, reads)
@@ -65,7 +69,7 @@ def verify(args, jobs, summaries, batch, timings):
         check(row == dict(**job, request=request, state="waiting", answer=None,
                           expires_at_ms=None, summary=summaries[key]), key)
         lead = row["summary"]["top"][0]
-        answers[key] = "{signature} failed {count} times, {duration_ms} ms total".format(**lead)
+        answers[key] = describe(lead)
         replies.append(call("resolve", id=key, request=request, answer=answers[key]))
     check(len(set(answers.values())) == 100, "answers must all differ")
 
