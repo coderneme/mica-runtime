@@ -47,10 +47,30 @@ def varied_samples(task, original):
     raise ValueError(f"no row changed the reference ranking for {task}")
 
 
-def check(folder, task, source, script, *, vary=False):
+# Append to the original input. Neither the answer nor the proposed script chooses these rows.
+LARGE = [dict(path="demo." + ext, extension=ext, bytes=8193) for ext in ("wasm", "png", "ts")]
+LIMIT_ROWS = {
+    "file-size": LARGE[:1],
+    "file-count": LARGE[:1],
+    "file-paths": [dict(path=p, extension="js", bytes=1024) for p in ("tools.js", "docs.js")],
+    "file-limit": LARGE,
+    "tool-adjust": [dict(tool="lint", stage="adjust", units=-1, duration_ms=0)],
+    "tool-check": [dict(tool="docs", stage="check", units=1, duration_ms=20)],
+    "test-burst": [dict(status="failed", signature="bundle", duration_ms=80)],
+}
+
+
+def evaluation_samples(task, original):
+    yield from varied_samples(task, original)
+    if task in LIMIT_ROWS:
+        extra = (json.dumps(r, separators=(",", ":")).encode() for r in LIMIT_ROWS[task])
+        yield "limit", b"\n".join([original.removesuffix(b"\n"), *extra, b""])
+
+
+def check(folder, task, source, script, *, vary=False, verify=False):
     original = source.read_bytes()
     report = dict(task=task, input=source.name, first_top_difference=None, differences={})
-    inputs = varied_samples if vary else samples
+    inputs = evaluation_samples if verify else varied_samples if vary else samples
     for name, data in inputs(task, original):
         expected = answer(task, data)
         actual = run(folder, script, data)
@@ -89,6 +109,7 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("task", nargs="?", choices=inputs, metavar="TASK", help="ID in examples/tasks.json")
     mode.add_argument("--vary", choices=inputs, metavar="TASK", help="ensure two distinct reference rankings")
+    mode.add_argument("--verify", choices=inputs, metavar="TASK", help="include the public ranking limit cases")
     mode.add_argument("--pairs", action="store_true", help="compare the 30 fixed alternatives")
     args = parser.parse_args()
     if not BIN.is_file():
@@ -101,8 +122,8 @@ def main():
         # One byte beyond the script limit lets Mica reject an oversized answer.
         try:
             script = sys.stdin.buffer.read(4097).decode("utf-8")
-            task = args.vary or args.task
-            report = check(folder, task, inputs[task], script, vary=args.vary is not None)
+            task = args.verify or args.vary or args.task
+            report = check(folder, task, inputs[task], script, vary=bool(args.vary), verify=bool(args.verify))
         except UnicodeDecodeError:
             parser.error("expected a UTF-8 Mica script")
         except subprocess.CalledProcessError:

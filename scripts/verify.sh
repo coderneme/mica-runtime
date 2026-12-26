@@ -95,6 +95,8 @@ if [ "$extended" = false ]; then
         Walkthrough.test_recorded_pair Walkthrough.test_recorded_leaders Walkthrough.test_rare_failure Walkthrough.test_replay_and_diagram
     python3 tests/readme.py Walkthrough.test_script_contrasts
     python3 tests/readme.py Walkthrough.test_check_answer
+    python3 tests/readme.py Walkthrough.test_answer_limits
+    python3 tests/readme.py Walkthrough.test_verify_answer Walkthrough.test_attempts
     python3 tests/readme.py Walkthrough.test_combined_filters
     python3 tests/readme.py Walkthrough.test_short_plans
     python3 tests/readme.py Walkthrough.test_short_queries
@@ -104,6 +106,7 @@ if [ "$extended" = false ]; then
     python3 tests/readme.py Walkthrough.test_top_tools
     python3 tests/readme.py Walkthrough.test_top_tests
     python3 tests/readme.py Walkthrough.test_named_sum
+    python3 tests/readme.py Walkthrough.test_handoff
     python3 tests/readme.py Walkthrough.test_sum_cost
     python3 tests/readme.py Walkthrough.test_filter_cost
     python3 tests/readme.py Walkthrough.test_jq_rankings

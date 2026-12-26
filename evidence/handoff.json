@@ -1,0 +1,637 @@
+{
+  "driver": "examples/handoff.py",
+  "model_calls": 0,
+  "same_summary_on_reverse": [
+    "files",
+    "usage"
+  ],
+  "results": [
+    {
+      "source": "files",
+      "case": "original",
+      "expected": [
+        {
+          "path": "app.js",
+          "bytes": 4096
+        },
+        {
+          "path": "app.css",
+          "bytes": 1024
+        },
+        {
+          "path": "vendor.js",
+          "bytes": 2048
+        },
+        {
+          "path": "app.js.map",
+          "bytes": 8192
+        }
+      ],
+      "python": {
+        "rejected": false,
+        "delivered": 4
+      },
+      "jq_checked": {
+        "rejected": false,
+        "delivered": 4
+      },
+      "jq": {
+        "rejected": false,
+        "delivered": 4
+      },
+      "mica": {
+        "rejected": false,
+        "matched": 4,
+        "groups": 4,
+        "top": [
+          {
+            "key": "app.js.map",
+            "sum": 8192
+          },
+          {
+            "key": "app.js",
+            "sum": 4096
+          },
+          {
+            "key": "vendor.js",
+            "sum": 2048
+          },
+          {
+            "key": "app.css",
+            "sum": 1024
+          }
+        ]
+      }
+    },
+    {
+      "source": "files",
+      "case": "reverse",
+      "expected": [
+        {
+          "path": "app.js.map",
+          "bytes": 8192
+        },
+        {
+          "path": "vendor.js",
+          "bytes": 2048
+        },
+        {
+          "path": "app.css",
+          "bytes": 1024
+        },
+        {
+          "path": "app.js",
+          "bytes": 4096
+        }
+      ],
+      "python": {
+        "rejected": false,
+        "delivered": 4
+      },
+      "jq_checked": {
+        "rejected": false,
+        "delivered": 4
+      },
+      "jq": {
+        "rejected": false,
+        "delivered": 4
+      },
+      "mica": {
+        "rejected": false,
+        "matched": 4,
+        "groups": 4,
+        "top": [
+          {
+            "key": "app.js.map",
+            "sum": 8192
+          },
+          {
+            "key": "app.js",
+            "sum": 4096
+          },
+          {
+            "key": "vendor.js",
+            "sum": 2048
+          },
+          {
+            "key": "app.css",
+            "sum": 1024
+          }
+        ]
+      }
+    },
+    {
+      "source": "files",
+      "case": "repeat",
+      "expected": [
+        {
+          "path": "app.js",
+          "bytes": 4096
+        },
+        {
+          "path": "app.css",
+          "bytes": 1024
+        },
+        {
+          "path": "vendor.js",
+          "bytes": 2048
+        },
+        {
+          "path": "app.js.map",
+          "bytes": 8192
+        },
+        {
+          "path": "app.js",
+          "bytes": 4096
+        }
+      ],
+      "python": {
+        "rejected": false,
+        "delivered": 5
+      },
+      "jq_checked": {
+        "rejected": false,
+        "delivered": 5
+      },
+      "jq": {
+        "rejected": false,
+        "delivered": 5
+      },
+      "mica": {
+        "rejected": false,
+        "matched": 5,
+        "groups": 4,
+        "top": [
+          {
+            "key": "app.js",
+            "sum": 8192
+          },
+          {
+            "key": "app.js.map",
+            "sum": 8192
+          },
+          {
+            "key": "vendor.js",
+            "sum": 2048
+          },
+          {
+            "key": "app.css",
+            "sum": 1024
+          }
+        ]
+      }
+    },
+    {
+      "source": "files",
+      "case": "empty",
+      "expected": [],
+      "python": {
+        "rejected": false,
+        "delivered": 0
+      },
+      "jq_checked": {
+        "rejected": false,
+        "delivered": 0
+      },
+      "jq": {
+        "rejected": false,
+        "delivered": 0
+      },
+      "mica": {
+        "rejected": false,
+        "matched": 0,
+        "groups": 0,
+        "top": []
+      }
+    },
+    {
+      "source": "files",
+      "case": "edge",
+      "expected": [
+        {
+          "path": "a, b",
+          "bytes": 1024
+        }
+      ],
+      "python": {
+        "rejected": false,
+        "delivered": 1
+      },
+      "jq_checked": {
+        "rejected": false,
+        "delivered": 1
+      },
+      "jq": {
+        "rejected": false,
+        "delivered": 1
+      },
+      "mica": {
+        "rejected": false,
+        "matched": 1,
+        "groups": 1,
+        "top": [
+          {
+            "key": "a, b",
+            "sum": 1024
+          }
+        ]
+      }
+    },
+    {
+      "source": "files",
+      "case": "missing",
+      "expected": null,
+      "python": {
+        "rejected": true,
+        "delivered": 0,
+        "discarded_lines": 1
+      },
+      "jq_checked": {
+        "rejected": true,
+        "delivered": 0,
+        "discarded_lines": 1
+      },
+      "mica": {
+        "rejected": true,
+        "discarded_lines": 0
+      }
+    },
+    {
+      "source": "files",
+      "case": "text",
+      "expected": null,
+      "python": {
+        "rejected": true,
+        "delivered": 0,
+        "discarded_lines": 1
+      },
+      "jq_checked": {
+        "rejected": true,
+        "delivered": 0,
+        "discarded_lines": 1
+      },
+      "mica": {
+        "rejected": true,
+        "discarded_lines": 0
+      }
+    },
+    {
+      "source": "files",
+      "case": "fraction",
+      "expected": null,
+      "python": {
+        "rejected": true,
+        "delivered": 0,
+        "discarded_lines": 1
+      },
+      "jq_checked": {
+        "rejected": true,
+        "delivered": 0,
+        "discarded_lines": 1
+      },
+      "mica": {
+        "rejected": true,
+        "discarded_lines": 0
+      }
+    },
+    {
+      "source": "files",
+      "case": "boolean",
+      "expected": null,
+      "python": {
+        "rejected": true,
+        "delivered": 0,
+        "discarded_lines": 1
+      },
+      "jq_checked": {
+        "rejected": true,
+        "delivered": 0,
+        "discarded_lines": 1
+      },
+      "mica": {
+        "rejected": true,
+        "discarded_lines": 0
+      }
+    },
+    {
+      "source": "usage",
+      "case": "original",
+      "expected": [
+        {
+          "tool": "build",
+          "duration_ms": 130
+        },
+        {
+          "tool": "lint",
+          "duration_ms": 90
+        },
+        {
+          "tool": "build",
+          "duration_ms": 70
+        },
+        {
+          "tool": "test",
+          "duration_ms": 62
+        },
+        {
+          "tool": "format, lint",
+          "duration_ms": 90
+        }
+      ],
+      "python": {
+        "rejected": false,
+        "delivered": 5
+      },
+      "jq_checked": {
+        "rejected": false,
+        "delivered": 5
+      },
+      "jq": {
+        "rejected": false,
+        "delivered": 5
+      },
+      "mica": {
+        "rejected": false,
+        "matched": 5,
+        "groups": 4,
+        "top": [
+          {
+            "key": "build",
+            "sum": 200
+          },
+          {
+            "key": "format, lint",
+            "sum": 90
+          },
+          {
+            "key": "lint",
+            "sum": 90
+          },
+          {
+            "key": "test",
+            "sum": 62
+          }
+        ]
+      }
+    },
+    {
+      "source": "usage",
+      "case": "reverse",
+      "expected": [
+        {
+          "tool": "format, lint",
+          "duration_ms": 90
+        },
+        {
+          "tool": "test",
+          "duration_ms": 62
+        },
+        {
+          "tool": "build",
+          "duration_ms": 70
+        },
+        {
+          "tool": "lint",
+          "duration_ms": 90
+        },
+        {
+          "tool": "build",
+          "duration_ms": 130
+        }
+      ],
+      "python": {
+        "rejected": false,
+        "delivered": 5
+      },
+      "jq_checked": {
+        "rejected": false,
+        "delivered": 5
+      },
+      "jq": {
+        "rejected": false,
+        "delivered": 5
+      },
+      "mica": {
+        "rejected": false,
+        "matched": 5,
+        "groups": 4,
+        "top": [
+          {
+            "key": "build",
+            "sum": 200
+          },
+          {
+            "key": "format, lint",
+            "sum": 90
+          },
+          {
+            "key": "lint",
+            "sum": 90
+          },
+          {
+            "key": "test",
+            "sum": 62
+          }
+        ]
+      }
+    },
+    {
+      "source": "usage",
+      "case": "repeat",
+      "expected": [
+        {
+          "tool": "build",
+          "duration_ms": 130
+        },
+        {
+          "tool": "lint",
+          "duration_ms": 90
+        },
+        {
+          "tool": "build",
+          "duration_ms": 70
+        },
+        {
+          "tool": "test",
+          "duration_ms": 62
+        },
+        {
+          "tool": "format, lint",
+          "duration_ms": 90
+        },
+        {
+          "tool": "build",
+          "duration_ms": 130
+        }
+      ],
+      "python": {
+        "rejected": false,
+        "delivered": 6
+      },
+      "jq_checked": {
+        "rejected": false,
+        "delivered": 6
+      },
+      "jq": {
+        "rejected": false,
+        "delivered": 6
+      },
+      "mica": {
+        "rejected": false,
+        "matched": 6,
+        "groups": 4,
+        "top": [
+          {
+            "key": "build",
+            "sum": 330
+          },
+          {
+            "key": "format, lint",
+            "sum": 90
+          },
+          {
+            "key": "lint",
+            "sum": 90
+          },
+          {
+            "key": "test",
+            "sum": 62
+          }
+        ]
+      }
+    },
+    {
+      "source": "usage",
+      "case": "empty",
+      "expected": [],
+      "python": {
+        "rejected": false,
+        "delivered": 0
+      },
+      "jq_checked": {
+        "rejected": false,
+        "delivered": 0
+      },
+      "jq": {
+        "rejected": false,
+        "delivered": 0
+      },
+      "mica": {
+        "rejected": false,
+        "matched": 0,
+        "groups": 0,
+        "top": []
+      }
+    },
+    {
+      "source": "usage",
+      "case": "edge",
+      "expected": [
+        {
+          "tool": "a, b",
+          "duration_ms": 50
+        }
+      ],
+      "python": {
+        "rejected": false,
+        "delivered": 1
+      },
+      "jq_checked": {
+        "rejected": false,
+        "delivered": 1
+      },
+      "jq": {
+        "rejected": false,
+        "delivered": 1
+      },
+      "mica": {
+        "rejected": false,
+        "matched": 1,
+        "groups": 1,
+        "top": [
+          {
+            "key": "a, b",
+            "sum": 50
+          }
+        ]
+      }
+    },
+    {
+      "source": "usage",
+      "case": "missing",
+      "expected": null,
+      "python": {
+        "rejected": true,
+        "delivered": 0,
+        "discarded_lines": 1
+      },
+      "jq_checked": {
+        "rejected": true,
+        "delivered": 0,
+        "discarded_lines": 1
+      },
+      "mica": {
+        "rejected": true,
+        "discarded_lines": 0
+      }
+    },
+    {
+      "source": "usage",
+      "case": "text",
+      "expected": null,
+      "python": {
+        "rejected": true,
+        "delivered": 0,
+        "discarded_lines": 1
+      },
+      "jq_checked": {
+        "rejected": true,
+        "delivered": 0,
+        "discarded_lines": 1
+      },
+      "mica": {
+        "rejected": true,
+        "discarded_lines": 0
+      }
+    },
+    {
+      "source": "usage",
+      "case": "fraction",
+      "expected": null,
+      "python": {
+        "rejected": true,
+        "delivered": 0,
+        "discarded_lines": 1
+      },
+      "jq_checked": {
+        "rejected": true,
+        "delivered": 0,
+        "discarded_lines": 1
+      },
+      "mica": {
+        "rejected": true,
+        "discarded_lines": 0
+      }
+    },
+    {
+      "source": "usage",
+      "case": "boolean",
+      "expected": null,
+      "python": {
+        "rejected": true,
+        "delivered": 0,
+        "discarded_lines": 1
+      },
+      "jq_checked": {
+        "rejected": true,
+        "delivered": 0,
+        "discarded_lines": 1
+      },
+      "mica": {
+        "rejected": true,
+        "discarded_lines": 0
+      }
+    }
+  ],
+  "jq_version": "jq-1.7.1"
+}

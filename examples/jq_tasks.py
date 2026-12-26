@@ -1,10 +1,11 @@
-"""Run the 30 fixed jq answers on the same valid JSONL inputs as check_answer.py --vary."""
+"""Run the 30 fixed jq answers on the public --vary or --verify inputs."""
+import argparse
 from hashlib import sha256
 import json
 import shutil
 import subprocess as sp
 
-from check_answer import varied_samples
+from check_answer import evaluation_samples, varied_samples
 from peak_batch import HERE
 from tasks import answer, task_inputs
 
@@ -53,7 +54,8 @@ QUERIES = {
 }
 
 
-def report():
+def report(*, verify=False):
+    samples = evaluation_samples if verify else varied_samples
     jq = shutil.which("jq")
     if not jq:
         raise SystemExit("This optional comparison needs jq on PATH.")
@@ -62,7 +64,7 @@ def report():
     for task, source in task_inputs():
         code = QUERIES[task]
         record = dict(id=task, input=source.name, query=code, top={})
-        for label, data in varied_samples(task, source.read_bytes()):
+        for label, data in samples(task, source.read_bytes()):
             actual = json.loads(sp.check_output([jq, "-nc", code], input=data))
             if actual != answer(task, data)["top"]:
                 raise ValueError(f"{task} ({label}) differs from Python")
@@ -76,4 +78,6 @@ def report():
 
 
 if __name__ == "__main__":
-    print(json.dumps(report(), indent=2))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--verify", action="store_true", help="also check the seven ranking limit cases")
+    print(json.dumps(report(verify=parser.parse_args().verify), indent=2))

@@ -128,6 +128,29 @@ return report(run, tools)'
 
 **已经在用 jq？** 这份输入的排名只占 85 字节。[再加 19 字节能知道什么](#前五名相同却多了一组)？
 
+### 下游需要逐行清单时
+
+构建工具只需要至少 1,024 字节的文件路径和大小，按原始顺序处理，重复项也要保留。对这份已知字段类型的输入，可以直接用 jq 或[逐行 Python 脚本](examples/project_rows.py)。
+
+```sh
+jq -c 'select(.bytes >= 1024) | {path,bytes}' < examples/files.jsonl
+python3 -S -B examples/project_rows.py files < examples/files.jsonl
+```
+
+两者都交付四行，第一行是 `{"path":"app.js","bytes":4096}`。把输入倒序，第一行变为 `app.js.map`。按路径分组求和时，两个方向的 Mica 摘要逐字节相同。再追加原始首行，接收方需要五行，摘要仍只有四组。
+
+第二个例子保留耗时至少 50 毫秒的工具事件，只交付工具名和耗时。`build` 的 130 和 70 毫秒是两次调用，下游需要分别接收。**需要保留逐行明细时，优先直接用 jq 或 Python。** Mica 0.21.0 的聚合结果无法还原顺序和每次取值。
+
+```sh
+python3 -S -B examples/project_rows.py usage < examples/usage.jsonl
+python3 examples/handoff.py
+python3 examples/handoff.py --jq
+```
+
+[本地接收方](examples/handoff.py)等命令成功并核对所有字段后才接收结果。最后一条命令加上本地 jq 对照。[18 组小样例](evidence/handoff.json)包括 10 组有效输入与 8 组字段错误。短 jq 命令只用于有效输入。带类型检查的 jq 和 Python 在第二行遇到错误前都已输出一行。接收方丢弃这部分输出，下游收到零行。合法的空结果则成功交付零行。
+
+这些样例在内存中暂存完整输出，仅使用小整数。大输入的暂存成本、超出精确表示范围的数值和真实工具效果仍未测量。
+
 ### 核对自己写的脚本
 
 **先自己试一题。** 这份[练习](examples/question.py)会打印 30 道题用到的简写语法、一道英文题和原始 JSONL。只需要 Python 3.10 及以上版本。程序不加载参考答案，也不运行 Mica。
@@ -168,6 +191,35 @@ MICA
 检查器从 [six.jsonl](examples/six.jsonl) 取出一条 `cart` 被跳过的记录，追加到原始输入。预期结果为 `[{"key":"cart","count":1}]`，实际得到 `[]`。把 `card` 改成 `cart` 即可通过。
 
 **30 题中有 11 题**在所有默认输入上的预期列表都相同。只有这些题会触发补充检查。`--vary` 按题目顺序遍历同类样例，选取第一条能改变 Python 答案的记录。选取过程与提交的脚本无关。现在每题至少有两种不同的预期列表。仍有可能碰巧答对。例如 `file-exact` 新增的 `vendor.js` 扩展名也是 js，漏掉扩展名筛选依然能通过。
+
+### 返回四项的脚本能通过前三名的题吗？
+
+能。文件大小题的原始清单里，达到 1,024 字节的文件只有三种扩展名。把最后一个参数从 3 改成 4，原来的 `--vary` 检查仍然通过。用 `--verify` 会追加一个 8,193 字节的 `demo.wasm`，脚本多返回一项，退出码为 1。
+
+```sh
+python3 examples/check_answer.py --verify file-size <<'MICA'
+jsonl.at_least(.bytes, 1024)
+jsonl.sum_by(.extension, .bytes, 4)
+MICA
+```
+
+把 4 改回 3 即可通过。检查器按题目要求的键、数值和顺序判定，允许不同写法。原始 30 题和 `--vary` 的 91 组输入保持不变。`--verify` 另加 7 组，合计 98 组。每道题只计一次成绩。
+
+在 20 道明确要求排名的题上，逐一把上限加 1。原始输入能区分 9 道，扩充输入再区分 2 道，新增输入又区分 7 道。`test-time` 和 `test-count` 的合法状态只有三种，取前三和前四等价。这个约束只适用于这些练习。其他 JSONL 可以有更多状态。
+
+```sh
+python3 examples/answer_limits.py
+python3 examples/jq_tasks.py --verify
+python3 examples/attempts.py
+```
+
+第一条[核对上限](examples/answer_limits.py)，记录[逐题题面与输入的 SHA-256、反例和差异](evidence/answer-limits.json)。第二条需要本地 jq，固定的 jq 1.7.1 查询和 Mica 参考解在 98 组输入上都与独立 Python 答案一致。第三条只用[合成记录](examples/attempts.py)演示记账，模型调用次数为零。
+
+**怎样读成绩。** 题面只展示原始输入。其他输入也已公开，只用于核对。真正的留出评测需要独立编写、未参与设计的新题，另行报告。公开练习无法证明模型在新任务上的表现。
+
+- 每题从空白会话开始。固定模型版本、采样设置、系统指令、工具权限、题目和原始输入。逐语言记录必要的说明和示例，计入输入消耗。
+- 首次脚本在该题全部输入上正确才算通过。无回答、无效脚本和错误结果均计为首次失败。每题至多修正一次，只提供首个错误类别，保留首次结果。检查器自身失败时暂停评分。
+- 从收到问题计时到结果核对完毕。累计首次和修正的输入、输出 Token、时间和费用。失败消耗已包含在总数中。每个正确结果的费用等于全部费用除以最终答对的题数。缺失数据或分母为零时相应指标为 `null`。
 
 ### 用 jq 对照同一组 30 题
 

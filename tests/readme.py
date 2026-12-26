@@ -461,6 +461,48 @@ class Walkthrough(unittest.TestCase):
             for doc in docs:
                 self.assertIn(f"{peak:.3f} MiB", doc)
 
+    def test_handoff(self):
+        from handoff import receive, report
+
+        with tempfile.TemporaryDirectory() as tmp:
+            actual = report(Path(tmp))
+        saved = json.loads(read("evidence/handoff.json"))
+        self.assertEqual(saved.pop("jq_version"), "jq-1.7.1")
+        self.assertEqual(len(saved["results"]), 18)
+        for row in saved["results"]:
+            accepted = row["expected"] is not None
+            self.assertEqual(row.pop("jq_checked"), row["python"])
+            if accepted:
+                self.assertEqual(row.pop("jq"), row["python"])
+            else:
+                self.assertEqual(row["python"], dict(rejected=True, delivered=0, discarded_lines=1))
+                self.assertEqual(row["mica"], dict(rejected=True, discarded_lines=0))
+        self.assertEqual(actual, saved)
+        for kind in ("files", "usage"):
+            cases = {r["case"]: r for r in saved["results"] if r["source"] == kind}
+            original = cases["original"]
+            self.assertNotEqual(original["expected"], cases["reverse"]["expected"])
+            self.assertEqual(original["mica"], cases["reverse"]["mica"])
+            self.assertEqual(original["mica"]["groups"], cases["repeat"]["mica"]["groups"])
+            self.assertEqual(cases["repeat"]["python"]["delivered"], original["python"]["delivered"]+1)
+        self.assertEqual(cases["original"]["mica"]["groups"], 4)
+        self.assertEqual(cases["original"]["python"]["delivered"], 5)
+
+        for name in DOCUMENTS[:2]:
+            doc = read(name)
+            self.assertIn("python3 examples/handoff.py --jq", doc)
+            self.assertIn("jq -c 'select(.bytes >= 1024) | {path,bytes}' < examples/files.jsonl", doc)
+            self.assertIn('{"path":"app.js","bytes":4096}', doc)
+        want = [dict(path="a", bytes=1024)]
+        ok = sp.CompletedProcess([], 0, b'{"bytes": 1024, "path":"a"}\n')
+        self.assertEqual(receive(ok, want)["delivered"], 1)
+        for raw in (b'', ok.stdout * 2, b'{"bytes":1024.0,"path":"a"}\n',
+                    b'{"path":"a","bytes":1024,"extra":"x"}\n'):
+            with self.assertRaises(ValueError):
+                receive(sp.CompletedProcess([], 0, raw), want)
+        with self.assertRaises(ValueError):
+            receive(sp.CompletedProcess([], 1, b"", b"unrelated error"), None, diagnostic=b"bad fields")
+
     def test_named_sum(self):
         from named_sum import report
 
@@ -818,6 +860,83 @@ return report(run, totals)"""
                 self.assertEqual({k: result[k] for k in expected}, expected, task)
                 added += 1
         self.assertEqual(added, 20)
+
+    def test_answer_limits(self):
+        from collections import Counter
+        from answer_limits import report
+        from check_answer import LIMIT_ROWS
+
+        with tempfile.TemporaryDirectory() as tmp:
+            data = report(Path(tmp))
+        self.assertEqual(data, json.loads(read("evidence/answer-limits.json")))
+        self.assertEqual((data["model_calls"], data["tasks"], data["inputs"]), (0, 30, 98))
+        for name in DOCUMENTS[:2]:
+            doc = read(name)
+            for command in ("check_answer.py --verify file-size", "answer_limits.py",
+                            "jq_tasks.py --verify", "attempts.py"):
+                self.assertIn("python3 examples/" + command, doc)
+        rows = [r for r in data["results"] if "k" in r]
+        self.assertEqual(Counter(r["first_difference"] for r in rows),
+                         {"original": 9, "extended": 2, "limit": 7, None: 2})
+        self.assertEqual({r["id"] for r in rows if not r["first_difference"]},
+                         {"test-time", "test-count"})
+        for r in rows:
+            if r["first_difference"] is None:
+                self.assertEqual(r["k"], 3)
+            if r["id"] in LIMIT_ROWS:
+                self.assertEqual(r["added"], LIMIT_ROWS[r["id"]])
+                top = r["top"]
+                self.assertEqual(top["actual"][:-1], top["expected"])
+                self.assertEqual(len(top["expected"]), r["k"])
+
+    def test_verify_answer(self):
+        from short_queries import query
+
+        checker = [sys.executable, ROOT / "examples/check_answer.py"]
+
+        def grade(mode, task, source, status):
+            result = sp.run([*checker, mode, task], input=source.encode(), capture_output=True)
+            self.assertEqual(result.returncode, status, result.stderr)
+            return json.loads(result.stdout)
+
+        src = query("file-size")
+        four = src.replace(".bytes, 3)", ".bytes, 4)")
+        self.assertIsNone(grade("--vary", "file-size", four, 0)["first_top_difference"])
+        diff = grade("--verify", "file-size", four, 1)
+        self.assertEqual(diff["first_top_difference"], "limit")
+        self.assertEqual(diff["added_rows"][0]["path"], "demo.wasm")
+        full = grade("--verify", "file-size", read("examples/size.mica"), 0)
+        self.assertFalse(any(full["differences"].values()))
+        for task in ("test-time", "test-count"):
+            grade("--verify", task, query(task).replace(", 3)", ", 4)"), 0)
+
+    def test_attempts(self):
+        from attempts import score, synthetic
+
+        records = synthetic()
+        sample = score(records)
+        self.assertEqual((sample["first_correct"], sample["final_correct"]), (25, 26))
+        self.assertEqual((sample["tasks"], sample["corrections"], sample["failed_attempts"]), (30, 2, 6))
+        self.assertEqual((sample["first_accuracy"], sample["final_accuracy"]), (25/30, 26/30))
+        self.assertEqual(sample["repairs"]["output_tokens"], 7)
+        self.assertEqual(sample["failed_usage"]["input_tokens"], 63)
+        self.assertEqual(sample["total"], dict(input_tokens=325, output_tokens=None,
+                                               wall_ms=226, cost_microusd=None))
+        self.assertIsNone(sample["cost_per_correct_microusd"])
+        records["test-tie"][0].update(output_tokens=0, cost_microusd=1)
+        complete = score(records)
+        self.assertEqual(complete["total"]["output_tokens"], 94)
+        self.assertEqual(complete["cost_per_correct_microusd"], (29*8 + 1 + 19)/26)
+        none = {task: [dict(outcome="no_answer", cost_microusd=1)] for task in records}
+        self.assertIsNone(score(none)["cost_per_correct_microusd"])
+        for bad in ([], [dict(outcome="pass")]*2, [dict(outcome="invalid")]*3,
+                    [dict(outcome="pass", wall_ms=-1)], [dict(outcome="pass", output_tokens=True)],
+                    [dict(outcome="tool_error")]):
+            with self.assertRaises(ValueError):
+                score({**records, "file-size": bad})
+        records.pop("file-size")
+        with self.assertRaises(ValueError):
+            score(records)
 
     def test_check_answer(self):
         from contrasts import alternative

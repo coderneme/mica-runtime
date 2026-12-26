@@ -128,6 +128,29 @@ Run `python3 examples/filters.py` to [compare both orders with Python](examples/
 
 **Already using jq?** Its ranking takes 85 bytes on this input. [See what 19 more bytes tell you](#when-five-names-hide-a-sixth).
 
+### When the next step needs individual rows
+
+A build tool wants just the paths and sizes of files of at least 1,024 bytes, in order, including repeats. For the supplied well-typed input, use jq or the [streaming Python script](examples/project_rows.py).
+
+```sh
+jq -c 'select(.bytes >= 1024) | {path,bytes}' < examples/files.jsonl
+python3 -S -B examples/project_rows.py files < examples/files.jsonl
+```
+
+Both deliver four rows starting with `{"path":"app.js","bytes":4096}`. Reverse the input and the first path becomes `app.js.map`. Mica's sum by path gives byte-identical summaries in both directions. Append the original first row again and the receiver needs five rows while the summary still has four groups.
+
+A second receiver needs each tool event lasting at least 50 ms, with just the tool name and duration. The 130 and 70 ms entries for `build` represent two separate calls. **Use jq or Python when individual rows matter.** A Mica 0.21.0 aggregate loses ordering and individual amounts.
+
+```sh
+python3 -S -B examples/project_rows.py usage < examples/usage.jsonl
+python3 examples/handoff.py
+python3 examples/handoff.py --jq
+```
+
+The [local receiver](examples/handoff.py) waits for a successful exit and checks every field before accepting the result. The last command includes the local jq comparison. The [18 small examples](evidence/handoff.json) cover 10 valid inputs and 8 field errors. Only valid inputs use the short jq command. Both type-checking jq and Python wrote one line before detecting an error on row two. The receiver discarded that prefix, so zero lines reached the next step. A valid empty result delivers zero lines successfully.
+
+The examples buffer the entire output in memory and use small integers. Costs for large outputs, numbers outside the exact representation range and real tool effects remain unmeasured.
+
 ### Check your own answer
 
 **Try a question before looking at the answer.** This [exercise](examples/question.py) prints the syntax needed for the 30 exercises, one question and its original JSONL. It needs only Python 3.10+ and loads neither the answer key nor a Mica binary.
@@ -168,6 +191,35 @@ MICA
 The checker appends one skipped `cart` row from [six.jsonl](examples/six.jsonl) to the original input. It expects `[{"key":"cart","count":1}]` and gets `[]`. Replace `card` with `cart` to pass.
 
 **11 of 30 questions** had the same expected list on every default input. Only for those questions, `--vary` tries existing rows from the same family in question order and keeps the first one that changes the Python answer. The submitted script has no say in the choice. Each question now has at least two distinct expected lists. A script can still pass by accident. In `file-exact`, even the added `vendor.js` row has the js extension, so dropping the extension check still works.
+
+### Can a top-four script pass a top-three question?
+
+Yes. In the original file inventory, only three extensions reach 1,024 bytes. Changing 3 to 4 still passes the historical `--vary` check. With `--verify`, one extra 8,193-byte file named `demo.wasm` exposes the fourth entry. The following example exits with code 1.
+
+```sh
+python3 examples/check_answer.py --verify file-size <<'MICA'
+jsonl.at_least(.bytes, 1024)
+jsonl.sum_by(.extension, .bytes, 4)
+MICA
+```
+
+Change 4 back to 3 to pass. Equivalent scripts earn the same result. Only keys, values and their order decide the grade. The original 30 questions and 91 inputs under `--vary` stay fixed. The seven extra cases bring `--verify` to 98 inputs. Each question still earns one score.
+
+We raised the limit by one on each of the 20 questions that request a ranking. The original input distinguished 9 changes, extensions caught 2 more, and the new inputs caught 7. For `test-time` and `test-count`, top three and top four are equivalent given the three allowed statuses. Other JSONL datasets can have more statuses.
+
+```sh
+python3 examples/answer_limits.py
+python3 examples/jq_tasks.py --verify
+python3 examples/attempts.py
+```
+
+The first command [checks the limits](examples/answer_limits.py) and records [handout and input hashes, added rows and differences](evidence/answer-limits.json). The second needs local jq. Fixed queries using jq 1.7.1 and the Mica reference scripts matched the Python answers on all 98 inputs. The third command demonstrates [accounting with synthetic records](examples/attempts.py). It makes zero model calls.
+
+**How to read a score.** Only the original input appears in the handout. The other fixtures are public checks. An independent holdout needs separately written questions excluded from development and reported separately. Practice results cannot establish performance on unseen work.
+
+- Start a fresh session per question. Fix model version, sampling, system instructions, tool access, question and original input. Record any language-specific guidance and examples as part of the input cost.
+- The first script must pass every input for that question. No answer, invalid scripts and wrong results all count as first-attempt failures. Allow at most one correction, sharing only the first error category. Keep the initial score. Suspend scoring on a checker failure.
+- Measure from receiving the question through checking the answer. Sum input and output tokens, elapsed time and cost across both attempts. Failed attempts are already in the total. Divide all costs by the final number of correct answers. Missing telemetry or a zero denominator leaves the corresponding metric `null`.
 
 ### Compare the same 30 questions with jq
 
