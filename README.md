@@ -8,7 +8,7 @@
 
 What happens if the agent loses its connection after reply **37** and retries **all 100**? Mica keeps the first 37 answers and commits the remaining 63. You can run that experiment on your own machine.
 
-**v0.7.1** · Experimental · Local CLI and MCP over stdio · No API key required
+**v0.7.2** · Experimental · Local CLI and MCP over stdio · No API key required
 
 ## Quickstart
 
@@ -217,6 +217,22 @@ In the v0.3.1 [regression test](src/protocol.rs), three clients stop in the midd
 
 ## Benchmarks
 
+**v0.7.2 · How many times should a scan copy the same test name?** The [scanner](src/stream.rs) borrows unescaped names from the current line and copies one only when it creates a group. It still validates every row. After the scan it selects the top groups and sorts just those, breaking ties by name.
+
+| 512 rows per input | Matched | Groups | Owned name strings (inferred) · v0.7.1 → v0.7.2 | Median per scan |
+| --- | ---: | ---: | ---: | ---: |
+| One repeated name | 512 | 1 | 512 → 1 | 131.36 → 126.18 µs |
+| All filtered out | 0 | 0 | 512 → 0 | 129.81 → 118.51 µs |
+| All distinct | 512 | 512 | 512 → 512 | 164.78 → 157.01 µs |
+| One name, escaped every time | 512 | 1 | 512 → 512 | 145.17 → 149.34 µs |
+| One failure in eight | 64 | 4 | 512 → 4 | 129.81 → 121.08 µs |
+
+[Four paired runs](evidence/scan-cost.json) alternated builds on macOS arm64 using the default script. Both versions produced identical input digests and complete reports. Each median covers 16 averages of four in-memory scans, excluding startup, file I/O and SQLite. **Escaped names took about 3% longer** and still needed decoding on every line.
+
+The [test](src/stream/scan_cost.rs) counts names owned at parse time in a separate pass. Each fixture either borrows every name or owns every name. Borrowed names require one additional copy per group. Owned names move into the table directly. These inferred counts cover name strings only. Allocator calls and peak memory require separate measurements.
+
+Run `cargo test --release --offline --locked --bin mica -- --exact --test-threads=1 --nocapture stream::scan_cost::signatures` to measure this build. For the baseline, copy `src/stream/scan_cost.rs` to the same path in a scratch checkout of `9f88c19`. Append `#[cfg(test)]` and `mod scan_cost;` on separate lines to `src/stream.rs`, then run the same command.
+
 **v0.7.1 · Recover 100 jobs without holding a page of parsed records.** The [reader](src/store.rs) now encodes each job directly into the outgoing page and uses the buffer length to enforce the 24 KiB array limit. It can release the parsed job immediately. If an item would overflow the page, the reader removes it along with its comma and resumes from the last delivered ID on the next call.
 
 | Summary bytes per job | Pages | Peak RSS · v0.7.0 → v0.7.1 | Elapsed · v0.7.0 → v0.7.1 |
@@ -308,7 +324,7 @@ sh scripts/verify.sh source
 
 For extended measurement reports, the local runner takes `--extended source NEW_REPORT_DIR`. The [strict Linux runner](scripts/cloud.sh) takes `--extended NEW_REPORT_DIR source`. Both require the explicit flag before a report directory. The Linux runner requires Unix socket support, records the host and checksums, and [checks the measurements](scripts/summarize.py) against the executable. A daily pass provides no evidence for these trials.
 
-| Platform | Evidence available for v0.7.1 |
+| Platform | Evidence available for v0.7.2 |
 | --- | --- |
 | macOS arm64 · Rust 1.92 | Daily CLI, stdio and clean restart verified. Extended checks have not been repeated for this version. |
 | Linux x86_64 · musl | Native Linux and cloud verification are pending. |
@@ -391,7 +407,7 @@ To preview reclamation, run `mica_demo prune-input ci.jsonl` after every job usi
 
 [Inspect the storage code](src/storage.rs) · [Run the failure tests](tests/storage.py) · [Replay a full database](scripts/storage_trial.py)
 
-**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with v0.7.1 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.7.1 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
+**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with v0.7.2 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.7.2 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
 
 ## Roadmap
 

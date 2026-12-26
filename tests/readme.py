@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+from statistics import median
 import subprocess as sp
 import sys
 import tempfile
@@ -47,6 +48,7 @@ class Walkthrough(unittest.TestCase):
         self.assertEqual((rates["jobs_verified"], rates["different_order_from_failure_count"],
                           rates["without_failures"]), (100, 9, 16))
         recovery = json.loads(read("evidence/recovery.json"))
+        signatures = json.loads(read("evidence/scan-cost.json"))
         pages = json.loads(read("evidence/page-cost.json"))
         retention = json.loads(read("evidence/retention.json"))
         replay = json.loads(read("evidence/settle.json"))["versions"]
@@ -60,6 +62,22 @@ class Walkthrough(unittest.TestCase):
             self.assertIn(f'{rates["batch_peak_rss_mib"]:.3f} MiB', doc)
             self.assertIn("ci.by_failure_rate(rows, 2)", doc)
             self.assertIn("ci.at_least_ms(failed, 80)", doc)
+            for shape in signatures["shapes"].values():
+                summary = shape["summary"]
+                self.assertEqual(summary["rows"], 512)
+                old, new = (shape["versions"][v] for v in ("0.7.1", "0.7.2"))
+                for sample in (old, new):
+                    times = [t for trial in sample["ns_per_scan"] for t in trial]
+                    self.assertEqual(len(times), 16)
+                    self.assertEqual(median(times), sample["median_ns_per_scan"])
+                    self.assertEqual(sample["owned_names"],
+                                     sample["owned_at_parse"] + sample["inferred_key_copies"])
+                row = (f'| {summary["matched"]} | {summary["groups"]} | '
+                       f'{old["owned_names"]} → {new["owned_names"]} | '
+                       f'{old["median_ns_per_scan"]/1000:.2f} → '
+                       f'{new["median_ns_per_scan"]/1000:.2f} µs |')
+                self.assertIn(row, doc)
+            self.assertIn(signatures["command"], doc)
             for shape in ("short", "long"):
                 sample = pages[shape]
                 lengths = sample["page_lengths"]

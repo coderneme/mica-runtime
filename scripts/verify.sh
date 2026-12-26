@@ -43,7 +43,7 @@ case "$mode" in
             stream::tests::ranks_and_filters stream::tests::bounds \
             stream::tests::longest_run_is_not_the_total stream::tests::peak_ties_and_limits \
             stream::tests::failure_rates stream::tests::close_rates \
-            stream::tests::duration_filter_precedes_grouping \
+            stream::tests::duration_filter_precedes_grouping stream::tests::signature_storage \
             store::tests::replay_does_not_touch_other_jobs
     fi
     python3 scripts/notices.py | cmp - THIRD_PARTY_NOTICES.txt

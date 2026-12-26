@@ -1,0 +1,284 @@
+{
+  "platform": "Darwin arm64",
+  "rustc": "rustc 1.92.0 (ded5c06cf 2025-12-08)",
+  "baseline": "9f88c19df88fc7a87901b0477cc233152e6b5ec2",
+  "driver": "src/stream/scan_cost.rs",
+  "command": "cargo test --release --offline --locked --bin mica -- --exact --test-threads=1 --nocapture stream::scan_cost::signatures",
+  "build": "Copy the driver to the same path in the baseline. Append a newline, #[cfg(test)] and mod scan_cost; on separate lines to its src/stream.rs.",
+  "test_binary_sha256": {
+    "0.7.1": "9856afd88c36424650a60d71a65c2b7a2af6f29215c25b291edbc51b4ea5833a",
+    "0.7.2": "2e9e214739ede2d175e572bf1d4c8cd27ed53ec3f9e348634e5850bce02fd63d"
+  },
+  "order": [
+    [
+      "0.7.1",
+      "0.7.2"
+    ],
+    [
+      "0.7.2",
+      "0.7.1"
+    ],
+    [
+      "0.7.1",
+      "0.7.2"
+    ],
+    [
+      "0.7.2",
+      "0.7.1"
+    ]
+  ],
+  "timing": "One preliminary run of the test per build excluded from the sample, then four pairs in alternating order. For each shape, verify one scan, then time four sets of four in-memory scans. Pool 16 set averages per version for the median. File I/O, SQLite, CLI startup and fixture parsing for ownership counts are excluded.",
+  "ownership": "Each fixture has 512 names, all borrowed or all owned on decode. Count owned names in a separate parse. For borrowed input the default plan adds one owned key per group. Owned names move into the table on first insertion. The sum is inferred, not a count of allocation calls or a measure of peak memory.",
+  "verified": "Raw input digests and complete summaries matched across builds and repetitions. The summary is stored once per shape.",
+  "shapes": {
+    "repeated": {
+      "digest": "61ca8ec4971673af969f9a095571340b48a113be744f86f18ced7b71fced9da9",
+      "summary": {
+        "failed_only": true,
+        "groups": 1,
+        "input_bytes": 30208,
+        "matched": 512,
+        "order": "count",
+        "rows": 512,
+        "top": [
+          {
+            "count": 512,
+            "duration_ms": 512,
+            "signature": "case-000"
+          }
+        ]
+      },
+      "versions": {
+        "0.7.1": {
+          "owned_at_parse": 512,
+          "inferred_key_copies": 0,
+          "owned_names": 512,
+          "ns_per_scan": [
+            [270416, 279020, 296072, 275604],
+            [131427, 131385, 130843, 130000],
+            [130791, 131760, 131041, 132187],
+            [131062, 131125, 131343, 130958]
+          ],
+          "median_ns_per_scan": 131364.0
+        },
+        "0.7.2": {
+          "owned_at_parse": 0,
+          "inferred_key_copies": 1,
+          "owned_names": 1,
+          "ns_per_scan": [
+            [268833, 268604, 265687, 266385],
+            [126562, 125843, 126364, 126093],
+            [126270, 126010, 127854, 125916],
+            [125823, 125468, 125739, 125395]
+          ],
+          "median_ns_per_scan": 126181.5
+        }
+      }
+    },
+    "filtered": {
+      "digest": "3ecfcf6e0cfc0ef8ff5ca2fd88c7e0658bb8ab63c661d2f0a54e2ead86fa6bd3",
+      "summary": {
+        "failed_only": true,
+        "groups": 0,
+        "input_bytes": 30208,
+        "matched": 0,
+        "order": "count",
+        "rows": 512,
+        "top": []
+      },
+      "versions": {
+        "0.7.1": {
+          "owned_at_parse": 512,
+          "inferred_key_copies": 0,
+          "owned_names": 512,
+          "ns_per_scan": [
+            [269927, 273156, 267093, 272187],
+            [128604, 130718, 128364, 128156],
+            [128968, 128020, 127823, 128333],
+            [131760, 129864, 129760, 130427]
+          ],
+          "median_ns_per_scan": 129812.0
+        },
+        "0.7.2": {
+          "owned_at_parse": 0,
+          "inferred_key_copies": 0,
+          "owned_names": 0,
+          "ns_per_scan": [
+            [247698, 249145, 253625, 248770],
+            [118948, 118104, 118385, 118312],
+            [119041, 118500, 118520, 118698],
+            [118104, 118416, 117979, 117895]
+          ],
+          "median_ns_per_scan": 118510.0
+        }
+      }
+    },
+    "distinct": {
+      "digest": "4a1fe1741448bfc5749ae3383aac9043a1ac80620ad02a2f8c02ddf30cec502c",
+      "summary": {
+        "failed_only": true,
+        "groups": 512,
+        "input_bytes": 30208,
+        "matched": 512,
+        "order": "count",
+        "rows": 512,
+        "top": [
+          {
+            "count": 1,
+            "duration_ms": 1,
+            "signature": "case-000"
+          },
+          {
+            "count": 1,
+            "duration_ms": 1,
+            "signature": "case-001"
+          },
+          {
+            "count": 1,
+            "duration_ms": 1,
+            "signature": "case-002"
+          },
+          {
+            "count": 1,
+            "duration_ms": 1,
+            "signature": "case-003"
+          },
+          {
+            "count": 1,
+            "duration_ms": 1,
+            "signature": "case-004"
+          }
+        ]
+      },
+      "versions": {
+        "0.7.1": {
+          "owned_at_parse": 512,
+          "inferred_key_copies": 0,
+          "owned_names": 512,
+          "ns_per_scan": [
+            [166343, 164020, 163406, 162593],
+            [174187, 181520, 176968, 162010],
+            [164906, 164395, 168052, 169948],
+            [165958, 164645, 164156, 163833]
+          ],
+          "median_ns_per_scan": 164775.5
+        },
+        "0.7.2": {
+          "owned_at_parse": 0,
+          "inferred_key_copies": 512,
+          "owned_names": 512,
+          "ns_per_scan": [
+            [201562, 157031, 156989, 154864],
+            [159635, 156541, 159031, 155604],
+            [158979, 158270, 158010, 155823],
+            [157447, 156375, 155760, 154573]
+          ],
+          "median_ns_per_scan": 157010.0
+        }
+      }
+    },
+    "escaped": {
+      "digest": "5d9b0158d8854cfdadbc0c3210da4bf978db1805c850b611d6a2238c684e8f99",
+      "summary": {
+        "failed_only": true,
+        "groups": 1,
+        "input_bytes": 32768,
+        "matched": 512,
+        "order": "count",
+        "rows": 512,
+        "top": [
+          {
+            "count": 512,
+            "duration_ms": 512,
+            "signature": "case-000"
+          }
+        ]
+      },
+      "versions": {
+        "0.7.1": {
+          "owned_at_parse": 512,
+          "inferred_key_copies": 0,
+          "owned_names": 512,
+          "ns_per_scan": [
+            [145906, 144697, 146187, 150573],
+            [144885, 145677, 145125, 146896],
+            [143885, 144343, 144708, 146646],
+            [144812, 145072, 145218, 146875]
+          ],
+          "median_ns_per_scan": 145171.5
+        },
+        "0.7.2": {
+          "owned_at_parse": 512,
+          "inferred_key_copies": 0,
+          "owned_names": 512,
+          "ns_per_scan": [
+            [150073, 149114, 149260, 149416],
+            [147916, 147875, 154458, 150531],
+            [151114, 150573, 150437, 150239],
+            [148468, 149021, 148604, 148948]
+          ],
+          "median_ns_per_scan": 149338.0
+        }
+      }
+    },
+    "mixed": {
+      "digest": "2e7ade33af375bdfdfb8762089af2983dd08c1d111f49266d8cd30e8a67537e3",
+      "summary": {
+        "failed_only": true,
+        "groups": 4,
+        "input_bytes": 30208,
+        "matched": 64,
+        "order": "count",
+        "rows": 512,
+        "top": [
+          {
+            "count": 16,
+            "duration_ms": 16,
+            "signature": "case-000"
+          },
+          {
+            "count": 16,
+            "duration_ms": 16,
+            "signature": "case-008"
+          },
+          {
+            "count": 16,
+            "duration_ms": 16,
+            "signature": "case-016"
+          },
+          {
+            "count": 16,
+            "duration_ms": 16,
+            "signature": "case-024"
+          }
+        ]
+      },
+      "versions": {
+        "0.7.1": {
+          "owned_at_parse": 512,
+          "inferred_key_copies": 0,
+          "owned_names": 512,
+          "ns_per_scan": [
+            [131177, 133260, 136218, 134718],
+            [128781, 130052, 128760, 128916],
+            [129916, 130927, 129322, 129114],
+            [129468, 131135, 129698, 129583]
+          ],
+          "median_ns_per_scan": 129807.0
+        },
+        "0.7.2": {
+          "owned_at_parse": 0,
+          "inferred_key_copies": 4,
+          "owned_names": 4,
+          "ns_per_scan": [
+            [121458, 121104, 122625, 121062],
+            [121281, 122916, 124739, 123343],
+            [120708, 120333, 122239, 120895],
+            [121031, 120645, 119364, 119291]
+          ],
+          "median_ns_per_scan": 121083.0
+        }
+      }
+    }
+  }
+}

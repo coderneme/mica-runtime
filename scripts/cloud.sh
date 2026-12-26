@@ -29,7 +29,7 @@ export MICA_REQUIRE_SOCKET=1
   python3 -V
   if [ "$mode" = source ]; then rustc -V; cargo -V; fi
   printf 'mode=%s\n' "$mode"
-  sha256sum Cargo.toml Cargo.lock src/*.rs scripts/*.py scripts/*.sh tests/*.py examples/*.*
+  sha256sum Cargo.toml Cargo.lock src/*.rs src/stream/*.rs scripts/*.py scripts/*.sh tests/*.py examples/*.*
 } > "$out/host.txt"
 if sh scripts/verify.sh --extended "$mode" "$out/measurements" > "$out/verify.log" 2>&1; then
     cat "$out/verify.log"

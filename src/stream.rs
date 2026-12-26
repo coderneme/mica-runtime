@@ -1,16 +1,17 @@
 //! Only the operator supplies the data directory. Scripts get a logical run.
 use crate::plan::{Filter, Order, Plan};
 use anyhow::{ensure, Context, Result};
+use hashbrown::HashMap;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::cmp::Ordering;
-use std::time::{Duration, Instant};
 use std::{
-    collections::BTreeMap,
+    borrow::Cow,
+    cmp::Ordering,
     fs::{self, OpenOptions},
     io::{BufRead, BufReader, Read},
     os::unix::fs::{MetadataExt, OpenOptionsExt},
     path::Path,
+    time::{Duration, Instant},
 };
 
 pub const MAX_INPUT: u64 = 32 * 1024 * 1024;
@@ -26,9 +27,10 @@ enum Status {
     Skipped,
 }
 #[derive(Deserialize)]
-struct Event {
+struct Event<'a> {
     status: Status,
-    signature: String,
+    #[serde(borrow)]
+    signature: Cow<'a, str>,
     duration_ms: u32,
 }
 
@@ -137,7 +139,7 @@ pub fn analyze(home: &Path, name: &str, plan: &Plan) -> Result<Analysis> {
 }
 fn fold(mut reader: impl BufRead, plan: &Plan) -> Result<Analysis> {
     let start = Instant::now();
-    let mut counts: BTreeMap<String, Totals> = BTreeMap::new();
+    let mut counts: HashMap<String, Totals, std::hash::RandomState> = HashMap::default();
     let (mut rows, mut bytes) = (0u64, 0u64);
     let mut hasher = Sha256::new();
     let mut line = Vec::new();
@@ -162,7 +164,7 @@ fn fold(mut reader: impl BufRead, plan: &Plan) -> Result<Analysis> {
             "scan deadline exceeded"
         );
         hasher.update(&line);
-        let row: Event = serde_json::from_slice(&line)
+        let row: Event<'_> = serde_json::from_slice(&line)
             .with_context(|| format!("invalid CI JSON at row {rows}"))?;
         ensure!(
             !row.signature.trim().is_empty()
@@ -176,10 +178,12 @@ fn fold(mut reader: impl BufRead, plan: &Plan) -> Result<Analysis> {
         {
             continue;
         }
-        counts
-            .entry(row.signature)
-            .or_default()
-            .record(plan.order, row.status, row.duration_ms);
+        // Copy a borrowed name only on insertion. Reuse decoded strings as keys.
+        let totals = match row.signature {
+            Cow::Borrowed(name) => counts.entry_ref(name).or_default(),
+            Cow::Owned(name) => counts.entry(name).or_default(),
+        };
+        totals.record(plan.order, row.status, row.duration_ms);
         ensure!(
             counts.len() <= GROUP_LIMIT,
             "too many distinct signatures (max 2048)"
@@ -191,12 +195,17 @@ fn fold(mut reader: impl BufRead, plan: &Plan) -> Result<Analysis> {
     let mut ranked: Vec<_> = counts.into_iter().filter(|(_, t)| t.count != 0).collect();
     let groups = ranked.len();
     let matched = ranked.iter().map(|(_, t)| u64::from(t.count)).sum();
-    ranked.sort_unstable_by(|(name_a, a), (name_b, b)| {
+    // The name breaks ties even when the cutoff falls inside a tied group.
+    let rank = |(name_a, a): &(String, Totals), (name_b, b): &(String, Totals)| {
         b.compare(a, plan.order).then_with(|| name_a.cmp(name_b))
-    });
+    };
+    if groups > plan.limit {
+        ranked.select_nth_unstable_by(plan.limit, rank);
+        ranked.truncate(plan.limit);
+    }
+    ranked.sort_unstable_by(rank);
     let top = ranked
         .into_iter()
-        .take(plan.limit)
         .map(|(signature, totals)| Bucket {
             signature,
             count: totals.count,
@@ -223,6 +232,38 @@ fn fold(mut reader: impl BufRead, plan: &Plan) -> Result<Analysis> {
 mod tests {
     use super::*;
     use crate::plan;
+    #[test]
+    fn signature_storage() {
+        let plain = r#"{"signature":"构建","status":"failed","duration_ms":3}"#;
+        let escaped = r#"{"signature":"\u6784\u5efa","status":"failed","duration_ms":3}"#;
+        let first: Event<'_> = serde_json::from_str(plain).unwrap();
+        let second: Event<'_> = serde_json::from_str(escaped).unwrap();
+        assert!(matches!(first.signature, Cow::Borrowed("构建")));
+        assert!(matches!(second.signature, Cow::Owned(_)));
+        assert_eq!(first.signature, second.signature);
+
+        let plan = plan::compile(&plan::DEFAULT.replace("failed, 5", "failed, 2")).unwrap();
+        let scan = |data: &str| fold(data.as_bytes(), &plan);
+        let input = format!("{plain}\n{escaped}\n{plain}\n");
+        let all_plain = scan(&format!("{plain}\n").repeat(3)).unwrap();
+        // The byte digest covers the original spelling before decoding.
+        assert_ne!(all_plain.digest, scan(&input).unwrap().digest);
+        let mut rows = input;
+        for name in ["z", "x", "a", "b"] {
+            rows.push_str(&plain.replace("构建", name));
+            rows.push('\n');
+        }
+        let s = scan(&rows).unwrap().summary;
+        assert_eq!((s.groups, s.matched, s.top.len()), (5, 7, 2));
+        assert_eq!(s.top[0].signature, "构建");
+        assert_eq!((s.top[0].count, s.top[0].duration_ms), (3, 9));
+        assert_eq!(s.top[1].signature, "a");
+
+        // A filtered row is still validated.
+        let invalid = r#"{"signature":" ","status":"passed","duration_ms":3}"#;
+        assert!(matches!(scan(invalid), Err(e) if e.to_string() == "invalid signature on row 1"));
+    }
+
     #[test]
     fn ranks_and_filters() {
         let data = include_bytes!("../examples/ci.jsonl");
@@ -390,3 +431,6 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod scan_cost;

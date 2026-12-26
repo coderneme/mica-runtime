@@ -1,6 +1,6 @@
 [package]
 name = "mica-runtime"
-version = "0.7.1"
+version = "0.7.2"
 rust-version = "1.89"
 edition = "2021"
 license = "Apache-2.0"
@@ -14,6 +14,7 @@ path = "src/main.rs"
 [dependencies]
 anyhow = "1"
 clap = { version = "4.5", features = ["derive"] }
+hashbrown = { version = "0.14.5", default-features = false, features = ["inline-more"] }
 libc = "0.2"
 rusqlite = { version = "0.32.1", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
