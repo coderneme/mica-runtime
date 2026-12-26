@@ -8,7 +8,7 @@
 
 What happens if the agent loses its connection after reply **37** and retries **all 100**? Mica keeps the first 37 answers and commits the remaining 63. You can run that experiment on your own machine.
 
-**v0.9.0** · Experimental · Local CLI and MCP over stdio · No API key required
+**v0.9.1** · Experimental · Local CLI and MCP over stdio · No API key required
 
 ## Quickstart
 
@@ -299,6 +299,22 @@ For a single caller with a fixed batch, the log was fastest. It read 31,625 byte
 
 [Four runs per strategy](evidence/resume.json) on macOS arm64 rotated the order. Both medians start with client file reads. Select includes any MCP startup and collects the work list. Finish also includes generating replies, saving them and closing the client. Python startup, initial work and verification are excluded. MCP bytes cover tool requests and responses only. Reproduce with `cargo build --offline --release --locked --bin mica --example control` and `python3 examples/resume.py`.
 
+### How much time goes into replay?
+
+**Median time to replay 100 saved answers fell by 14.1%.** The [reply check](src/store.rs) now reuses one prepared SQLite query per connection. Each call still reads the current request key, state and answer. A new reply keeps its own transaction, deadline checks and storage policy.
+
+| Median on macOS arm64 | v0.9.0 | v0.9.1 | Lower in v0.9.1 |
+| --- | ---: | ---: | ---: |
+| Read 63 waiting jobs | 1.067 ms | 1.010 ms | 6 / 8 |
+| Commit 63 new answers | 26.409 ms | 25.329 ms | 5 / 8 |
+| Replay 100 answers | 3.221 ms | 2.768 ms | 7 / 8 |
+| Server CPU, whole session | 31.407 ms | 30.098 ms | 5 / 8 |
+| Server peak RSS | 4.336 MiB | 4.344 MiB | 1 / 8 |
+
+[All eight pairs](evidence/reply-steps.json) alternated build order on copies of one closed database with 37 saved answers. The [driver](examples/reply_steps.py) timed one initialized stdio session per copy, including the Python client in the first three rows. CPU and peak RSS cover the server alone from launch to exit. Each build then verified the other's 100 answers without the original inputs. Replays committed nothing. A second build pair on the same host saw replay fall from 3.167 to 2.604 ms. The reading path was unchanged and new writes varied. A separate experiment also reused two write statements. Only three of eight pairs committed faster, so we left the write path alone.
+
+In memory, SQLite reported 163 executions of one 3,328-byte statement and zero recompilations. Run `cargo test --offline --locked --bin mica -- --exact --test-threads=1 store::tests::reply_statement_reuse --nocapture` for the counters. To compare builds, use `cargo build --offline --locked --release --bin mica --example control` in both source trees, then `python3 examples/reply_steps.py --baseline PATH_TO_V0_9_0`. The baseline is commit `4539196`. Omit the flag for a single build.
+
 ### When is one JSON file enough?
 
 **For a one-off report, stream the input and save one JSON file.** On 100 small reports that took 15.66 ms. Mica took 49.94 ms to save the same answers with a request key and a waiting state for each job. Reading them back took 8.56 and 9.70 ms respectively. Use Mica when jobs need to accept replies independently.
@@ -508,7 +524,7 @@ sh scripts/verify.sh source
 
 For extended measurement reports, the local runner takes `--extended source NEW_REPORT_DIR`. The [strict Linux runner](scripts/cloud.sh) takes `--extended NEW_REPORT_DIR source`. Both require the explicit flag before a report directory. The Linux runner requires Unix socket support, records the host and checksums, and [checks the measurements](scripts/summarize.py) against the executable. A daily pass provides no evidence for these trials.
 
-| Platform | Evidence available for v0.9.0 |
+| Platform | Evidence available for v0.9.1 |
 | --- | --- |
 | macOS arm64 · Rust 1.92 | Daily CLI, stdio and clean restart verified. Extended checks have not been repeated for this version. |
 | Linux x86_64 · musl | Native Linux and cloud verification are pending. |
@@ -591,7 +607,7 @@ To preview reclamation, run `mica_demo prune-input ci.jsonl` after every job usi
 
 [Inspect the storage code](src/storage.rs) · [Run the failure tests](tests/storage.py) · [Replay a full database](scripts/storage_trial.py)
 
-**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with v0.9.0 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.9.0 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
+**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with v0.9.1 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.9.1 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
 
 ## Roadmap
 

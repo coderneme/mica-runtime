@@ -47,6 +47,7 @@ case "$mode" in
             stream::tests::duration_filter_precedes_grouping stream::tests::signature_storage \
             protocol::tests::batch_bounds \
             store::tests::reads_follow_state_changes store::tests::deadline_lookup \
+            store::tests::reply_statement_reuse \
             store::tests::replay_does_not_touch_other_jobs store::tests::submission_replay_and_expiry
     fi
     python3 scripts/notices.py | cmp - THIRD_PARTY_NOTICES.txt
@@ -81,7 +82,7 @@ uname -sm
 if [ "$extended" = false ]; then
     python3 tests/readme.py Walkthrough.test_local_links_and_json Walkthrough.test_independent_reports Walkthrough.test_batch_submission \
         Walkthrough.test_selected_receipts Walkthrough.test_recorded_benchmark_and_script \
-        Walkthrough.test_recorded_resume \
+        Walkthrough.test_reply_steps Walkthrough.test_recorded_resume \
         Walkthrough.test_recorded_pair Walkthrough.test_recorded_leaders Walkthrough.test_rare_failure Walkthrough.test_replay_and_diagram
     python3 tests/scheduling.py Scheduling.test_deadline_persistence_replay_and_conflict \
         Scheduling.test_expired_replies_are_not_accepted

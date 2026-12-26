@@ -240,6 +240,30 @@ class Walkthrough(unittest.TestCase):
         self.assertEqual(len(cells.findall("{*}circle")), 63)
         self.assertEqual(len(cells), 100)
 
+    def test_reply_steps(self):
+        record = json.loads(read("evidence/reply-steps.json"))
+        self.assertEqual((record["preserved"], record["new_commits"], record["replayed"],
+                          record["duplicate_commits"], record["verified"]), (37, 63, 100, 0, 100))
+        lookup = record["lookup"]
+        self.assertEqual([(r["runs"], r["reprepares"]) for r in lookup["stages"]],
+                         [(63, 0), (163, 0)])
+        a, b = [record["samples"][v] for v in record["first_order"]]
+        self.assertEqual((len(a), len(b)), (8, 8))
+        self.assertEqual(len({s["tool_bytes"] for s in a + b}), 1)
+        for name in DOCUMENTS[:2]:
+            doc = read(name)
+            self.assertIn(f'python3 {record["driver"]}', doc)
+            self.assertIn(lookup["command"], doc)
+            self.assertIn(f'{lookup["stages"][-1]["bytes"]:,}', doc)
+            for field in ("select_ms", "commit_ms", "replay_ms", "server_cpu_ms", "peak_rss_mib"):
+                x, y = ([s[field] for s in group] for group in (a, b))
+                unit = "ms" if field.endswith("_ms") else "MiB"
+                wins = sum(j < i for i, j in zip(x, y))
+                row = f"| {median(x):.3f} {unit} | {median(y):.3f} {unit} | {wins} / 8 |"
+                self.assertIn(row, doc)
+                if field == "replay_ms":
+                    self.assertIn(f"{100 * (1 - median(y) / median(x)):.1f}%", doc)
+
     def test_recorded_resume(self):
         record = json.loads(read("evidence/resume.json"))
         self.assertEqual((record["jobs"], record["first_commits"], record["distinct_answers"]),

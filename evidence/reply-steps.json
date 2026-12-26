@@ -1,0 +1,459 @@
+{
+  "driver": "examples/reply_steps.py",
+  "platform": [
+    "Darwin",
+    "arm64"
+  ],
+  "binary_sha256": {
+    "0.9.0": "33a0dd7869c56a126b7b47ba9be58bfcb7929f7d5f37c3496c6b25e8d2833e3e",
+    "0.9.1": "6b8adaf3a5d23c2b01c9a9fdfaa7820d469620f06379c0ac3ba7e0385e1d0d6a"
+  },
+  "first_order": [
+    "0.9.0",
+    "0.9.1"
+  ],
+  "jobs": 100,
+  "preserved": 37,
+  "new_commits": 63,
+  "replayed": 100,
+  "duplicate_commits": 0,
+  "verified": 100,
+  "receipts_sha256": "aa780e0a57ac15e211e87a0bc989df2be38460165d187cb3dcb1722a7feed6ad",
+  "scope": "Eight rounds, reversing version order each round. One closed database copied per session without original inputs. Wall times include client and stdio after initialization. CPU and peak RSS cover the server from startup through EOF. Final readback uses the other build when provided.",
+  "samples": {
+    "0.9.0": [
+      {
+        "select_ms": 1.105,
+        "commit_ms": 29.116,
+        "replay_ms": 3.205,
+        "server_cpu_ms": 34.178,
+        "peak_rss_mib": 4.312,
+        "tool_bytes": 100403
+      },
+      {
+        "select_ms": 1.087,
+        "commit_ms": 25.646,
+        "replay_ms": 3.658,
+        "server_cpu_ms": 30.943,
+        "peak_rss_mib": 4.328,
+        "tool_bytes": 100403
+      },
+      {
+        "select_ms": 1.053,
+        "commit_ms": 24.023,
+        "replay_ms": 3.238,
+        "server_cpu_ms": 29.683,
+        "peak_rss_mib": 4.359,
+        "tool_bytes": 100403
+      },
+      {
+        "select_ms": 0.992,
+        "commit_ms": 24.397,
+        "replay_ms": 3.127,
+        "server_cpu_ms": 29.385,
+        "peak_rss_mib": 4.359,
+        "tool_bytes": 100403
+      },
+      {
+        "select_ms": 1.086,
+        "commit_ms": 27.172,
+        "replay_ms": 2.945,
+        "server_cpu_ms": 31.87,
+        "peak_rss_mib": 4.312,
+        "tool_bytes": 100403
+      },
+      {
+        "select_ms": 1.064,
+        "commit_ms": 27.7,
+        "replay_ms": 3.503,
+        "server_cpu_ms": 33.664,
+        "peak_rss_mib": 4.359,
+        "tool_bytes": 100403
+      },
+      {
+        "select_ms": 1.053,
+        "commit_ms": 25.233,
+        "replay_ms": 3.443,
+        "server_cpu_ms": 30.758,
+        "peak_rss_mib": 4.344,
+        "tool_bytes": 100403
+      },
+      {
+        "select_ms": 1.069,
+        "commit_ms": 29.882,
+        "replay_ms": 3.126,
+        "server_cpu_ms": 32.215,
+        "peak_rss_mib": 4.312,
+        "tool_bytes": 100403
+      }
+    ],
+    "0.9.1": [
+      {
+        "select_ms": 1.125,
+        "commit_ms": 27.038,
+        "replay_ms": 3.826,
+        "server_cpu_ms": 32.631,
+        "peak_rss_mib": 4.344,
+        "tool_bytes": 100403
+      },
+      {
+        "select_ms": 1.04,
+        "commit_ms": 25.389,
+        "replay_ms": 2.583,
+        "server_cpu_ms": 29.86,
+        "peak_rss_mib": 4.344,
+        "tool_bytes": 100403
+      },
+      {
+        "select_ms": 0.982,
+        "commit_ms": 24.8,
+        "replay_ms": 2.736,
+        "server_cpu_ms": 29.895,
+        "peak_rss_mib": 4.359,
+        "tool_bytes": 100403
+      },
+      {
+        "select_ms": 1.056,
+        "commit_ms": 26.534,
+        "replay_ms": 2.579,
+        "server_cpu_ms": 31.314,
+        "peak_rss_mib": 4.375,
+        "tool_bytes": 100403
+      },
+      {
+        "select_ms": 1.013,
+        "commit_ms": 25.269,
+        "replay_ms": 2.893,
+        "server_cpu_ms": 30.301,
+        "peak_rss_mib": 4.344,
+        "tool_bytes": 100403
+      },
+      {
+        "select_ms": 0.983,
+        "commit_ms": 24.42,
+        "replay_ms": 3.248,
+        "server_cpu_ms": 29.514,
+        "peak_rss_mib": 4.344,
+        "tool_bytes": 100403
+      },
+      {
+        "select_ms": 1.006,
+        "commit_ms": 27.567,
+        "replay_ms": 2.665,
+        "server_cpu_ms": 31.44,
+        "peak_rss_mib": 4.344,
+        "tool_bytes": 100403
+      },
+      {
+        "select_ms": 0.999,
+        "commit_ms": 24.51,
+        "replay_ms": 2.799,
+        "server_cpu_ms": 29.355,
+        "peak_rss_mib": 4.312,
+        "tool_bytes": 100403
+      }
+    ]
+  },
+  "lookup": {
+    "command": "cargo test --offline --locked --bin mica -- --exact --test-threads=1 store::tests::reply_statement_reuse --nocapture",
+    "stages": [
+      {
+        "bytes": 3328,
+        "reprepares": 0,
+        "runs": 63,
+        "sqlite": "3.46.0",
+        "stage": "commit"
+      },
+      {
+        "bytes": 3328,
+        "reprepares": 0,
+        "runs": 163,
+        "sqlite": "3.46.0",
+        "stage": "replay"
+      }
+    ]
+  },
+  "experiment": {
+    "description": "Early local build. Also used prepare_cached for the expiry UPDATE in Store::prepare_write and the conditional UPDATE in Store::settle. Excluded from the final implementation.",
+    "binary_sha256": "ebd877bee21ad375b129ded4a31ef677675d9a9fd129f53c913dc7df1c207a96",
+    "first_order": [
+      "0.9.0",
+      "three_statements"
+    ],
+    "samples": {
+      "0.9.0": [
+        {
+          "select_ms": 1.211,
+          "commit_ms": 25.209,
+          "replay_ms": 3.176,
+          "server_cpu_ms": 31.045,
+          "peak_rss_mib": 4.375,
+          "tool_bytes": 100403
+        },
+        {
+          "select_ms": 1.138,
+          "commit_ms": 25.25,
+          "replay_ms": 3.995,
+          "server_cpu_ms": 32.438,
+          "peak_rss_mib": 4.375,
+          "tool_bytes": 100403
+        },
+        {
+          "select_ms": 1.053,
+          "commit_ms": 26.305,
+          "replay_ms": 3.03,
+          "server_cpu_ms": 31.655,
+          "peak_rss_mib": 4.328,
+          "tool_bytes": 100403
+        },
+        {
+          "select_ms": 1.312,
+          "commit_ms": 27.85,
+          "replay_ms": 3.005,
+          "server_cpu_ms": 32.528,
+          "peak_rss_mib": 4.406,
+          "tool_bytes": 100403
+        },
+        {
+          "select_ms": 1.139,
+          "commit_ms": 27.187,
+          "replay_ms": 3.077,
+          "server_cpu_ms": 32.985,
+          "peak_rss_mib": 4.344,
+          "tool_bytes": 100403
+        },
+        {
+          "select_ms": 1.015,
+          "commit_ms": 27.068,
+          "replay_ms": 3.067,
+          "server_cpu_ms": 32.116,
+          "peak_rss_mib": 4.344,
+          "tool_bytes": 100403
+        },
+        {
+          "select_ms": 1.043,
+          "commit_ms": 27.167,
+          "replay_ms": 3.046,
+          "server_cpu_ms": 31.626,
+          "peak_rss_mib": 4.375,
+          "tool_bytes": 100403
+        },
+        {
+          "select_ms": 1.097,
+          "commit_ms": 30.856,
+          "replay_ms": 3.156,
+          "server_cpu_ms": 33.393,
+          "peak_rss_mib": 4.359,
+          "tool_bytes": 100403
+        }
+      ],
+      "three_statements": [
+        {
+          "select_ms": 1.058,
+          "commit_ms": 23.969,
+          "replay_ms": 2.778,
+          "server_cpu_ms": 29.329,
+          "peak_rss_mib": 4.359,
+          "tool_bytes": 100403
+        },
+        {
+          "select_ms": 1.071,
+          "commit_ms": 25.975,
+          "replay_ms": 3.753,
+          "server_cpu_ms": 31.221,
+          "peak_rss_mib": 4.438,
+          "tool_bytes": 100403
+        },
+        {
+          "select_ms": 1.051,
+          "commit_ms": 26.441,
+          "replay_ms": 2.611,
+          "server_cpu_ms": 30.972,
+          "peak_rss_mib": 4.375,
+          "tool_bytes": 100403
+        },
+        {
+          "select_ms": 1.105,
+          "commit_ms": 29.12,
+          "replay_ms": 2.575,
+          "server_cpu_ms": 33.57,
+          "peak_rss_mib": 4.453,
+          "tool_bytes": 100403
+        },
+        {
+          "select_ms": 1.11,
+          "commit_ms": 31.83,
+          "replay_ms": 5.043,
+          "server_cpu_ms": 35.344,
+          "peak_rss_mib": 4.406,
+          "tool_bytes": 100403
+        },
+        {
+          "select_ms": 1.127,
+          "commit_ms": 28.156,
+          "replay_ms": 2.608,
+          "server_cpu_ms": 32.977,
+          "peak_rss_mib": 4.422,
+          "tool_bytes": 100403
+        },
+        {
+          "select_ms": 1.032,
+          "commit_ms": 25.829,
+          "replay_ms": 2.504,
+          "server_cpu_ms": 30.815,
+          "peak_rss_mib": 4.438,
+          "tool_bytes": 100403
+        },
+        {
+          "select_ms": 1.035,
+          "commit_ms": 25.34,
+          "replay_ms": 2.504,
+          "server_cpu_ms": 29.998,
+          "peak_rss_mib": 4.359,
+          "tool_bytes": 100403
+        }
+      ]
+    }
+  },
+  "replica": {
+    "description": "Second source tree on the same host, same procedure.",
+    "binary_sha256": {
+      "0.9.0": "96dea4f4fddc75538b5e12d36b7b03778fa32edbda17e076efabbffe217af96c",
+      "0.9.1": "db5bef1ccbbae75b91db379a99ee2f6cb14cf7640fc4747d049342981e3f803b"
+    },
+    "samples": {
+      "0.9.0": [
+        {
+          "select_ms": 1.12,
+          "commit_ms": 27.822,
+          "replay_ms": 3.604,
+          "server_cpu_ms": 32.963,
+          "peak_rss_mib": 4.328,
+          "tool_bytes": 100403
+        },
+        {
+          "select_ms": 0.998,
+          "commit_ms": 25.95,
+          "replay_ms": 3.196,
+          "server_cpu_ms": 30.691,
+          "peak_rss_mib": 4.297,
+          "tool_bytes": 100403
+        },
+        {
+          "select_ms": 1.075,
+          "commit_ms": 26.144,
+          "replay_ms": 3.102,
+          "server_cpu_ms": 31.17,
+          "peak_rss_mib": 4.328,
+          "tool_bytes": 100403
+        },
+        {
+          "select_ms": 0.954,
+          "commit_ms": 25.227,
+          "replay_ms": 3.137,
+          "server_cpu_ms": 29.705,
+          "peak_rss_mib": 4.312,
+          "tool_bytes": 100403
+        },
+        {
+          "select_ms": 1.066,
+          "commit_ms": 25.141,
+          "replay_ms": 3.099,
+          "server_cpu_ms": 31.043,
+          "peak_rss_mib": 4.312,
+          "tool_bytes": 100403
+        },
+        {
+          "select_ms": 1.121,
+          "commit_ms": 26.387,
+          "replay_ms": 3.639,
+          "server_cpu_ms": 32.008,
+          "peak_rss_mib": 4.375,
+          "tool_bytes": 100403
+        },
+        {
+          "select_ms": 1.252,
+          "commit_ms": 28.825,
+          "replay_ms": 4.608,
+          "server_cpu_ms": 35.128,
+          "peak_rss_mib": 4.359,
+          "tool_bytes": 100403
+        },
+        {
+          "select_ms": 0.987,
+          "commit_ms": 25.871,
+          "replay_ms": 3.134,
+          "server_cpu_ms": 29.22,
+          "peak_rss_mib": 4.312,
+          "tool_bytes": 100403
+        }
+      ],
+      "0.9.1": [
+        {
+          "select_ms": 1.015,
+          "commit_ms": 26.973,
+          "replay_ms": 2.749,
+          "server_cpu_ms": 31.736,
+          "peak_rss_mib": 4.344,
+          "tool_bytes": 100403
+        },
+        {
+          "select_ms": 0.948,
+          "commit_ms": 25.678,
+          "replay_ms": 2.537,
+          "server_cpu_ms": 29.708,
+          "peak_rss_mib": 4.344,
+          "tool_bytes": 100403
+        },
+        {
+          "select_ms": 1.016,
+          "commit_ms": 24.709,
+          "replay_ms": 2.597,
+          "server_cpu_ms": 28.547,
+          "peak_rss_mib": 4.359,
+          "tool_bytes": 100403
+        },
+        {
+          "select_ms": 0.971,
+          "commit_ms": 27.536,
+          "replay_ms": 2.767,
+          "server_cpu_ms": 31.428,
+          "peak_rss_mib": 4.359,
+          "tool_bytes": 100403
+        },
+        {
+          "select_ms": 1.227,
+          "commit_ms": 32.243,
+          "replay_ms": 2.908,
+          "server_cpu_ms": 36.449,
+          "peak_rss_mib": 4.391,
+          "tool_bytes": 100403
+        },
+        {
+          "select_ms": 1.093,
+          "commit_ms": 25.676,
+          "replay_ms": 2.533,
+          "server_cpu_ms": 29.914,
+          "peak_rss_mib": 4.375,
+          "tool_bytes": 100403
+        },
+        {
+          "select_ms": 1.081,
+          "commit_ms": 25.541,
+          "replay_ms": 2.551,
+          "server_cpu_ms": 30.599,
+          "peak_rss_mib": 4.359,
+          "tool_bytes": 100403
+        },
+        {
+          "select_ms": 1.026,
+          "commit_ms": 25.831,
+          "replay_ms": 2.611,
+          "server_cpu_ms": 28.938,
+          "peak_rss_mib": 4.359,
+          "tool_bytes": 100403
+        }
+      ]
+    }
+  }
+}

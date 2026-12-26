@@ -71,6 +71,8 @@ const ANY_DUE: &str = "SELECT EXISTS(
     CAST(unixepoch('subsec') * 1000 AS INTEGER)
 )";
 
+const CHECK_REPLY: &str = "SELECT request,phase,answer FROM visible_jobs WHERE id=?1";
+
 impl Store {
     pub fn init(home: &Path, wait: Duration) -> Result<Self> {
         ensure!(!home.as_os_str().is_empty(), "empty home");
@@ -406,11 +408,8 @@ impl Store {
     ) -> Result<bool> {
         let (key, state, previous): (String, String, Option<String>) = self
             .db
-            .query_row(
-                "SELECT request,phase,answer FROM visible_jobs WHERE id=?1",
-                [id],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-            )
+            .prepare_cached(CHECK_REPLY)?
+            .query_row([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
             .optional()?
             .context("job not found")?;
         ensure!(key == request, "request does not match this job");
@@ -630,6 +629,41 @@ mod tests {
         assert_eq!(submit(&mut store, "a")?, first);
         assert_eq!(submit(&mut store, "a")?, first);
         assert_eq!(WRITES.get(), 4);
+        Ok(())
+    }
+
+    #[test]
+    fn reply_statement_reuse() -> Result<()> {
+        use rusqlite::StatementStatus::{MemUsed, RePrepare, Run};
+        let mut store =
+            Store::from_connection(Path::new(""), Connection::open_in_memory()?, Duration::ZERO)?;
+        for i in 0..100 {
+            let answer = (i < 37).then_some("saved");
+            let state = if answer.is_some() { "done" } else { "waiting" };
+            store.db.execute(
+                "INSERT INTO jobs(id,input,request,state,summary,answer)
+                 VALUES (?1,'ci.jsonl',?1,?2,'{}',?3)",
+                params![i.to_string(), state, answer],
+            )?;
+        }
+        for (stage, first, changes, reads) in [("commit", 37, 63, 63), ("replay", 0, 0, 163)] {
+            let before = store.db.total_changes();
+            for i in first..100 {
+                let key = i.to_string();
+                let receipt = store.settle(&key, &key, Some("saved"))?;
+                assert_eq!(receipt["committed"], stage == "commit");
+            }
+            assert_eq!(store.db.total_changes() - before, changes);
+
+            // SQLite counts runs on this statement, not on the SQL text.
+            let stmt = store.db.prepare_cached(CHECK_REPLY)?;
+            assert_eq!(stmt.get_status(Run), reads);
+            assert_eq!(stmt.get_status(RePrepare), 0);
+            let report = json!({"stage":stage, "runs":stmt.get_status(Run),
+                "reprepares":stmt.get_status(RePrepare), "bytes":stmt.get_status(MemUsed),
+                "sqlite":rusqlite::version()});
+            println!("lookup {report}");
+        }
         Ok(())
     }
 
