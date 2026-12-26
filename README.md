@@ -8,7 +8,7 @@
 
 What happens if the agent loses its connection after reply **37** and retries **all 100**? Mica keeps the first 37 answers and commits the remaining 63. You can run that experiment on your own machine.
 
-**v0.8.0** · Experimental · Local CLI and MCP over stdio · No API key required
+**v0.8.1** · Experimental · Local CLI and MCP over stdio · No API key required
 
 ## Quickstart
 
@@ -220,7 +220,9 @@ The compact result fits in 24 KiB before MCP wrapping. It omits summaries and sh
 
 ### Recover the waiting summaries
 
-**Recovery needs no original input.** For a few selected jobs, use `mica_pending` to list IDs and request keys, then `mica_show` on the ones you need. To read every waiting summary, pass `{"details":true,"limit":10}` to `mica_pending`. The CLI equivalent in the walkthrough is `mica_demo pending --details --limit 10`.
+**Recovery needs no original input.** If you already have the receipts, skip the ID listing. Call `mica_show` for a handful of IDs. Use `mica_pending` with `{"details":true,"limit":10}` to read the waiting set. The CLI equivalent is `mica_demo pending --details --limit 10`.
+
+**A waiting receipt can outlive the wait.** A job may finish, expire or be cancelled before you read it. For a large selection, filter each page by ID and call `mica_show` for every missing ID. Compare both `id` and `request` with the original receipt before using a summary. The [example client](examples/selection.py) does this with `selected(client.tool, receipts, paged=True)` and restores the order of the successful receipts. Pages reflect separate reads, so an earlier row can change while you read later pages.
 
 Each item has the same fields as `show`. Pass a non-null `next_after` back as `after`, keeping `details` enabled. Stop at `null`. Each page reads the current waiting set. If new IDs sort before the cursor, start again from the beginning to see them. A fresh `submit` still reads the file.
 
@@ -233,6 +235,25 @@ A local daemon handles up to four sessions at a time. The calling thread and thr
 In the v0.3.1 [regression test](src/protocol.rs), three clients stop in the middle of a message. A fourth sends a ping. The old serial loop missed the two-second deadline. With four workers, [15 local runs](evidence/daemon.json) all received replies. These measurements used in-process Unix socket pairs. The [Linux acceptance test](tests/acceptance.py) separately exercises a real listener and restart.
 
 ## Benchmarks
+
+### Which jobs should I read by ID?
+
+**For ten scattered jobs, reading by ID transferred 86% fewer bytes than paging and fetching the missing jobs.** For all 100, paging took five calls and transferred 22% fewer bytes. Of 100 synthetic jobs, 98 were waiting, one was done and one was cancelled. The selections of 10, 50, 80 and 100 all reached the last page and included both finished jobs. Each needed the same three pages of 43, 43 and 12 items plus two lookups.
+
+| Read method | Calls | MCP bytes | v0.8.0 | v0.8.1 |
+| --- | ---: | ---: | ---: | ---: |
+| 1 job by ID | 1 | 1,424 | 8.75 ms | 9.08 ms |
+| 10 jobs by ID | 10 | 9,032 | 8.99 ms | 8.57 ms |
+| 50 jobs by ID | 50 | 42,818 | 11.07 ms | 10.18 ms |
+| 80 jobs by ID | 80 | 68,165 | 13.45 ms | 11.21 ms |
+| 100 jobs by ID | 100 | 85,067 | 14.30 ms | 11.75 ms |
+| 3 pages + 2 by ID | 5 | 66,613 | 9.73 ms | 9.85 ms |
+
+[Six paired rounds on macOS arm64](evidence/selection.json) alternated builds against one unchanged home. Times are medians from startup to normal exit. The byte counts include initialization and both directions over stdio. Cursors were discovered before timing and verified on replay. The measurements exclude Python, setup, client latency, tool discovery and model calls. ID distribution, summary sizes and completed jobs all affect the choice.
+
+[The store](src/store.rs) now reuses prepared statements for deadline checks and individual reads. Each read still fetches current data. A SQLite planner hint helps select the existing deadline index. With 100 waiting jobs and no deadlines, the check alone went from **618 to 14 SQLite VM steps**. When all 100 were due, it went from 25 to 24. Reading all 100 by ID took 17.8% less time, with median peak RSS of **3.961 MiB** on both builds. A single lookup and the five-call page sequence took slightly longer.
+
+Run `python3 examples/selection.py` after building. For the paired comparison, add `--baseline PATH_TO_V0_8_0` with a local v0.8.0 build from GitHub commit `de9a1f7`. To reproduce the in-memory counts, run `cargo test --offline --locked --bin mica -- --exact --test-threads=1 store::tests::deadline_lookup --nocapture`.
 
 ### How much does batching save over MCP?
 
@@ -401,7 +422,7 @@ sh scripts/verify.sh source
 
 For extended measurement reports, the local runner takes `--extended source NEW_REPORT_DIR`. The [strict Linux runner](scripts/cloud.sh) takes `--extended NEW_REPORT_DIR source`. Both require the explicit flag before a report directory. The Linux runner requires Unix socket support, records the host and checksums, and [checks the measurements](scripts/summarize.py) against the executable. A daily pass provides no evidence for these trials.
 
-| Platform | Evidence available for v0.8.0 |
+| Platform | Evidence available for v0.8.1 |
 | --- | --- |
 | macOS arm64 · Rust 1.92 | Daily CLI, stdio and clean restart verified. Extended checks have not been repeated for this version. |
 | Linux x86_64 · musl | Native Linux and cloud verification are pending. |
@@ -484,7 +505,7 @@ To preview reclamation, run `mica_demo prune-input ci.jsonl` after every job usi
 
 [Inspect the storage code](src/storage.rs) · [Run the failure tests](tests/storage.py) · [Replay a full database](scripts/storage_trial.py)
 
-**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with v0.8.0 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.8.0 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
+**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with v0.8.1 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.8.1 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
 
 ## Roadmap
 

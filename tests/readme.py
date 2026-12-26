@@ -98,6 +98,34 @@ class Walkthrough(unittest.TestCase):
                        f'{median(metrics["peak_rss_mib"]):.3f} MiB |')
                 self.assertIn(row, doc)
 
+    def test_selected_receipts(self):
+        data = json.loads(read("evidence/selection.json"))
+        prior = json.loads(read("evidence/submission.json"))
+        self.assertEqual(data["receipts_sha256"], prior["receipts_sha256"])
+        self.assertEqual((data["jobs"], data["waiting"], data["page_sizes"]), (100, 98, [43, 43, 12]))
+        self.assertEqual(data["fallback_ids"], ["job-37", "job-22"])
+        self.assertEqual(data["paged_checks"], [10, 50, 80, 100])
+        lookup = data["deadline_lookup"]
+        steps = {s["deadlines"]: (s["plain"], s["hint"]) for s in lookup["samples"] if s["jobs"] == 100}
+        self.assertEqual(steps, {"none": (618, 14), "future": (618, 22), "due": (25, 24)})
+        for name in DOCUMENTS[:2]:
+            doc = read(name)
+            self.assertIn(f'python3 {data["driver"]}', doc)
+            self.assertIn(lookup["command"], doc)
+            for mode, sample in data["samples"].items():
+                sizes, elapsed = set(), []
+                for version in ("0.8.0", "0.8.1"):
+                    runs = sample["versions"][version]
+                    self.assertEqual(len(runs), data["rounds"])
+                    sizes.update(r["wire_bytes"] for r in runs)
+                    elapsed.append(f'{median(r["wall_ms"] for r in runs):.2f} ms')
+                    self.assertLess(max(r["peak_rss_mib"] for r in runs), 256)
+                    if mode == "100":
+                        self.assertIn(f'{median(r["peak_rss_mib"] for r in runs):.3f} MiB', doc)
+                self.assertEqual(len(sizes), 1)
+                row = f'| {sample["calls"]} | {sizes.pop():,} | ' + ' | '.join(elapsed) + ' |'
+                self.assertIn(row, doc)
+
     def test_recorded_benchmark_and_script(self):
         data = json.loads(read("evidence/benchmark.json"))
         peak = json.loads(read("evidence/peak.json"))

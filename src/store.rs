@@ -63,6 +63,14 @@ fn request_key(job: &Job, digest: &str, source: &str, ttl: Option<u64>) -> Strin
     format!("{:x}", h.finalize())
 }
 
+// Many jobs may be waiting, while few have a deadline due. In all three
+// expiry checks, likely() helps SQLite choose the partial deadlines index
+// over a walk through every waiting job. It does not change the predicate.
+const ANY_DUE: &str = "SELECT EXISTS(
+    SELECT 1 FROM jobs WHERE likely(state='waiting') AND expires_ms <=
+    CAST(unixepoch('subsec') * 1000 AS INTEGER)
+)";
+
 impl Store {
     pub fn init(home: &Path, wait: Duration) -> Result<Self> {
         ensure!(!home.as_os_str().is_empty(), "empty home");
@@ -143,12 +151,10 @@ impl Store {
     // No timer or process is required during a wait. Persist terminal expiry
     // on the first observation; an expired task cannot revive on clock rollback.
     fn observe_expiry(&self) -> Result<()> {
-        let due: bool = self.db.query_row(
-            "SELECT EXISTS(SELECT 1 FROM jobs WHERE state='waiting' AND expires_ms <=
-             CAST(unixepoch('subsec') * 1000 AS INTEGER))",
-            [],
-            |r| r.get(0),
-        )?;
+        let due: bool = self
+            .db
+            .prepare_cached(ANY_DUE)?
+            .query_row([], |r| r.get(0))?;
         if due {
             let tx =
                 rusqlite::Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
@@ -160,7 +166,7 @@ impl Store {
     fn prepare_write(db: &Connection) -> Result<()> {
         storage::enforce(db)?;
         db.execute("UPDATE jobs SET state='cancelled', expired=1, modified=unixepoch()
-                WHERE state='waiting' AND expires_ms <= CAST(unixepoch('subsec') * 1000 AS INTEGER)",[])?;
+                WHERE likely(state='waiting') AND expires_ms <= CAST(unixepoch('subsec') * 1000 AS INTEGER)",[])?;
         Ok(())
     }
     fn persist(
@@ -177,7 +183,7 @@ impl Store {
             let current: Option<(String, String, bool)> = db
                 .prepare_cached(
                     "SELECT request, phase, EXISTS(
-                         SELECT 1 FROM jobs WHERE state='waiting' AND expires_ms <=
+                         SELECT 1 FROM jobs WHERE likely(state='waiting') AND expires_ms <=
                              CAST(unixepoch('subsec') * 1000 AS INTEGER)
                      ) FROM visible_jobs WHERE id=?1",
                 )?
@@ -332,7 +338,9 @@ impl Store {
 
     pub fn show(&self, id: &str) -> Result<Value> {
         self.observe_expiry()?;
-        let mut st = self.db.prepare("SELECT * FROM visible_jobs WHERE id=?1")?;
+        let mut st = self
+            .db
+            .prepare_cached("SELECT * FROM visible_jobs WHERE id=?1")?;
         let mut rows = st.query([id])?;
         Self::saved_job(rows.next()?.context("job not found")?)
     }
@@ -494,6 +502,83 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_follow_state_changes() -> Result<()> {
+        let mut store =
+            Store::from_connection(Path::new(""), Connection::open_in_memory()?, Duration::ZERO)?;
+        store.db.execute_batch(
+            "INSERT INTO jobs(id,input,request,state,summary,expires_ms) VALUES
+             ('a','ci.jsonl','ra','waiting','{}',NULL),
+             ('b','ci.jsonl','rb','waiting','{}',NULL),
+             ('c','ci.jsonl','rc','waiting','{}',NULL),
+             ('d','ci.jsonl','rd','waiting','{}',4102444800000),
+             ('e','ci.jsonl','re','waiting','{}',NULL);",
+        )?;
+        assert_eq!(store.show("a")?["state"], "waiting");
+        store.settle("a", "ra", Some("saved"))?;
+        store.settle("b", "rb", None)?;
+        assert_eq!(store.show("a")?["answer"], "saved");
+        assert_eq!(store.show("b")?["state"], "cancelled");
+
+        // A read of an unrelated ID still records every due deadline once.
+        store.db.execute(
+            "UPDATE jobs SET expires_ms=0 WHERE id IN ('a','b','c','e')",
+            [],
+        )?;
+        let before = store.db.total_changes();
+        assert_eq!(store.show("d")?["state"], "waiting");
+        assert_eq!(store.db.total_changes(), before + 2);
+        for (id, phase) in [
+            ("a", "done"),
+            ("b", "cancelled"),
+            ("c", "expired"),
+            ("e", "expired"),
+        ] {
+            assert_eq!(store.show(id)?["state"], phase);
+        }
+        assert_eq!(store.show("a")?["answer"], "saved");
+        assert_eq!(store.db.total_changes(), before + 2);
+        Ok(())
+    }
+
+    #[test]
+    fn deadline_lookup() -> Result<()> {
+        use rusqlite::StatementStatus::VmStep;
+        let store =
+            Store::from_connection(Path::new(""), Connection::open_in_memory()?, Duration::ZERO)?;
+        let db = &store.db;
+        let baseline = ANY_DUE.replace("likely(state='waiting')", "state='waiting'");
+        // Count VM steps separately from timings. Both queries must agree.
+        // The planner and exact step counts can vary across SQLite versions.
+        for count in [1, 10, 100] {
+            db.execute("DELETE FROM jobs", [])?;
+            for id in 0..count {
+                db.execute(
+                    "INSERT INTO jobs(id,input,request,state,summary) VALUES
+                            (?1,'ci.jsonl',?1,'waiting','{}')",
+                    [id],
+                )?;
+            }
+            for (shape, deadline) in [
+                ("none", None),
+                ("future", Some(4102444800000_i64)),
+                ("due", Some(0)),
+            ] {
+                db.execute("UPDATE jobs SET expires_ms=?1", [deadline])?;
+                let steps = |sql: &str| -> Result<i32> {
+                    let mut stmt = db.prepare(sql)?;
+                    let due: bool = stmt.query_row([], |r| r.get(0))?;
+                    assert_eq!(due, deadline == Some(0));
+                    Ok(stmt.get_status(VmStep))
+                };
+                let record = json!({"sqlite":rusqlite::version(), "jobs":count, "deadlines":shape,
+                                    "plain":steps(&baseline)?, "hint":steps(ANY_DUE)?});
+                println!("lookup {record}");
+            }
+        }
+        Ok(())
+    }
 
     #[test]
     fn submission_replay_and_expiry() -> Result<()> {

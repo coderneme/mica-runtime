@@ -1,0 +1,588 @@
+{
+  "driver": "examples/selection.py",
+  "platform": "Darwin arm64",
+  "binary_sha256": {
+    "0.8.0": "87270169700f3057896b2da5e9fe444ac79abd63238e058d3aa0da4222370783",
+    "0.8.1": "75788a355bab047591660579746f2785a0e19c789744ed6d28cf94fdaf456139"
+  },
+  "receipts_sha256": "e8baccaa28c12455dbd910f4482ab4e3f995805b29e59abbde3e596191e99ea5",
+  "jobs": 100,
+  "waiting": 98,
+  "page_sizes": [
+    43,
+    43,
+    12
+  ],
+  "fallback_ids": [
+    "job-37",
+    "job-22"
+  ],
+  "paged_checks": [
+    10,
+    50,
+    80,
+    100
+  ],
+  "rounds": 6,
+  "samples": {
+    "1": {
+      "calls": 1,
+      "versions": {
+        "0.8.0": [
+          {
+            "wall_ms": 7.9,
+            "cpu_ms": 6.376,
+            "peak_rss_mib": 3.719,
+            "wire_bytes": 1424
+          },
+          {
+            "wall_ms": 8.532,
+            "cpu_ms": 6.864,
+            "peak_rss_mib": 3.703,
+            "wire_bytes": 1424
+          },
+          {
+            "wall_ms": 9.186,
+            "cpu_ms": 7.451,
+            "peak_rss_mib": 3.719,
+            "wire_bytes": 1424
+          },
+          {
+            "wall_ms": 7.332,
+            "cpu_ms": 6.066,
+            "peak_rss_mib": 3.719,
+            "wire_bytes": 1424
+          },
+          {
+            "wall_ms": 8.958,
+            "cpu_ms": 7.14,
+            "peak_rss_mib": 3.719,
+            "wire_bytes": 1424
+          },
+          {
+            "wall_ms": 13.188,
+            "cpu_ms": 8.507,
+            "peak_rss_mib": 3.719,
+            "wire_bytes": 1424
+          }
+        ],
+        "0.8.1": [
+          {
+            "wall_ms": 9.33,
+            "cpu_ms": 7.941,
+            "peak_rss_mib": 3.609,
+            "wire_bytes": 1424
+          },
+          {
+            "wall_ms": 9.48,
+            "cpu_ms": 7.498,
+            "peak_rss_mib": 3.578,
+            "wire_bytes": 1424
+          },
+          {
+            "wall_ms": 8.36,
+            "cpu_ms": 6.782,
+            "peak_rss_mib": 3.656,
+            "wire_bytes": 1424
+          },
+          {
+            "wall_ms": 7.74,
+            "cpu_ms": 6.242,
+            "peak_rss_mib": 3.656,
+            "wire_bytes": 1424
+          },
+          {
+            "wall_ms": 8.833,
+            "cpu_ms": 7.031,
+            "peak_rss_mib": 3.594,
+            "wire_bytes": 1424
+          },
+          {
+            "wall_ms": 10.317,
+            "cpu_ms": 8.477,
+            "peak_rss_mib": 3.578,
+            "wire_bytes": 1424
+          }
+        ]
+      }
+    },
+    "10": {
+      "calls": 10,
+      "versions": {
+        "0.8.0": [
+          {
+            "wall_ms": 8.392,
+            "cpu_ms": 6.923,
+            "peak_rss_mib": 3.797,
+            "wire_bytes": 9032
+          },
+          {
+            "wall_ms": 8.96,
+            "cpu_ms": 7.446,
+            "peak_rss_mib": 3.859,
+            "wire_bytes": 9032
+          },
+          {
+            "wall_ms": 9.026,
+            "cpu_ms": 7.413,
+            "peak_rss_mib": 3.844,
+            "wire_bytes": 9032
+          },
+          {
+            "wall_ms": 8.771,
+            "cpu_ms": 7.262,
+            "peak_rss_mib": 3.859,
+            "wire_bytes": 9032
+          },
+          {
+            "wall_ms": 9.015,
+            "cpu_ms": 7.41,
+            "peak_rss_mib": 3.812,
+            "wire_bytes": 9032
+          },
+          {
+            "wall_ms": 10.443,
+            "cpu_ms": 8.471,
+            "peak_rss_mib": 3.875,
+            "wire_bytes": 9032
+          }
+        ],
+        "0.8.1": [
+          {
+            "wall_ms": 8.063,
+            "cpu_ms": 6.604,
+            "peak_rss_mib": 3.766,
+            "wire_bytes": 9032
+          },
+          {
+            "wall_ms": 8.528,
+            "cpu_ms": 7.037,
+            "peak_rss_mib": 3.812,
+            "wire_bytes": 9032
+          },
+          {
+            "wall_ms": 8.605,
+            "cpu_ms": 7.071,
+            "peak_rss_mib": 3.781,
+            "wire_bytes": 9032
+          },
+          {
+            "wall_ms": 8.181,
+            "cpu_ms": 6.614,
+            "peak_rss_mib": 3.766,
+            "wire_bytes": 9032
+          },
+          {
+            "wall_ms": 9.245,
+            "cpu_ms": 7.452,
+            "peak_rss_mib": 3.781,
+            "wire_bytes": 9032
+          },
+          {
+            "wall_ms": 10.389,
+            "cpu_ms": 8.392,
+            "peak_rss_mib": 3.828,
+            "wire_bytes": 9032
+          }
+        ]
+      }
+    },
+    "50": {
+      "calls": 50,
+      "versions": {
+        "0.8.0": [
+          {
+            "wall_ms": 10.401,
+            "cpu_ms": 8.809,
+            "peak_rss_mib": 3.953,
+            "wire_bytes": 42818
+          },
+          {
+            "wall_ms": 11.226,
+            "cpu_ms": 9.629,
+            "peak_rss_mib": 3.938,
+            "wire_bytes": 42818
+          },
+          {
+            "wall_ms": 11.072,
+            "cpu_ms": 9.443,
+            "peak_rss_mib": 3.938,
+            "wire_bytes": 42818
+          },
+          {
+            "wall_ms": 10.897,
+            "cpu_ms": 9.308,
+            "peak_rss_mib": 3.938,
+            "wire_bytes": 42818
+          },
+          {
+            "wall_ms": 11.06,
+            "cpu_ms": 9.288,
+            "peak_rss_mib": 3.969,
+            "wire_bytes": 42818
+          },
+          {
+            "wall_ms": 12.484,
+            "cpu_ms": 10.619,
+            "peak_rss_mib": 3.953,
+            "wire_bytes": 42818
+          }
+        ],
+        "0.8.1": [
+          {
+            "wall_ms": 10.13,
+            "cpu_ms": 8.473,
+            "peak_rss_mib": 3.938,
+            "wire_bytes": 42818
+          },
+          {
+            "wall_ms": 10.524,
+            "cpu_ms": 8.787,
+            "peak_rss_mib": 3.969,
+            "wire_bytes": 42818
+          },
+          {
+            "wall_ms": 10.233,
+            "cpu_ms": 8.574,
+            "peak_rss_mib": 3.875,
+            "wire_bytes": 42818
+          },
+          {
+            "wall_ms": 9.487,
+            "cpu_ms": 7.958,
+            "peak_rss_mib": 3.891,
+            "wire_bytes": 42818
+          },
+          {
+            "wall_ms": 9.023,
+            "cpu_ms": 7.627,
+            "peak_rss_mib": 3.906,
+            "wire_bytes": 42818
+          },
+          {
+            "wall_ms": 11.765,
+            "cpu_ms": 9.877,
+            "peak_rss_mib": 3.953,
+            "wire_bytes": 42818
+          }
+        ]
+      }
+    },
+    "80": {
+      "calls": 80,
+      "versions": {
+        "0.8.0": [
+          {
+            "wall_ms": 12.661,
+            "cpu_ms": 10.991,
+            "peak_rss_mib": 3.953,
+            "wire_bytes": 68165
+          },
+          {
+            "wall_ms": 13.633,
+            "cpu_ms": 11.744,
+            "peak_rss_mib": 3.938,
+            "wire_bytes": 68165
+          },
+          {
+            "wall_ms": 13.257,
+            "cpu_ms": 11.352,
+            "peak_rss_mib": 3.922,
+            "wire_bytes": 68165
+          },
+          {
+            "wall_ms": 14.278,
+            "cpu_ms": 12.395,
+            "peak_rss_mib": 3.953,
+            "wire_bytes": 68165
+          },
+          {
+            "wall_ms": 11.94,
+            "cpu_ms": 10.511,
+            "peak_rss_mib": 3.938,
+            "wire_bytes": 68165
+          },
+          {
+            "wall_ms": 21.079,
+            "cpu_ms": 12.308,
+            "peak_rss_mib": 3.938,
+            "wire_bytes": 68165
+          }
+        ],
+        "0.8.1": [
+          {
+            "wall_ms": 10.444,
+            "cpu_ms": 8.777,
+            "peak_rss_mib": 3.938,
+            "wire_bytes": 68165
+          },
+          {
+            "wall_ms": 11.215,
+            "cpu_ms": 9.458,
+            "peak_rss_mib": 3.969,
+            "wire_bytes": 68165
+          },
+          {
+            "wall_ms": 11.749,
+            "cpu_ms": 9.987,
+            "peak_rss_mib": 3.969,
+            "wire_bytes": 68165
+          },
+          {
+            "wall_ms": 10.605,
+            "cpu_ms": 9.101,
+            "peak_rss_mib": 3.938,
+            "wire_bytes": 68165
+          },
+          {
+            "wall_ms": 11.304,
+            "cpu_ms": 9.378,
+            "peak_rss_mib": 3.922,
+            "wire_bytes": 68165
+          },
+          {
+            "wall_ms": 11.204,
+            "cpu_ms": 9.482,
+            "peak_rss_mib": 3.953,
+            "wire_bytes": 68165
+          }
+        ]
+      }
+    },
+    "100": {
+      "calls": 100,
+      "versions": {
+        "0.8.0": [
+          {
+            "wall_ms": 13.79,
+            "cpu_ms": 12.059,
+            "peak_rss_mib": 3.953,
+            "wire_bytes": 85067
+          },
+          {
+            "wall_ms": 15.026,
+            "cpu_ms": 13.729,
+            "peak_rss_mib": 3.969,
+            "wire_bytes": 85067
+          },
+          {
+            "wall_ms": 13.357,
+            "cpu_ms": 11.779,
+            "peak_rss_mib": 3.953,
+            "wire_bytes": 85067
+          },
+          {
+            "wall_ms": 14.42,
+            "cpu_ms": 12.697,
+            "peak_rss_mib": 3.969,
+            "wire_bytes": 85067
+          },
+          {
+            "wall_ms": 14.172,
+            "cpu_ms": 12.441,
+            "peak_rss_mib": 3.969,
+            "wire_bytes": 85067
+          },
+          {
+            "wall_ms": 15.279,
+            "cpu_ms": 13.088,
+            "peak_rss_mib": 3.938,
+            "wire_bytes": 85067
+          }
+        ],
+        "0.8.1": [
+          {
+            "wall_ms": 11.315,
+            "cpu_ms": 9.558,
+            "peak_rss_mib": 3.984,
+            "wire_bytes": 85067
+          },
+          {
+            "wall_ms": 12.193,
+            "cpu_ms": 10.53,
+            "peak_rss_mib": 3.984,
+            "wire_bytes": 85067
+          },
+          {
+            "wall_ms": 10.671,
+            "cpu_ms": 9.251,
+            "peak_rss_mib": 3.906,
+            "wire_bytes": 85067
+          },
+          {
+            "wall_ms": 12.185,
+            "cpu_ms": 10.585,
+            "peak_rss_mib": 3.938,
+            "wire_bytes": 85067
+          },
+          {
+            "wall_ms": 10.399,
+            "cpu_ms": 8.912,
+            "peak_rss_mib": 3.984,
+            "wire_bytes": 85067
+          },
+          {
+            "wall_ms": 14.022,
+            "cpu_ms": 11.766,
+            "peak_rss_mib": 3.906,
+            "wire_bytes": 85067
+          }
+        ]
+      }
+    },
+    "pages": {
+      "calls": 5,
+      "versions": {
+        "0.8.0": [
+          {
+            "wall_ms": 9.641,
+            "cpu_ms": 8.073,
+            "peak_rss_mib": 4.047,
+            "wire_bytes": 66613
+          },
+          {
+            "wall_ms": 9.904,
+            "cpu_ms": 8.313,
+            "peak_rss_mib": 4.031,
+            "wire_bytes": 66613
+          },
+          {
+            "wall_ms": 9.82,
+            "cpu_ms": 8.203,
+            "peak_rss_mib": 4.047,
+            "wire_bytes": 66613
+          },
+          {
+            "wall_ms": 9.458,
+            "cpu_ms": 7.883,
+            "peak_rss_mib": 4.0,
+            "wire_bytes": 66613
+          },
+          {
+            "wall_ms": 9.23,
+            "cpu_ms": 7.648,
+            "peak_rss_mib": 4.016,
+            "wire_bytes": 66613
+          },
+          {
+            "wall_ms": 11.688,
+            "cpu_ms": 9.89,
+            "peak_rss_mib": 4.016,
+            "wire_bytes": 66613
+          }
+        ],
+        "0.8.1": [
+          {
+            "wall_ms": 9.504,
+            "cpu_ms": 7.893,
+            "peak_rss_mib": 4.031,
+            "wire_bytes": 66613
+          },
+          {
+            "wall_ms": 10.053,
+            "cpu_ms": 8.243,
+            "peak_rss_mib": 4.047,
+            "wire_bytes": 66613
+          },
+          {
+            "wall_ms": 9.95,
+            "cpu_ms": 8.217,
+            "peak_rss_mib": 4.031,
+            "wire_bytes": 66613
+          },
+          {
+            "wall_ms": 9.724,
+            "cpu_ms": 8.048,
+            "peak_rss_mib": 3.984,
+            "wire_bytes": 66613
+          },
+          {
+            "wall_ms": 9.751,
+            "cpu_ms": 7.944,
+            "peak_rss_mib": 4.0,
+            "wire_bytes": 66613
+          },
+          {
+            "wall_ms": 9.948,
+            "cpu_ms": 8.247,
+            "peak_rss_mib": 3.969,
+            "wire_bytes": 66613
+          }
+        ]
+      }
+    }
+  },
+  "order": "Rotate methods left each round and reverse binary order on alternate rounds.",
+  "scope": "One prepared MCP stdio session per sample, startup through EOF with initialization. Excludes setup, cursor discovery, Python, client latency, verification and tool discovery. No model calls.",
+  "baseline_commit": "de9a1f7f6ed620b15f4715f5dc69fa1ced541d94",
+  "deadline_lookup": {
+    "source": "src/store.rs",
+    "command": "cargo test --offline --locked --bin mica -- --exact --test-threads=1 store::tests::deadline_lookup --nocapture",
+    "scope": "SQLite VM steps for the existence check alone on an in-memory database. Compare the same SQL with and without likely(). No preparation, updates, job fetches or timing.",
+    "samples": [
+      {
+        "deadlines": "none",
+        "hint": 14,
+        "jobs": 1,
+        "plain": 24,
+        "sqlite": "3.46.0"
+      },
+      {
+        "deadlines": "future",
+        "hint": 22,
+        "jobs": 1,
+        "plain": 24,
+        "sqlite": "3.46.0"
+      },
+      {
+        "deadlines": "due",
+        "hint": 24,
+        "jobs": 1,
+        "plain": 25,
+        "sqlite": "3.46.0"
+      },
+      {
+        "deadlines": "none",
+        "hint": 14,
+        "jobs": 10,
+        "plain": 78,
+        "sqlite": "3.46.0"
+      },
+      {
+        "deadlines": "future",
+        "hint": 22,
+        "jobs": 10,
+        "plain": 78,
+        "sqlite": "3.46.0"
+      },
+      {
+        "deadlines": "due",
+        "hint": 24,
+        "jobs": 10,
+        "plain": 25,
+        "sqlite": "3.46.0"
+      },
+      {
+        "deadlines": "none",
+        "hint": 14,
+        "jobs": 100,
+        "plain": 618,
+        "sqlite": "3.46.0"
+      },
+      {
+        "deadlines": "future",
+        "hint": 22,
+        "jobs": 100,
+        "plain": 618,
+        "sqlite": "3.46.0"
+      },
+      {
+        "deadlines": "due",
+        "hint": 24,
+        "jobs": 100,
+        "plain": 25,
+        "sqlite": "3.46.0"
+      }
+    ]
+  }
+}

@@ -338,6 +338,27 @@ class Acceptance(unittest.TestCase):
         self.assertEqual(client.tool("show", id="new")["summary"]["rows"], 12)
         self.assertEqual(client.tool("show", id="c")["summary"]["rows"], 6)
 
+    def test_selected_receipts(self):
+        from selection import selected
+
+        client = MCP(self.args)
+        self.addCleanup(client.close)
+        jobs = [dict(id=k, input="ci.jsonl") for k in ("c", "a", "d", "b", "e")]
+        receipts = client.tool("batch", jobs=jobs)["items"]
+        # Read only c, a and b, in that order. The original receipts still
+        # describe a and b as waiting, and d/e belong to the other work.
+        wanted = [receipts[i] for i in (0, 1, 3)]
+        client.tool("resolve", id="a", request=wanted[1]["request"], answer="kept")
+        client.tool("cancel", id="b", request=wanted[2]["request"])
+        direct = selected(client.tool, wanted)
+        self.assertEqual([(r["id"], r["state"]) for r in direct],
+                         [("c", "waiting"), ("a", "done"), ("b", "cancelled")])
+        self.assertEqual(direct[1]["answer"], "kept")
+        self.assertEqual(selected(client.tool, wanted, paged=True), direct)
+        wrong = [dict(wanted[0], request=wanted[1]["request"])]
+        with self.assertRaisesRegex(RuntimeError, "receipt mismatch"):
+            selected(client.tool, wrong, paged=True)
+
     def test_pending_detail_cursor(self):
         jobs = [{"id": k, "input": "ci.jsonl"} for k in "edcba"]
         path = self.home / "jobs.json"
