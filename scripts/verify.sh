@@ -41,7 +41,7 @@ case "$mode" in
         cargo test --locked --bin mica -- --exact --test-threads=4 \
             plan::tests::pipelines plan::tests::duration_filter plan::tests::rejects_unsafe_or_malformed_plans \
             plan::tests::field_locations plan::tests::field_spelling plan::tests::numeric_arguments \
-            plan::tests::combined_filters stream::records::tests::combined_filters \
+            plan::tests::short_queries plan::tests::combined_filters stream::records::tests::combined_filters \
             plan::tests::sum_columns_have_types stream::records::tests::sum_by_size stream::records::tests::sum_range_and_ties \
             plan::tests::columns_have_types plan::tests::count_value_is_one_group plan::tests::text_literals stream::records::tests::counts_before_limit \
             stream::records::tests::count_value_before_ranking stream::records::tests::selected_columns_only stream::records::tests::text_matches \
@@ -93,6 +93,8 @@ if [ "$extended" = false ]; then
     python3 tests/readme.py Walkthrough.test_script_contrasts
     python3 tests/readme.py Walkthrough.test_check_answer
     python3 tests/readme.py Walkthrough.test_combined_filters
+    python3 tests/readme.py Walkthrough.test_short_plans
+    python3 tests/readme.py Walkthrough.test_short_queries
     python3 tests/readme.py Walkthrough.test_filter_cost
     python3 tests/readme.py Walkthrough.test_jq_rankings
     python3 tests/readme.py Walkthrough.test_jq_tasks Walkthrough.test_varied_answer
@@ -107,7 +109,7 @@ if [ "$extended" = false ]; then
         Acceptance.test_manifest_ownership Acceptance.test_manifest_all_or_nothing \
         Acceptance.test_run_stdout Acceptance.test_run_requires_local_result Acceptance.test_inline_script \
         Acceptance.test_argument_diagnostics Acceptance.test_sum_resume Acceptance.test_named_count Acceptance.test_text_selection Acceptance.test_record_columns Acceptance.test_failure_streaks Acceptance.test_count_and_duration \
-        Acceptance.test_duration_filter Acceptance.test_combined_filters \
+        Acceptance.test_duration_filter Acceptance.test_combined_filters Acceptance.test_short_queries \
         Acceptance.test_batch_shares_scans_not_decisions Acceptance.test_mcp_tool_contract Acceptance.test_mcp_batch \
         Acceptance.test_analysis_per_pass Acceptance.test_selected_receipts Acceptance.test_pending_detail_cursor Acceptance.test_pending_detail_bytes
     python3 examples/peak_batch.py

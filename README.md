@@ -4,15 +4,13 @@
 
 Give Mica a stream of JSON objects and a few lines of typed code. It checks the script, reads the input once and prints a compact answer. A job that needs a later decision can save its progress and release its worker.
 
-**v0.18.0** · Experimental · Rust · Local CLI and MCP over stdio · No API key required
+**v0.19.0** · Experimental · Rust · Local CLI and MCP over stdio · No API key required
 
-**Which file type takes up the most space?** The [build inventory](examples/files.jsonl) has more JavaScript files than source maps. Now sum the bytes for files of at least 1 KiB. Here is the entire [script](examples/size.mica).
+**Which file type takes up the most space?** JavaScript has the most files in this [build inventory](examples/files.jsonl). These [two lines](examples/size-short.mica) keep files of at least 1 KiB, add the bytes by extension and return the top three.
 
 ```text
-rows = jsonl.read(run)
-large = jsonl.at_least(rows, .bytes, 1024)
-sizes = jsonl.sum_by(large, .extension, .bytes, 3)
-return report(run, sizes)
+jsonl.at_least(.bytes, 1024)
+jsonl.sum_by(.extension, .bytes, 3)
 ```
 
 | Input | Most files | Most bytes |
@@ -20,7 +18,7 @@ return report(run, sizes)
 | [Original build](examples/files.jsonl) | js × 2 | **map · 8,192** |
 | [One JS file grows by 4 KiB](examples/files-grown.jsonl) | js × 2 | **js · 10,240** |
 
-Both inputs give the same 196-byte [count report](examples/files.mica). The size report catches the change. Swap the fields to total [tool usage](examples/usage.jsonl) or [test time](examples/ci.jsonl) with the same three operations.
+Both inputs give the same 196-byte [count report](examples/files.mica). The size report catches the change. Swap the fields to total [tool usage](examples/usage.jsonl) or [test time](examples/ci.jsonl) with the same two lines.
 
 ## Quickstart
 
@@ -29,8 +27,8 @@ From the source tree, use a Unix shell, Rust 1.89+ with Cargo and a C compiler f
 ```sh
 cargo build --release --locked --bin mica
 FILES_HOME=$(mktemp -d)
-./target/release/mica --home "$FILES_HOME" run examples/size.mica < examples/files.jsonl
-./target/release/mica --home "$FILES_HOME" run examples/size.mica < examples/files-grown.jsonl
+./target/release/mica --home "$FILES_HOME" run examples/size-short.mica < examples/files.jsonl
+./target/release/mica --home "$FILES_HOME" run examples/size-short.mica < examples/files-grown.jsonl
 ./target/release/mica --home "$FILES_HOME" run examples/files.mica < examples/files.jsonl
 ```
 
@@ -46,6 +44,21 @@ return report(run, counts)
 Four files qualify. The counts are **js × 2, css × 1, map × 1**. Each command prints one JSON object with `rows: 6`, `matched: 4` and three entries in `top`. Use **`mica run SCRIPT < input.jsonl`** for a local answer. Errors go to stderr. A bad row yields no partial summary.
 
 The caller supplies a finite stream. Mica keeps the same row, byte, time, group and summary limits as a stored scan. The home (default `.mica`) coordinates four scan slots. A new home gets four empty lock files. When reading stdin, `run` leaves no input copy, job or database and never opens a pre-existing job store. A producer that stalls can hold a slot because the deadline is checked between reads. Finish the input before calling when the producer might wait.
+
+**One stream, one final answer.** Write one `jsonl.` call per line. Use zero, one or both filters (`at_least` and `equals`), each once in either order. Finish with `count_by`, `count_value` or `sum_by`. A single call counts the tool whose name includes a comma.
+
+```sh
+./target/release/mica --home "$FILES_HOME" run -e 'jsonl.count_value(.tool, "format, lint")' < examples/usage.jsonl
+```
+
+There is one match in the [log](examples/usage.jsonl). The comma inside quotes is part of the name. Short queries read the supplied input and return the summary implicitly. Use the full form for `await` or `ci.*`. Keep one form per script. Compare the two-line sum with this [full script](examples/size.mica) using `mica check`. The plans match.
+
+```text
+rows = jsonl.read(run)
+large = jsonl.at_least(rows, .bytes, 1024)
+sizes = jsonl.sum_by(large, .extension, .bytes, 3)
+return report(run, sizes)
+```
 
 **Want to keep the result?** Continue in the same shell. `submit` gives the job an ID and saves its summary in SQLite. Use it for any script with `await`. The CLI rejects `await` in `run` before reading stdin, even if the filter would match nothing.
 
@@ -636,6 +649,8 @@ The [30 questions](examples/tasks.json) cover build artifacts, synthetic CI tool
 
 **30/30 reference scripts matched** on row and byte counts, matching rows, groups and ranked entries. The suite includes 14 sums, eight group counts and eight named counts. A zero sum retains its key. An absent key has no group. Run `python3 examples/tasks.py` after building the release binary to reproduce the [recorded results](evidence/tasks.json).
 
+**How much code disappears?** The [30 hand-written references](examples/tasks.py) take **3,992** UTF-8 bytes in full and **1,739** in [short form](evidence/short-queries.json), including final newlines. [All 30 plans](tests/readme.py) match pairwise. Run `python3 examples/short_queries.py` to [check](examples/short_queries.py) 30 originals, 30 extensions, 20 boundaries and 11 extra variants. All 91 rankings, matching row counts, group counts, row totals and input sizes agree with Python. Source size depends on variable names and formatting. The timings below cover earlier versions. Short-query timings and model token counts remain unmeasured.
+
 | Recorded run · macOS arm64 | Median of 8 `--version` calls | Median of 30 `run` calls | Largest `run` RSS |
 | --- | ---: | ---: | ---: |
 | [v0.16.0](evidence/tasks.json) | 4.835 ms | 4.99 ms | 2.578 MiB |
@@ -1012,7 +1027,7 @@ sh scripts/verify.sh source
 
 For extended measurement reports, the local runner takes `--extended source NEW_REPORT_DIR`. The [strict Linux runner](scripts/cloud.sh) takes `--extended NEW_REPORT_DIR source`. Both require the explicit flag before a report directory. The Linux runner requires Unix socket support, records the host and checksums, and [checks the measurements](scripts/summarize.py) against the executable. A daily pass provides no evidence for these trials.
 
-| Platform | Evidence available for v0.18.0 |
+| Platform | Evidence available for v0.19.0 |
 | --- | --- |
 | macOS arm64 · Rust 1.92 | Daily CLI, stdio and clean restart verified. Extended checks have not been repeated for this version. |
 | Linux x86_64 · musl | Native Linux and cloud verification are pending. |
@@ -1096,7 +1111,7 @@ To preview reclamation, run `mica_demo prune-input ci.jsonl` after every job usi
 
 [Inspect the storage code](src/storage.rs) · [Run the failure tests](tests/storage.py) · [Replay a full database](scripts/storage_trial.py)
 
-**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with a stored job command in v0.18.0 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.18.0 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
+**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with a stored job command in v0.19.0 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.19.0 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
 
 ## Roadmap
 

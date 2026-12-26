@@ -279,6 +279,34 @@ class Walkthrough(unittest.TestCase):
                 self.assertIn(f'{median(s["wall_ms"] for s in runs):.3f} ms', doc)
                 self.assertIn(f'{median(s[rss] for s in runs):.3f} MiB', doc)
 
+    def test_short_plans(self):
+        from short_queries import query
+        from tasks import cases
+
+        for task, _, full, _ in cases():
+            expected = sp.check_output([BIN, "check", "-e", full])
+            self.assertEqual(sp.check_output([BIN, "check", "-e", query(task)]), expected, task)
+
+    def test_short_queries(self):
+        from collections import Counter
+        from short_queries import report
+
+        data = json.loads(read("evidence/short-queries.json"))
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(report(Path(tmp)), data)
+        rows = data["results"]
+        self.assertEqual(rows[0]["script"], read("examples/size-short.mica"))
+        self.assertEqual((len(rows), data["checks"]), (30, 91))
+        self.assertEqual(Counter(v for r in rows for v in r["verified"]),
+                         dict(original=30, extended=30, boundary=20, varied=11))
+        self.assertTrue(all(r["short_bytes"] < r["full_bytes"] for r in rows))
+        for name in DOCUMENTS[:2]:
+            doc = read(name)
+            self.assertIn(rows[0]["script"].strip(), doc)
+            self.assertIn(f'python3 {data["driver"]}', doc)
+            for key in ("full_bytes", "short_bytes"):
+                self.assertIn(f'{data[key]:,}', doc)
+
     def test_combined_filters(self):
         from filters import report
 

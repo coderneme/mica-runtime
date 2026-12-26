@@ -1,0 +1,2 @@
+jsonl.at_least(.bytes, 1024)
+jsonl.sum_by(.extension, .bytes, 3)

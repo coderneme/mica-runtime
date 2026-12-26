@@ -1,0 +1,372 @@
+{
+  "driver": "examples/short_queries.py",
+  "model_calls": 0,
+  "generation_tokens": null,
+  "first_try_accuracy": null,
+  "checks": 91,
+  "full_bytes": 3992,
+  "short_bytes": 1739,
+  "results": [
+    {
+      "id": "file-size",
+      "input": "files.jsonl",
+      "script": "jsonl.at_least(.bytes, 1024)\njsonl.sum_by(.extension, .bytes, 3)\n",
+      "verified": [
+        "original",
+        "extended",
+        "boundary"
+      ],
+      "full_bytes": 145,
+      "short_bytes": 65
+    },
+    {
+      "id": "file-grown",
+      "input": "files-grown.jsonl",
+      "script": "jsonl.at_least(.bytes, 1024)\njsonl.sum_by(.extension, .bytes, 1)\n",
+      "verified": [
+        "original",
+        "extended",
+        "boundary"
+      ],
+      "full_bytes": 145,
+      "short_bytes": 65
+    },
+    {
+      "id": "file-count",
+      "input": "files.jsonl",
+      "script": "jsonl.at_least(.bytes, 1024)\njsonl.count_by(.extension, 3)\n",
+      "verified": [
+        "original",
+        "extended",
+        "boundary"
+      ],
+      "full_bytes": 139,
+      "short_bytes": 59
+    },
+    {
+      "id": "file-all",
+      "input": "files.jsonl",
+      "script": "jsonl.count_by(.extension, 2)\n",
+      "verified": [
+        "original",
+        "extended",
+        "boundary"
+      ],
+      "full_bytes": 89,
+      "short_bytes": 30
+    },
+    {
+      "id": "file-css",
+      "input": "files.jsonl",
+      "script": "jsonl.at_least(.bytes, 1024)\njsonl.count_value(.extension, \"css\")\n",
+      "verified": [
+        "original",
+        "extended",
+        "boundary"
+      ],
+      "full_bytes": 146,
+      "short_bytes": 66
+    },
+    {
+      "id": "file-empty",
+      "input": "files.jsonl",
+      "script": "jsonl.count_value(.path, \"main.css\")\n",
+      "verified": [
+        "original",
+        "extended",
+        "boundary"
+      ],
+      "full_bytes": 96,
+      "short_bytes": 37
+    },
+    {
+      "id": "file-paths",
+      "input": "files.jsonl",
+      "script": "jsonl.equals(.extension, \"js\")\njsonl.sum_by(.path, .bytes, 3)\n",
+      "verified": [
+        "original",
+        "extended",
+        "boundary",
+        "varied"
+      ],
+      "full_bytes": 142,
+      "short_bytes": 62
+    },
+    {
+      "id": "file-filter",
+      "input": "files.jsonl",
+      "script": "jsonl.equals(.extension, \"css\")\njsonl.sum_by(.extension, .bytes, 1)\n",
+      "verified": [
+        "original",
+        "extended",
+        "boundary"
+      ],
+      "full_bytes": 148,
+      "short_bytes": 68
+    },
+    {
+      "id": "file-limit",
+      "input": "files.jsonl",
+      "script": "jsonl.at_least(.bytes, 8193)\njsonl.count_by(.extension, 2)\n",
+      "verified": [
+        "original",
+        "extended",
+        "boundary"
+      ],
+      "full_bytes": 139,
+      "short_bytes": 59
+    },
+    {
+      "id": "file-exact",
+      "input": "files.jsonl",
+      "script": "jsonl.equals(.extension, \"js\")\njsonl.count_value(.path, \"vendor.js\")\n",
+      "verified": [
+        "original",
+        "extended",
+        "boundary",
+        "varied"
+      ],
+      "full_bytes": 149,
+      "short_bytes": 69
+    },
+    {
+      "id": "tool-units",
+      "input": "usage.jsonl",
+      "script": "jsonl.at_least(.units, 1)\njsonl.sum_by(.tool, .units, 3)\n",
+      "verified": [
+        "original",
+        "extended"
+      ],
+      "full_bytes": 137,
+      "short_bytes": 57
+    },
+    {
+      "id": "tool-net",
+      "input": "usage.jsonl",
+      "script": "jsonl.sum_by(.tool, .units, 4)\n",
+      "verified": [
+        "original",
+        "extended"
+      ],
+      "full_bytes": 90,
+      "short_bytes": 31
+    },
+    {
+      "id": "tool-adjust",
+      "input": "usage.jsonl",
+      "script": "jsonl.equals(.stage, \"adjust\")\njsonl.sum_by(.tool, .units, 2)\n",
+      "verified": [
+        "original",
+        "extended",
+        "varied"
+      ],
+      "full_bytes": 142,
+      "short_bytes": 62
+    },
+    {
+      "id": "tool-time",
+      "input": "usage.jsonl",
+      "script": "jsonl.at_least(.duration_ms, 90)\njsonl.sum_by(.tool, .units, 2)\n",
+      "verified": [
+        "original",
+        "extended",
+        "varied"
+      ],
+      "full_bytes": 144,
+      "short_bytes": 64
+    },
+    {
+      "id": "tool-stage",
+      "input": "usage.jsonl",
+      "script": "jsonl.sum_by(.stage, .duration_ms, 3)\n",
+      "verified": [
+        "original",
+        "extended"
+      ],
+      "full_bytes": 97,
+      "short_bytes": 38
+    },
+    {
+      "id": "tool-tie",
+      "input": "usage.jsonl",
+      "script": "jsonl.count_by(.tool, 2)\n",
+      "verified": [
+        "original",
+        "extended"
+      ],
+      "full_bytes": 84,
+      "short_bytes": 25
+    },
+    {
+      "id": "tool-check",
+      "input": "usage.jsonl",
+      "script": "jsonl.equals(.stage, \"check\")\njsonl.count_by(.tool, 3)\n",
+      "verified": [
+        "original",
+        "extended"
+      ],
+      "full_bytes": 135,
+      "short_bytes": 55
+    },
+    {
+      "id": "tool-comma",
+      "input": "usage.jsonl",
+      "script": "jsonl.count_value(.tool, \"format, lint\")\n",
+      "verified": [
+        "original",
+        "extended",
+        "varied"
+      ],
+      "full_bytes": 100,
+      "short_bytes": 41
+    },
+    {
+      "id": "tool-long",
+      "input": "usage.jsonl",
+      "script": "jsonl.at_least(.duration_ms, 50)\njsonl.count_value(.tool, \"test\")\n",
+      "verified": [
+        "original",
+        "extended"
+      ],
+      "full_bytes": 146,
+      "short_bytes": 66
+    },
+    {
+      "id": "tool-zero",
+      "input": "usage.jsonl",
+      "script": "jsonl.equals(.tool, \"test\")\njsonl.sum_by(.tool, .units, 1)\n",
+      "verified": [
+        "original",
+        "extended"
+      ],
+      "full_bytes": 139,
+      "short_bytes": 59
+    },
+    {
+      "id": "test-time",
+      "input": "ci.jsonl",
+      "script": "jsonl.at_least(.duration_ms, 0)\njsonl.sum_by(.status, .duration_ms, 3)\n",
+      "verified": [
+        "original",
+        "extended",
+        "boundary"
+      ],
+      "full_bytes": 151,
+      "short_bytes": 71
+    },
+    {
+      "id": "test-rare",
+      "input": "rare-failure.jsonl",
+      "script": "jsonl.equals(.status, \"failed\")\njsonl.sum_by(.signature, .duration_ms, 2)\n",
+      "verified": [
+        "original",
+        "extended",
+        "boundary",
+        "varied"
+      ],
+      "full_bytes": 154,
+      "short_bytes": 74
+    },
+    {
+      "id": "test-tie",
+      "input": "latency.jsonl",
+      "script": "jsonl.sum_by(.signature, .duration_ms, 1)\n",
+      "verified": [
+        "original",
+        "extended",
+        "boundary"
+      ],
+      "full_bytes": 101,
+      "short_bytes": 42
+    },
+    {
+      "id": "test-count",
+      "input": "ci.jsonl",
+      "script": "jsonl.at_least(.duration_ms, 7)\njsonl.count_by(.status, 3)\n",
+      "verified": [
+        "original",
+        "extended",
+        "boundary"
+      ],
+      "full_bytes": 139,
+      "short_bytes": 59
+    },
+    {
+      "id": "test-failure",
+      "input": "ci.jsonl",
+      "script": "jsonl.equals(.status, \"failed\")\njsonl.count_by(.signature, 2)\n",
+      "verified": [
+        "original",
+        "extended",
+        "boundary",
+        "varied"
+      ],
+      "full_bytes": 142,
+      "short_bytes": 62
+    },
+    {
+      "id": "test-publish",
+      "input": "six.jsonl",
+      "script": "jsonl.equals(.status, \"skipped\")\njsonl.count_value(.signature, \"publish\")\n",
+      "verified": [
+        "original",
+        "extended",
+        "boundary",
+        "varied"
+      ],
+      "full_bytes": 154,
+      "short_bytes": 74
+    },
+    {
+      "id": "test-skipped",
+      "input": "six.jsonl",
+      "script": "jsonl.equals(.status, \"skipped\")\njsonl.count_by(.signature, 5)\n",
+      "verified": [
+        "original",
+        "extended",
+        "boundary",
+        "varied"
+      ],
+      "full_bytes": 143,
+      "short_bytes": 63
+    },
+    {
+      "id": "test-passed",
+      "input": "auth-passed.jsonl",
+      "script": "jsonl.equals(.signature, \"auth\")\njsonl.count_value(.status, \"passed\")\n",
+      "verified": [
+        "original",
+        "extended",
+        "boundary",
+        "varied"
+      ],
+      "full_bytes": 150,
+      "short_bytes": 70
+    },
+    {
+      "id": "test-missing",
+      "input": "cart-passed.jsonl",
+      "script": "jsonl.equals(.status, \"skipped\")\njsonl.count_value(.signature, \"cart\")\n",
+      "verified": [
+        "original",
+        "extended",
+        "boundary",
+        "varied"
+      ],
+      "full_bytes": 151,
+      "short_bytes": 71
+    },
+    {
+      "id": "test-burst",
+      "input": "burst.jsonl",
+      "script": "jsonl.at_least(.duration_ms, 80)\njsonl.sum_by(.signature, .duration_ms, 2)\n",
+      "verified": [
+        "original",
+        "extended",
+        "boundary"
+      ],
+      "full_bytes": 155,
+      "short_bytes": 75
+    }
+  ]
+}

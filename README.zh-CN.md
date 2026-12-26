@@ -4,15 +4,13 @@
 
 给 Mica 一份逐行排列的 JSON 数据和几行脚本。它先检查类型，再读一遍输入，输出一份简短的答案。任务需要等人或模型判断时，可以保存进度，释放执行槽。
 
-**v0.18.0** · 实验阶段 · 本地 CLI 和 MCP 标准输入输出 · 无需 API 密钥
+**v0.19.0** · 实验阶段 · 本地 CLI 和 MCP 标准输入输出 · 无需 API 密钥
 
-**哪类文件最占空间？** [构建清单](examples/files.jsonl)里的 JavaScript 文件比映射文件多。只看至少 1 KiB 的文件，按扩展名累计字节数，答案就变了。这是[完整脚本](examples/size.mica)。
+**哪类文件最占空间？** [构建清单](examples/files.jsonl)里，JavaScript 文件数量最多。用[两行 Mica](examples/size-short.mica) 先选出至少 1 KiB 的文件，再按扩展名累计字节数，取前三名。
 
 ```text
-rows = jsonl.read(run)
-large = jsonl.at_least(rows, .bytes, 1024)
-sizes = jsonl.sum_by(large, .extension, .bytes, 3)
-return report(run, sizes)
+jsonl.at_least(.bytes, 1024)
+jsonl.sum_by(.extension, .bytes, 3)
 ```
 
 | 输入 | 文件数最多 | 总字节数最多 |
@@ -20,7 +18,7 @@ return report(run, sizes)
 | [原始构建清单](examples/files.jsonl) | js 两个 | **map · 8,192** |
 | [一个 JS 文件增大 4 KiB](examples/files-grown.jsonl) | js 两个 | **js · 10,240** |
 
-两份输入的[计数报告](examples/files.mica)完全相同，都是 196 字节。求和能看出差别。换掉字段和门槛，同样三步还能汇总[工具用量](examples/usage.jsonl)或[测试耗时](examples/ci.jsonl)。
+两份输入的[计数报告](examples/files.mica)完全相同，都是 196 字节。求和能看出差别。换掉字段和门槛，同样两行还能汇总[工具用量](examples/usage.jsonl)或[测试耗时](examples/ci.jsonl)。
 
 ## 快速上手
 
@@ -29,8 +27,8 @@ return report(run, sizes)
 ```sh
 cargo build --release --locked --bin mica
 FILES_HOME=$(mktemp -d)
-./target/release/mica --home "$FILES_HOME" run examples/size.mica < examples/files.jsonl
-./target/release/mica --home "$FILES_HOME" run examples/size.mica < examples/files-grown.jsonl
+./target/release/mica --home "$FILES_HOME" run examples/size-short.mica < examples/files.jsonl
+./target/release/mica --home "$FILES_HOME" run examples/size-short.mica < examples/files-grown.jsonl
 ./target/release/mica --home "$FILES_HOME" run examples/files.mica < examples/files.jsonl
 ```
 
@@ -46,6 +44,21 @@ return report(run, counts)
 四个文件符合条件，分别是 **js 两个、css 一个、map 一个**。三次运行各输出一个 JSON 对象，`rows` 为 6，`matched` 为 4，`top` 有三组。只需要本地结果时，运行 **`mica run SCRIPT < input.jsonl`** 即可。错误写到标准错误流，遇到无效行时不会输出部分结果。
 
 调用方提供有结束点的数据流。每行大小、总字节、时间、行数、分组和摘要上限与持久化任务一致。工作目录默认为 `.mica`，用于协调四个扫描槽。新目录会留下四个空锁文件。从标准输入读取时，`run` 不复制输入、不保存任务，也不会创建或打开数据库。扫描器在两次读取之间检查时限，输入端停顿时仍可能占用一个槽。上游可能长时间等待时，建议先准备好输入。
+
+**一条数据流，最后一行给出答案。** 每行写一个 `jsonl.` 调用。可以省略筛选，也可以按任意顺序各写一次 `at_least` 和 `equals`。最后用 `count_by`、`count_value` 或 `sum_by` 结束。比如要数出工具名恰好是 `format, lint` 的记录，一行就够了。
+
+```sh
+./target/release/mica --home "$FILES_HOME" run -e 'jsonl.count_value(.tool, "format, lint")' < examples/usage.jsonl
+```
+
+这份[日志](examples/usage.jsonl)里有一条匹配记录。引号中的逗号属于工具名。简写自动读取输入并返回摘要。需要 `await` 或 `ci.*` 时，用完整写法。一个脚本只能选一种写法。上面两行求和与下面的[完整脚本](examples/size.mica)生成相同的执行计划，可用 `mica check` 核对。
+
+```text
+rows = jsonl.read(run)
+large = jsonl.at_least(rows, .bytes, 1024)
+sizes = jsonl.sum_by(large, .extension, .bytes, 3)
+return report(run, sizes)
+```
 
 **需要保留结果时**，在同一个终端继续执行下面的命令。`submit` 会为任务分配一个由调用方指定的编号，并把摘要存入 SQLite。含 `await` 的脚本请用 `submit`。`run` 在读取标准输入之前就会拒绝这类脚本，即使最后可能没有匹配行。
 
@@ -636,6 +649,8 @@ python3 examples/filter_cost.py
 
 **30/30 份参考脚本通过核对**。逐题比较输入行数、字节数、匹配行数、组数与排名。包含 14 道求和、8 道分组计数和 8 道指定值计数。总和为零仍有分组，找不到指定键时没有分组。构建 release 版本后，运行 `python3 examples/tasks.py` 复现[原始数据](evidence/tasks.json)。
 
+**省掉多少样板代码？** [同一组 30 份手写参考解](examples/tasks.py)改用[简写](evidence/short-queries.json)，源码从 **3,992** 减至 **1,739** 个 UTF-8 字节（含行末换行）。[两种写法的执行计划](tests/readme.py)逐题相同。用 `python3 examples/short_queries.py` [复核](examples/short_queries.py) 30 份原始输入、30 份扩充输入、20 份边界输入和 11 份额外变体。91 次的排名、匹配行数、组数、总行数和输入字节数均与 Python 一致。变量命名和排版都会影响源码大小。下面的计时来自早期版本，简写的速度和模型生成 Token 尚未测量。
+
 | 实测版本 · macOS arm64 | 8 次 `--version` 中位数 | 30 次 `run` 中位数 | `run` 最高峰值 RSS |
 | --- | ---: | ---: | ---: |
 | [v0.16.0](evidence/tasks.json) | 4.835 ms | 4.99 ms | 2.578 MiB |
@@ -1012,7 +1027,7 @@ sh scripts/verify.sh source
 
 保存专项验收报告时，本地脚本的参数为 `--extended source NEW_REPORT_DIR`，[Linux 严格验收脚本](scripts/cloud.sh)的参数为 `--extended NEW_REPORT_DIR source`。两者都要求显式选择专项模式并指定新目录。Linux 验收要求宿主机支持 Unix 套接字，会保留平台信息和校验清单，并[核对测量结果](scripts/summarize.py)与本次程序是否一致。日常检查通过时，专项结果仍须单独列出。
 
-| 平台 | v0.18.0 的验证状态 |
+| 平台 | v0.19.0 的验证状态 |
 | --- | --- |
 | macOS arm64 · Rust 1.92 | 已验证 CLI、MCP 标准输入输出和正常重启。本版未重跑专项验收。 |
 | Linux x86_64 · musl | Linux 原生运行及云端验收仍待完成。 |
@@ -1096,7 +1111,7 @@ mica_demo status
 
 [查看存储实现](src/storage.rs) · [故障测试](tests/storage.py) · [数据库写满实验](scripts/storage_trial.py)
 
-**从 v0.1.0 或 v0.2.0 升级。** 请先关闭所有客户端，备份整个目录。v0.18.0 的持久化命令首次打开旧库时会迁移到格式 3。若需退回旧格式，请恢复备份。从 v0.3.0 到 v0.18.0 都使用格式 3。已保存的摘要保留原有字段。若需更换排序，请保留或找回输入文件，并用新任务号提交。旧记录没有输入内容摘要，仅凭这类记录无法回收文件。详见[从 v0.2.0 升到 v0.3.1 的实测结果](evidence/upgrade-03.json)和[验证脚本](scripts/check_upgrade.py)。归档时建议先验证完整备份，再启用新的工作目录。
+**从 v0.1.0 或 v0.2.0 升级。** 请先关闭所有客户端，备份整个目录。v0.19.0 的持久化命令首次打开旧库时会迁移到格式 3。若需退回旧格式，请恢复备份。从 v0.3.0 到 v0.19.0 都使用格式 3。已保存的摘要保留原有字段。若需更换排序，请保留或找回输入文件，并用新任务号提交。旧记录没有输入内容摘要，仅凭这类记录无法回收文件。详见[从 v0.2.0 升到 v0.3.1 的实测结果](evidence/upgrade-03.json)和[验证脚本](scripts/check_upgrade.py)。归档时建议先验证完整备份，再启用新的工作目录。
 
 ## 路线图
 

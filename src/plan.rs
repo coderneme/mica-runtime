@@ -131,7 +131,8 @@ fn text_literal(literal: &str, line: usize) -> Result<String> {
 fn field<T>(
     text: &str,
     line: usize,
-    slot: &str,
+    position: usize,
+    role: &str,
     other_type: Option<&Condition<T>>,
 ) -> Result<String> {
     if let Some(name) = text.strip_prefix('.').filter(|s| identifier(s)) {
@@ -143,28 +144,109 @@ fn field<T>(
     }
     // Only suggest inserting a dot if that single edit makes a valid selector.
     if identifier(text) {
-        bail!("line {line}, {slot} needs a leading dot");
+        bail!("line {line}, argument {position} ({role}) needs a leading dot");
     }
     bail!(
-        "line {line}, {slot} must be .name (1-40 ASCII letters, digits or underscores, no leading digit)"
+        "line {line}, argument {position} ({role}) must be .name (1-40 ASCII letters, digits or underscores, no leading digit)"
     )
 }
 
-fn call(expr: &str) -> Result<(&str, Vec<&str>)> {
+fn call(expr: &str, first_field: usize) -> Result<(&str, Vec<&str>)> {
     let (op, args) = expr
         .strip_suffix(')')
         .and_then(|s| s.split_once('('))
         .context("expected a tool call")?;
-    // Text literals occupy the third argument and can contain commas.
+    // The final text argument follows the field and may itself contain commas.
     let op = op.trim();
     let parts = match op {
-        "jsonl.equals" | "jsonl.count_value" => 3,
+        "jsonl.equals" | "jsonl.count_value" => first_field + 1,
         // Keep a fifth argument visible so it cannot merge with the limit.
         _ => 5,
     };
     let args: Vec<_> = args.splitn(parts, ',').map(str::trim).collect();
     ensure!(args.iter().all(|s| !s.is_empty()), "empty argument");
     Ok((op, args))
+}
+
+fn top_k(k: &str, n: usize, position: usize) -> Result<usize> {
+    k.parse::<usize>()
+        .ok()
+        .filter(|k| (1..=MAX_TOP_K).contains(k))
+        .with_context(|| {
+            format!(
+                "line {n}, argument {position} (limit) must be an integer from 1 to {MAX_TOP_K}"
+            )
+        })
+}
+
+impl Predicates {
+    // Both forms supply just the operands after the stream. Count positions in the source.
+    fn step(
+        &mut self,
+        op: &str,
+        args: &[&str],
+        n: usize,
+        first: usize,
+    ) -> Result<Option<(Aggregate, usize)>> {
+        let second = first + 1;
+        let key = |col| field(col, n, first, "group key", self.at_least.as_ref());
+        let (aggregate, limit) = match (op, args) {
+            ("jsonl.at_least", [col, value]) => {
+                ensure!(
+                    self.at_least.is_none(),
+                    "line {n}: duplicate jsonl.at_least"
+                );
+                self.at_least = Some(Condition {
+                    field: field(col, n, first, "filter field", self.equals.as_ref())?,
+                    value: value.parse().ok().with_context(|| {
+                        format!("line {n}, argument {second} (lower bound) must be a signed 64-bit integer")
+                    })?,
+                });
+                return Ok(None);
+            }
+            ("jsonl.equals", [col, literal]) => {
+                ensure!(self.equals.is_none(), "line {n}: duplicate jsonl.equals");
+                self.equals = Some(Condition {
+                    field: field(col, n, first, "filter field", self.at_least.as_ref())?,
+                    value: text_literal(literal, n)?,
+                });
+                return Ok(None);
+            }
+            ("jsonl.count_by", [col, k]) => (
+                Aggregate::Count {
+                    count_by: key(col)?,
+                    only_key: None,
+                },
+                top_k(k, n, second)?,
+            ),
+            ("jsonl.count_value", [col, literal]) => {
+                let count_by = key(col)?;
+                let wanted = text_literal(literal, n)?;
+                ensure!(valid_key(&wanted), "line {n}: invalid group name");
+                (
+                    Aggregate::Count {
+                        count_by,
+                        only_key: Some(wanted),
+                    },
+                    1,
+                )
+            }
+            ("jsonl.sum_by", [col, value, k]) => (
+                Aggregate::Sum {
+                    sum_by: key(col)?,
+                    value: field(value, n, second, "value to sum", self.equals.as_ref())?,
+                },
+                top_k(k, n, second + 1)?,
+            ),
+            _ => bail!("line {n}: unknown aggregation or wrong argument count"),
+        };
+        let (group, value) = aggregate.fields();
+        ensure!(
+            Some(group) != value,
+            "line {n}: one field cannot be both text and integer"
+        );
+        Ok(Some((aggregate, limit)))
+    }
 }
 
 // The only live value is the previous binding. Each transition consumes it.
@@ -178,18 +260,46 @@ enum Stage<'a> {
 
 pub fn compile(source: &str) -> Result<Plan> {
     ensure!(source.len() <= LIMIT, "script exceeds 4096 bytes");
+    let mut lines = source
+        .lines()
+        .enumerate()
+        .filter_map(|(i, raw)| {
+            let line = raw.trim();
+            (!line.is_empty() && !line.starts_with('#')).then_some((i + 1, line))
+        })
+        .peekable();
+    // No valid binding starts with "jsonl.". A bare query consumes the input
+    // directly and terminates at its only aggregation.
+    if lines
+        .peek()
+        .is_some_and(|(_, line)| line.starts_with("jsonl."))
+    {
+        let first = 1;
+        let mut filters = Predicates::default();
+        while let Some((n, line)) = lines.next() {
+            let (op, args) = call(line, first).with_context(|| format!("line {n}"))?;
+            if let Some((aggregate, limit)) = filters.step(op, &args, n, first)? {
+                if let Some((next, _)) = lines.next() {
+                    bail!("line {next}: statement after aggregation");
+                }
+                return Ok(Plan {
+                    query: Query::Records(Columns { aggregate, filters }),
+                    limit,
+                    wait: false,
+                });
+            }
+        }
+        bail!("missing jsonl.count_by, jsonl.count_value or jsonl.sum_by");
+    }
+    let first = 2; // Argument 1 is the named stream.
     let mut names = Vec::new();
     let mut stage = Stage::Start;
-    let mut lines = source.lines().enumerate().filter_map(|(i, raw)| {
-        let line = raw.trim();
-        (!line.is_empty() && !line.starts_with('#')).then_some((i + 1, line))
-    });
     while let Some((n, line)) = lines.next() {
         if let Some(ret) = line.strip_prefix("return ") {
             let Stage::Summary(summary, query, limit, answer) = stage else {
                 bail!("line {n}: cannot return a live stream, group rows first");
             };
-            let (op, args) = call(ret)?;
+            let (op, args) = call(ret, first)?;
             let mut want = vec!["run", summary];
             want.extend(answer);
             ensure!(
@@ -212,97 +322,21 @@ pub fn compile(source: &str) -> Result<Plan> {
             valid_name(dst) && !names.contains(&dst),
             "line {n}: invalid or reused variable"
         );
-        let (op, args) = call(rhs.trim())?;
-        // Every ranking with an explicit limit puts it last. Match the arity first.
-        let top_k = |k: &str| {
-            k.parse::<usize>()
-                .ok()
-                .filter(|k| (1..=MAX_TOP_K).contains(k))
-                .with_context(|| {
-                    format!(
-                        "line {n}, argument {} (limit) must be an integer from 1 to {MAX_TOP_K}",
-                        args.len()
-                    )
-                })
-        };
+        let (op, args) = call(rhs.trim(), first)?;
         stage = match (stage, op, args.as_slice()) {
             (Stage::Start, "jsonl.read", ["run"]) => Stage::Records(dst, Predicates::default()),
-            (Stage::Records(src, mut filters), "jsonl.at_least", [input, col, value])
-                if src == *input =>
+            (Stage::Records(src, mut filters), op, [input, operands @ ..])
+                if src == *input && !operands.is_empty() =>
             {
-                ensure!(
-                    filters.at_least.is_none(),
-                    "line {n}: duplicate jsonl.at_least"
-                );
-                filters.at_least = Some(Condition {
-                    field: field(col, n, "argument 2 (filter field)", filters.equals.as_ref())?,
-                    value: value.parse().ok().with_context(|| {
-                        format!(
-                            "line {n}, argument 3 (lower bound) must be a signed 64-bit integer"
-                        )
-                    })?,
-                });
-                Stage::Records(dst, filters)
-            }
-            (Stage::Records(src, mut filters), "jsonl.equals", [input, col, literal])
-                if src == *input =>
-            {
-                ensure!(filters.equals.is_none(), "line {n}: duplicate jsonl.equals");
-                filters.equals = Some(Condition {
-                    field: field(
-                        col,
-                        n,
-                        "argument 2 (filter field)",
-                        filters.at_least.as_ref(),
-                    )?,
-                    value: text_literal(literal, n)?,
-                });
-                Stage::Records(dst, filters)
-            }
-            (Stage::Records(src, filters), op, [input, col, rest @ ..]) if src == *input => {
-                // First recognize the operation and arity, then validate its fields.
-                let key = || field(col, n, "argument 2 (group key)", filters.at_least.as_ref());
-                let (aggregate, limit) = match (op, rest) {
-                    ("jsonl.count_by", [k]) => (
-                        Aggregate::Count {
-                            count_by: key()?,
-                            only_key: None,
-                        },
-                        top_k(k)?,
+                match filters.step(op, operands, n, first)? {
+                    None => Stage::Records(dst, filters),
+                    Some((aggregate, limit)) => Stage::Summary(
+                        dst,
+                        Query::Records(Columns { aggregate, filters }),
+                        limit,
+                        None,
                     ),
-                    ("jsonl.count_value", [literal]) => {
-                        let count_by = key()?;
-                        let wanted = text_literal(literal, n)?;
-                        ensure!(valid_key(&wanted), "line {n}: invalid group name");
-                        (
-                            Aggregate::Count {
-                                count_by,
-                                only_key: Some(wanted),
-                            },
-                            1,
-                        )
-                    }
-                    ("jsonl.sum_by", [value, k]) => (
-                        Aggregate::Sum {
-                            sum_by: key()?,
-                            value: field(
-                                value,
-                                n,
-                                "argument 3 (value to sum)",
-                                filters.equals.as_ref(),
-                            )?,
-                        },
-                        top_k(k)?,
-                    ),
-                    _ => bail!("line {n}: unknown aggregation or wrong argument count"),
-                };
-                let (group, value) = aggregate.fields();
-                ensure!(
-                    Some(group) != value,
-                    "line {n}: one field cannot be both text and integer"
-                );
-                let query = Query::Records(Columns { aggregate, filters });
-                Stage::Summary(dst, query, limit, None)
+                }
             }
             (Stage::Start, "ci.read", ["run"]) => Stage::Ci(dst, Filter::default()),
             (Stage::Ci(src, mut filter), "ci.failed", [input])
@@ -327,6 +361,7 @@ pub fn compile(source: &str) -> Result<Plan> {
             (Stage::Ci(src, filter), op, [input, rest @ ..])
                 if src == *input && op.starts_with("ci.") =>
             {
+                let top_k = |k: &str| top_k(k, n, args.len());
                 let (order, limit) = match (op, rest) {
                     ("ci.leaders", []) => (Order::CountAndDuration, 2),
                     ("ci.leaders", _) => bail!("line {n}: expected ci.leaders(stream)"),
@@ -358,6 +393,67 @@ pub fn compile(source: &str) -> Result<Plan> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn short_queries() {
+        let named = include_str!("../examples/slow-checks.mica");
+        let short = r#"# one stream
+jsonl.at_least(.duration_ms, 50)
+
+jsonl.equals(.stage, "check")
+jsonl.count_by(.tool, 5)
+# end"#;
+        assert_eq!(compile(short).unwrap(), compile(named).unwrap());
+        let label = r#""a, \"(b)\" | c = #""#;
+        let code = format!("jsonl.equals(.stage, {label})\njsonl.count_value(.tool, {label})");
+        let full = format!("jsonl = jsonl.read(run)\ns = jsonl.equals(jsonl, .stage, {label})\nt = jsonl.count_value(s, .tool, {label})\nreturn report(run, t)");
+        assert_eq!(compile(&code).unwrap(), compile(&full).unwrap());
+
+        for (code, expected) in [
+            (
+                "jsonl.count_by(tool, 3)",
+                "line 1, argument 1 (group key) needs a leading dot",
+            ),
+            (
+                "jsonl.at_least(.ms, 1.5)",
+                "line 1, argument 2 (lower bound) must be a signed 64-bit integer",
+            ),
+            (
+                "# size\n\njsonl.sum_by(.ext, bytes, 3)",
+                "line 3, argument 2 (value to sum) needs a leading dot",
+            ),
+            (
+                "jsonl.sum_by(.ext, .bytes, 0)",
+                "line 1, argument 3 (limit) must be an integer from 1 to 20",
+            ),
+            (
+                "jsonl.count_by(.tool, 21)",
+                "line 1, argument 2 (limit) must be an integer from 1 to 20",
+            ),
+            (
+                "jsonl.count_by(.tool, 1)\n# done\njsonl.count_by(.tool, 1)",
+                "line 3: statement after aggregation",
+            ),
+        ] {
+            assert_eq!(compile(code).unwrap_err().to_string(), expected);
+        }
+        for bad in [
+            "jsonl.read(run)\njsonl.count_by(.tool, 1)",
+            "jsonl.at_least(.n, 1)",
+            "jsonl.at_least(.n, 1)\njsonl.at_least(.n, 2)\njsonl.count_by(.tool, 1)",
+            "jsonl.at_least(.n, 1)\njsonl.count_by(.n, 2)",
+            "jsonl.equals(.n, \"a\")\njsonl.sum_by(.tool, .n, 1)",
+            "jsonl.count_value(.name, \"x\", \"y\")",
+            "jsonl.count_by(rows, .tool, 1)",
+            "jsonl.at_least(.n, 1)\nout = jsonl.count_by(.tool, 1)",
+            "r = jsonl.read(run)\njsonl.count_by(.tool, 2)",
+            "jsonl.count_by(.tool, 2)\nreturn report(run, out)",
+            "jsonl.count_by(.tool, 2)\nx = await llm.analyze(out)",
+            "ci.top(2)",
+        ] {
+            assert!(compile(bad).is_err(), "{bad}");
+        }
+    }
+
     #[test]
     fn text_literals() {
         let script = include_str!("../examples/skipped.mica");

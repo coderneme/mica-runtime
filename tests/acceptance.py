@@ -262,6 +262,28 @@ class Acceptance(unittest.TestCase):
         self.assertIn("submit", json.loads(p.stderr)["error"])
         self.assertFalse(home.exists())
 
+    def test_short_queries(self):
+        from independent import call, session
+
+        short = ROOT / "examples/size-short.mica"
+        full = ROOT / "examples/size.mica"
+        data = (ROOT / "examples/files.jsonl").read_bytes()
+        (self.inputs / "files.jsonl").write_bytes(data)
+        self.assertEqual(self.cli("check", short), self.cli("check", full))
+        expected = sp.check_output([*self.args, "run", full], input=data)
+        for source in ([short], ["-e", short.read_text().strip()]):
+            self.assertEqual(sp.check_output([*self.args, "run", *source], input=data), expected)
+        submit = call("submit", id="sizes", input="files.jsonl", script=short.read_text())
+        _, (job,), _ = session(self.args, [submit])
+        self.assertTrue(job["created"])
+        self.assertEqual(job["state"], "done")
+        self.assertEqual(job["summary"], json.loads(expected))
+        _, (retry,), _ = session(self.args, [submit])
+        self.assertFalse(retry["created"])
+        # Matching plans do not change the identity of a stored script.
+        err = self.cli("submit", "sizes", "files.jsonl", "--script", full, code=1)
+        self.assertIn("different input or program", err["error"])
+
     def test_argument_diagnostics(self):
         from independent import call
 
