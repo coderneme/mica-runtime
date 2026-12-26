@@ -84,6 +84,37 @@ class Acceptance(unittest.TestCase):
             self.assertEqual(result["committed"], expected)
             check([], sizes, len(answer.encode()))
 
+    def test_duration_filter(self):
+        fixture = ROOT / "examples/latency.jsonl"
+        shutil.copyfile(fixture, self.inputs / fixture.name)
+        script = ROOT / "examples/latency.mica"
+        source = script.read_text()
+        job = self.cli("submit", "slow", fixture.name, "--script", script)
+        self.assertTrue(job.pop("created"))
+        self.assertEqual(job["state"], "waiting")
+        summary = job["summary"]
+        self.assertEqual(summary["min_duration_ms"], 80)
+        self.assertEqual(summary["top"], [
+            {"signature": "cart", "count": 2, "duration_ms": 170},
+            {"signature": "auth", "count": 1, "duration_ms": 90},
+        ])
+        session = MCP(self.args)
+        self.addCleanup(session.close)
+        retry = session.tool("submit", id="slow", input=fixture.name, script=source)
+        self.assertFalse(retry.pop("created"))
+        self.assertEqual(retry, job)
+        # A different threshold changes the program even with the same matching rows.
+        with self.assertRaisesRegex(ValueError, "different input or program"):
+            session.tool("submit", id="slow", input=fixture.name, script=source.replace("80", "79"))
+        quiet = session.tool("submit", id="quiet", input=fixture.name, script=source.replace("80", "91"))
+        self.assertEqual((quiet["state"], quiet["summary"]["matched"]), ("done", 0))
+        self.assertEqual(quiet["summary"]["min_duration_ms"], 91)
+        (self.inputs / fixture.name).unlink()
+        self.assertEqual(session.tool("pending", details=True)["items"], [job])
+        self.assertTrue(session.tool("resolve", id="slow", request=job["request"], answer="cart")["committed"])
+        self.assertFalse(self.cli("resolve", "slow", job["request"], "cart")["committed"])
+        self.assertEqual(self.cli("show", "slow")["summary"], summary)
+
     def test_failure_rate(self):
         script = ROOT / "examples/rate.mica"
         wait = script.read_text().replace("return report(run, rates)",

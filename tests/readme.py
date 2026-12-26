@@ -43,6 +43,7 @@ class Walkthrough(unittest.TestCase):
         peak = json.loads(read("evidence/peak.json"))
         scans = json.loads(read("evidence/scans.json"))
         rates = json.loads(read("evidence/rates.json"))
+        latency = json.loads(read("evidence/latency.json"))
         self.assertEqual((rates["jobs_verified"], rates["different_order_from_failure_count"],
                           rates["without_failures"]), (100, 9, 16))
         recovery = json.loads(read("evidence/recovery.json"))
@@ -57,6 +58,15 @@ class Walkthrough(unittest.TestCase):
             self.assertIn(source, doc)
             self.assertIn(f'{rates["batch_peak_rss_mib"]:.3f} MiB', doc)
             self.assertIn("ci.by_failure_rate(rows, 2)", doc)
+            self.assertIn("ci.at_least_ms(failed, 80)", doc)
+            for key in ("all_failures", "at_least_80_ms"):
+                case = latency[key]
+                self.assertEqual((case["jobs_verified"], case["input_scans"]), (100, 100))
+                script = case["script"]
+                row = (f'| [{script}](examples/{script}) | {case["waiting"]} | '
+                       f'{case["waiting_summary_bytes"]:,} | {case["retained_summary_bytes"]:,} | '
+                       f'{case["batch_peak_rss_mib"]:.3f} MiB |')
+                self.assertIn(row, doc)
             for sample in retention["samples"]:
                 keys = ("done", "waiting_summary_bytes", "retained_summary_bytes",
                         "retained_answer_bytes", "db_bytes")

@@ -1,0 +1,30 @@
+{
+  "version": "0.7.0",
+  "binary_sha256": "f9e3b9a84fe99b10eca4b7ab51e8c1fe56e080c6d1e756be633142aa34770d70",
+  "platform": "darwin",
+  "arch": "arm64",
+  "driver": "examples/latency_cases.py",
+  "scope": "Two separate 100-job CLI batches, four scan workers each. RSS excludes Python and later MCP reads. No external calls.",
+  "all_failures": {
+    "script": "triage.mica",
+    "jobs_verified": 100,
+    "input_scans": 100,
+    "waiting": 99,
+    "waiting_summary_bytes": 18066,
+    "retained_summary_bytes": 18161,
+    "wall_ms": 44.778,
+    "cpu_ms": 37.479,
+    "batch_peak_rss_mib": 4.25
+  },
+  "at_least_80_ms": {
+    "script": "latency.mica",
+    "jobs_verified": 100,
+    "input_scans": 100,
+    "waiting": 91,
+    "waiting_summary_bytes": 17245,
+    "retained_summary_bytes": 18289,
+    "wall_ms": 39.444,
+    "cpu_ms": 32.871,
+    "batch_peak_rss_mib": 4.344
+  }
+}

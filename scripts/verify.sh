@@ -39,10 +39,11 @@ case "$mode" in
     else
         # Name the daily cases so new integration tests cannot join by discovery.
         cargo test --locked --bin mica -- --exact --test-threads=4 \
-            plan::tests::pipelines plan::tests::rejects_unsafe_or_malformed_plans \
+            plan::tests::pipelines plan::tests::duration_filter plan::tests::rejects_unsafe_or_malformed_plans \
             stream::tests::ranks_and_filters stream::tests::bounds \
             stream::tests::longest_run_is_not_the_total stream::tests::peak_ties_and_limits \
             stream::tests::failure_rates stream::tests::close_rates \
+            stream::tests::duration_filter_precedes_grouping \
             store::tests::replay_does_not_touch_other_jobs
     fi
     python3 scripts/notices.py | cmp - THIRD_PARTY_NOTICES.txt
@@ -85,6 +86,7 @@ if [ "$extended" = false ]; then
     python3 tests/acceptance.py Acceptance.test_sync_and_no_failures Acceptance.test_retained_bytes \
         Acceptance.test_replay_mutation_cancel Acceptance.test_mcp_tools_and_invalid_source \
         Acceptance.test_junit_import Acceptance.test_peak_summary Acceptance.test_failure_rate \
+        Acceptance.test_duration_filter \
         Acceptance.test_batch_shares_scans_not_decisions Acceptance.test_mcp_tool_contract \
         Acceptance.test_pending_detail_cursor Acceptance.test_pending_detail_bytes
     python3 examples/peak_batch.py

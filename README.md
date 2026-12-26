@@ -8,7 +8,7 @@
 
 What happens if the agent loses its connection after reply **37** and retries **all 100**? Mica keeps the first 37 answers and commits the remaining 63. You can run that experiment on your own machine.
 
-**v0.6.1** · Experimental · Local CLI and MCP over stdio · No API key required
+**v0.7.0** · Experimental · Local CLI and MCP over stdio · No API key required
 
 ## Quickstart
 
@@ -101,6 +101,19 @@ mica_demo submit burst burst.jsonl --script examples/peak.mica
 
 `ci.by_max_time(failed, 1)` ranks signatures by their longest matching run. The winning group still has a count and a total in `duration_ms`. Only this ranking adds `max_duration_ms`. With one group returned, the compact summaries here take **173 and 174 bytes**, compared with **149 bytes** each for `ci.by_time(failed, 1)`. A maximum alone tells you neither the cause nor how often that peak occurred.
 
+### Which test took at least 80 ms more than once?
+
+Two tests in the [six-row report](examples/latency.jsonl) each failed three times, spent 180 ms in total and peaked at 90 ms. Look at the individual runs. `auth` took 90, 45 and 45 ms. `cart` took 90, 80 and 10 ms. Only **cart** reached 80 ms twice.
+
+```sh
+cp examples/latency.jsonl "$MICA_HOME/inputs/"
+mica_demo submit latency latency.jsonl --script examples/latency.mica
+```
+
+The [script](examples/latency.mica) filters with `ci.at_least_ms(failed, 80)` before counting. Exactly 80 ms qualifies. The leading group is `cart` with two matches totalling 170 ms. The summary saves `min_duration_ms`, so a reader can interpret the count after a restart. Here the compact summary takes 212 bytes, compared with 192 for all failures.
+
+Use this filter when elapsed time matters. A fast failure can still break the build. A slow run alone cannot establish that a timeout occurred.
+
 ### Two failures out of how many runs?
 
 Both tests failed twice, took 80 ms in failed runs and peaked at 50 ms. Swap which test passed twice and which skipped twice, and all three earlier rankings stay the same. The [failure-rate script](examples/rate.mica) distinguishes the two reports in one pass.
@@ -156,7 +169,9 @@ return report(run, evidence, decision)
 3. **Persist the wait.** [SQLite](src/store.rs) records the ID, filename, request key, summary, state and optional deadline. A waiting job holds no scan slot, open input or running interpreter. Zero matches skip the wait.
 4. **Accept the reply.** Your application reads the summary and chooses a human, a model or a rule to answer. Mica validates the request and commits the answer in a transaction. `llm.analyze` marks this handoff. Mica makes no outbound model calls.
 
-For counts and timings, omit `ci.failed` to include every row. For failure rates, skipped rows never count as attempts. Omit `await` and use `return report(run, evidence)` for a local report. The language has no loops, arbitrary file paths, shell execution or package imports.
+For counts and timings, `ci.at_least_ms(stream, n)` accepts an integer from 1 to 4,294,967,295. It checks duration alone, including any qualifying passed or skipped rows. Combine it with `ci.failed` in either order to limit the result to failures. Each filter may appear once. `rows` and `input_bytes` cover the whole file. Only matching rows contribute to groups. A failure rate requires the original unfiltered stream.
+
+Omit `await` and use `return report(run, evidence)` for a local report. The language has no loops, arbitrary file paths, shell execution or package imports.
 
 ## Connect an agent
 
@@ -201,6 +216,15 @@ A local daemon handles up to four sessions at a time. The calling thread and thr
 In the v0.3.1 [regression test](src/protocol.rs), three clients stop in the middle of a message. A fourth sends a ping. The old serial loop missed the two-second deadline. With four workers, [15 local runs](evidence/daemon.json) all received replies. These measurements used in-process Unix socket pairs. The [Linux acceptance test](tests/acceptance.py) separately exercises a real listener and restart.
 
 ## Benchmarks
+
+**v0.7.0 · When does a job need a reply?** The [comparison](examples/latency_cases.py) runs each script on the same 100 five-row reports. Each test has two outcomes drawn from failures at 79, 80 or 81 ms and a pass at 100 ms. A skipped row completes each report. Every summary and state agreed with an independent Python calculation.
+
+| Script | Waiting jobs | Waiting summaries (bytes) | All summaries (bytes) | Peak CLI RSS |
+| --- | ---: | ---: | ---: | ---: |
+| [triage.mica](examples/triage.mica) | 99 | 18,066 | 18,161 | 4.250 MiB |
+| [latency.mica](examples/latency.mica) | 91 | 17,245 | 18,289 | 4.344 MiB |
+
+Eight reports contained failures only below 80 ms. Those jobs finished locally. With fewer matching groups and a saved threshold, total summary storage rose by 128 bytes across the batch. Run `python3 examples/latency_cases.py` to reproduce the [macOS arm64 sample](evidence/latency.json). Each batch used four scan workers. RSS excludes Python and subsequent MCP reads. Model costs and diagnostic accuracy remain unmeasured.
 
 **v0.6.0 · Check the denominator.** With three rows per signature there are ten ways to split the rows among passed, failed and skipped. [The checker](examples/rate_cases.py) pairs two signatures to cover all 100 combinations of counts. All results matched Python's exact fractions. In **9 of 100** cases, ordering by rate changed which test came first. Sixteen cases had no failures. This small grid gives no estimate of how often priorities change in real CI.
 
@@ -273,7 +297,7 @@ sh scripts/verify.sh source
 
 For extended measurement reports, the local runner takes `--extended source NEW_REPORT_DIR`. The [strict Linux runner](scripts/cloud.sh) takes `--extended NEW_REPORT_DIR source`. Both require the explicit flag before a report directory. The Linux runner requires Unix socket support, records the host and checksums, and [checks the measurements](scripts/summarize.py) against the executable. A daily pass provides no evidence for these trials.
 
-| Platform | Evidence available for v0.6.1 |
+| Platform | Evidence available for v0.7.0 |
 | --- | --- |
 | macOS arm64 · Rust 1.92 | Daily CLI, stdio and clean restart verified. Extended checks have not been repeated for this version. |
 | Linux x86_64 · musl | Native Linux and cloud verification are pending. |
@@ -356,7 +380,7 @@ To preview reclamation, run `mica_demo prune-input ci.jsonl` after every job usi
 
 [Inspect the storage code](src/storage.rs) · [Run the failure tests](tests/storage.py) · [Replay a full database](scripts/storage_trial.py)
 
-**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with v0.6.1 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.6.1 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
+**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with v0.7.0 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.7.0 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
 
 ## Roadmap
 

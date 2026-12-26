@@ -1,5 +1,5 @@
 //! Only the operator supplies the data directory. Scripts get a logical run.
-use crate::plan::{Order, Plan};
+use crate::plan::{Filter, Order, Plan};
 use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -91,7 +91,8 @@ pub struct Summary {
     pub groups: usize,
     pub top: Vec<Bucket>,
     pub order: Order,
-    pub failed_only: bool,
+    #[serde(flatten)]
+    pub filter: Filter,
     pub input_bytes: u64,
 }
 pub struct Analysis {
@@ -140,6 +141,7 @@ fn fold(mut reader: impl BufRead, plan: &Plan) -> Result<Analysis> {
     let (mut rows, mut bytes) = (0u64, 0u64);
     let mut hasher = Sha256::new();
     let mut line = Vec::new();
+    let minimum = plan.filter.min_duration_ms.map_or(0, |ms| ms.get());
     loop {
         line.clear();
         let n = reader
@@ -168,7 +170,8 @@ fn fold(mut reader: impl BufRead, plan: &Plan) -> Result<Analysis> {
                 && !row.signature.chars().any(char::is_control),
             "invalid signature on row {rows}"
         );
-        if (plan.failed_only && !matches!(row.status, Status::Failed))
+        if row.duration_ms < minimum
+            || (plan.filter.failed_only && !matches!(row.status, Status::Failed))
             || (plan.order == Order::FailureRate && matches!(row.status, Status::Skipped))
         {
             continue;
@@ -210,7 +213,7 @@ fn fold(mut reader: impl BufRead, plan: &Plan) -> Result<Analysis> {
             groups,
             top,
             order: plan.order,
-            failed_only: plan.failed_only,
+            filter: plan.filter,
             input_bytes: bytes,
         },
     })
@@ -284,6 +287,42 @@ mod tests {
         assert_eq!(summary.top[1].max_duration_ms, Some(u32::MAX));
         assert_eq!(summary.top[2].max_duration_ms, Some(0));
         assert_eq!(size_of::<Totals>(), size_of::<(u64, u64)>());
+    }
+
+    #[test]
+    fn duration_filter_precedes_grouping() {
+        let data = br#"{"status":"failed","signature":"fast","duration_ms":79}
+{"status":"passed","signature":"fast","duration_ms":200}
+{"status":"skipped","signature":"skipped","duration_ms":90}
+{"status":"failed","signature":"auth","duration_ms":79}
+{"status":"failed","signature":"auth","duration_ms":80}
+{"status":"failed","signature":"auth","duration_ms":81}
+{"status":"failed","signature":"cart","duration_ms":4294967295}
+"#;
+        let script = include_str!("../examples/latency.mica");
+        let scan = |src: &str| fold(&data[..], &plan::compile(src).unwrap()).unwrap();
+        let filtered = scan(script);
+        let original = scan(plan::DEFAULT);
+        assert_eq!(filtered.digest, original.digest);
+        assert_eq!(filtered.summary.input_bytes, data.len() as u64);
+        let old = serde_json::to_value(original.summary).unwrap();
+        assert!(old.get("min_duration_ms").is_none());
+        let _: Summary = serde_json::from_value(old).unwrap();
+        let summary = filtered.summary;
+        assert_eq!((summary.rows, summary.matched, summary.groups), (7, 3, 2));
+        assert_eq!(summary.top[0].signature, "auth");
+        assert_eq!((summary.top[0].count, summary.top[0].duration_ms), (2, 161));
+        for rank in ["ci.by_time", "ci.by_max_time"] {
+            let src = script.replace("ci.top", rank).replace("slow, 5", "slow, 1");
+            let s = scan(&src).summary;
+            assert_eq!((s.matched, s.groups, s.top.len()), (3, 2, 1));
+            assert_eq!(s.top[0].signature, "cart");
+        }
+        let all = script
+            .replace("failed = ci.failed(rows)\n", "")
+            .replace("(failed, 80)", "(rows, 80)");
+        assert_eq!(scan(&all).summary.matched, 5);
+        assert_eq!(scan(&script.replace("80", "4294967295")).summary.matched, 1);
     }
 
     #[test]
