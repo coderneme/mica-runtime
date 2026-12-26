@@ -1,0 +1,404 @@
+{
+  "driver": "examples/replay_cost.py",
+  "jobs_per_run": 100,
+  "calls_per_session": 100,
+  "order": "Four paired rounds reversing version order each round. No rounds removed.",
+  "scope": "One new stdio server per stage, including startup, initialization and normal EOF. Input prepared in advance. CLI batch, Python and verification excluded.",
+  "checks": "100 first commits, zero duplicate commits and 100 verified answers per run.",
+  "counts": "Separate builds counted entered IMMEDIATE transactions inside Store::settle in each 100-call session. Timing uses uninstrumented release builds.",
+  "versions": {
+    "0.4.2": {
+      "binary_sha256": "c1d7cece34db94449daa4d5ee5ce2201de5b18d2573d872f2958cdc73978a22e",
+      "reply_write_transactions": {
+        "commit": 100,
+        "replay": 100
+      },
+      "rounds": [
+        {
+          "commit": {
+            "wall_ms": 51.505,
+            "cpu_ms": 43.061,
+            "peak_rss_mib": 4.047
+          },
+          "replay": {
+            "wall_ms": 13.395,
+            "cpu_ms": 11.569,
+            "peak_rss_mib": 3.938
+          },
+          "read": {
+            "wall_ms": 11.834,
+            "cpu_ms": 10.535,
+            "peak_rss_mib": 3.875
+          }
+        },
+        {
+          "commit": {
+            "wall_ms": 60.97,
+            "cpu_ms": 44.008,
+            "peak_rss_mib": 4.031
+          },
+          "replay": {
+            "wall_ms": 12.513,
+            "cpu_ms": 10.854,
+            "peak_rss_mib": 3.906
+          },
+          "read": {
+            "wall_ms": 11.903,
+            "cpu_ms": 10.511,
+            "peak_rss_mib": 3.875
+          }
+        },
+        {
+          "commit": {
+            "wall_ms": 64.282,
+            "cpu_ms": 45.88,
+            "peak_rss_mib": 4.031
+          },
+          "replay": {
+            "wall_ms": 12.843,
+            "cpu_ms": 11.086,
+            "peak_rss_mib": 3.938
+          },
+          "read": {
+            "wall_ms": 11.966,
+            "cpu_ms": 10.504,
+            "peak_rss_mib": 3.875
+          }
+        },
+        {
+          "commit": {
+            "wall_ms": 56.179,
+            "cpu_ms": 39.879,
+            "peak_rss_mib": 4.062
+          },
+          "replay": {
+            "wall_ms": 13.466,
+            "cpu_ms": 11.771,
+            "peak_rss_mib": 3.922
+          },
+          "read": {
+            "wall_ms": 12.611,
+            "cpu_ms": 10.919,
+            "peak_rss_mib": 3.891
+          }
+        }
+      ],
+      "median": {
+        "commit": {
+          "cpu_ms": 43.535,
+          "wall_ms": 58.575,
+          "peak_rss_mib": 4.039
+        },
+        "replay": {
+          "cpu_ms": 11.328,
+          "wall_ms": 13.119,
+          "peak_rss_mib": 3.93
+        },
+        "read": {
+          "cpu_ms": 10.523,
+          "wall_ms": 11.934,
+          "peak_rss_mib": 3.875
+        }
+      }
+    },
+    "0.4.3": {
+      "binary_sha256": "519eb39aa4078fd0d36a90000de4306e896ae9a6584a15c7a258677345e967e3",
+      "reply_write_transactions": {
+        "commit": 100,
+        "replay": 0
+      },
+      "rounds": [
+        {
+          "commit": {
+            "wall_ms": 56.849,
+            "cpu_ms": 48.368,
+            "peak_rss_mib": 4.016
+          },
+          "replay": {
+            "wall_ms": 11.898,
+            "cpu_ms": 10.091,
+            "peak_rss_mib": 3.781
+          },
+          "read": {
+            "wall_ms": 11.765,
+            "cpu_ms": 10.471,
+            "peak_rss_mib": 3.891
+          }
+        },
+        {
+          "commit": {
+            "wall_ms": 65.753,
+            "cpu_ms": 47.749,
+            "peak_rss_mib": 4.016
+          },
+          "replay": {
+            "wall_ms": 12.311,
+            "cpu_ms": 10.593,
+            "peak_rss_mib": 3.766
+          },
+          "read": {
+            "wall_ms": 12.788,
+            "cpu_ms": 11.058,
+            "peak_rss_mib": 3.875
+          }
+        },
+        {
+          "commit": {
+            "wall_ms": 67.52,
+            "cpu_ms": 46.121,
+            "peak_rss_mib": 4.016
+          },
+          "replay": {
+            "wall_ms": 11.239,
+            "cpu_ms": 9.451,
+            "peak_rss_mib": 3.781
+          },
+          "read": {
+            "wall_ms": 10.872,
+            "cpu_ms": 9.523,
+            "peak_rss_mib": 3.891
+          }
+        },
+        {
+          "commit": {
+            "wall_ms": 52.455,
+            "cpu_ms": 38.819,
+            "peak_rss_mib": 4.0
+          },
+          "replay": {
+            "wall_ms": 11.696,
+            "cpu_ms": 9.955,
+            "peak_rss_mib": 3.781
+          },
+          "read": {
+            "wall_ms": 12.213,
+            "cpu_ms": 10.774,
+            "peak_rss_mib": 3.891
+          }
+        }
+      ],
+      "median": {
+        "commit": {
+          "cpu_ms": 46.935,
+          "wall_ms": 61.301,
+          "peak_rss_mib": 4.016
+        },
+        "replay": {
+          "cpu_ms": 10.023,
+          "wall_ms": 11.797,
+          "peak_rss_mib": 3.781
+        },
+        "read": {
+          "cpu_ms": 10.622,
+          "wall_ms": 11.989,
+          "peak_rss_mib": 3.891
+        }
+      }
+    }
+  },
+  "platform": "darwin",
+  "arch": "arm64",
+  "alternative": {
+    "change": "Experimental binary using prepare_cached for the reply SELECT and guarded UPDATE. Both candidates identify as 0.4.3. Only the top-level build was selected.",
+    "decision": "The first commit still took about 4.6% longer than its paired baseline. The released path keeps no extra prepared statements.",
+    "driver": "examples/replay_cost.py",
+    "jobs_per_run": 100,
+    "calls_per_session": 100,
+    "order": "Four paired rounds reversing version order each round. No rounds removed.",
+    "scope": "One new stdio server per stage, including startup, initialization and normal EOF. Input prepared in advance. CLI batch, Python and verification excluded.",
+    "checks": "100 first commits, zero duplicate commits and 100 verified answers per run.",
+    "counts": "Separate builds counted entered IMMEDIATE transactions inside Store::settle in each 100-call session. Timing uses uninstrumented release builds.",
+    "versions": {
+      "0.4.2": {
+        "binary_sha256": "c1d7cece34db94449daa4d5ee5ce2201de5b18d2573d872f2958cdc73978a22e",
+        "reply_write_transactions": {
+          "commit": 100,
+          "replay": 100
+        },
+        "rounds": [
+          {
+            "commit": {
+              "wall_ms": 58.647,
+              "cpu_ms": 49.627,
+              "peak_rss_mib": 4.062
+            },
+            "replay": {
+              "wall_ms": 13.334,
+              "cpu_ms": 11.594,
+              "peak_rss_mib": 3.953
+            },
+            "read": {
+              "wall_ms": 12.079,
+              "cpu_ms": 10.536,
+              "peak_rss_mib": 3.844
+            }
+          },
+          {
+            "commit": {
+              "wall_ms": 66.97,
+              "cpu_ms": 55.879,
+              "peak_rss_mib": 4.016
+            },
+            "replay": {
+              "wall_ms": 12.742,
+              "cpu_ms": 11.091,
+              "peak_rss_mib": 3.922
+            },
+            "read": {
+              "wall_ms": 11.88,
+              "cpu_ms": 10.498,
+              "peak_rss_mib": 3.844
+            }
+          },
+          {
+            "commit": {
+              "wall_ms": 61.702,
+              "cpu_ms": 52.829,
+              "peak_rss_mib": 4.047
+            },
+            "replay": {
+              "wall_ms": 12.174,
+              "cpu_ms": 10.544,
+              "peak_rss_mib": 3.953
+            },
+            "read": {
+              "wall_ms": 11.328,
+              "cpu_ms": 9.877,
+              "peak_rss_mib": 3.875
+            }
+          },
+          {
+            "commit": {
+              "wall_ms": 54.33,
+              "cpu_ms": 46.888,
+              "peak_rss_mib": 4.031
+            },
+            "replay": {
+              "wall_ms": 12.045,
+              "cpu_ms": 10.683,
+              "peak_rss_mib": 3.922
+            },
+            "read": {
+              "wall_ms": 10.667,
+              "cpu_ms": 9.278,
+              "peak_rss_mib": 3.875
+            }
+          }
+        ],
+        "median": {
+          "commit": {
+            "cpu_ms": 51.228,
+            "wall_ms": 60.174,
+            "peak_rss_mib": 4.039
+          },
+          "replay": {
+            "cpu_ms": 10.887,
+            "wall_ms": 12.458,
+            "peak_rss_mib": 3.938
+          },
+          "read": {
+            "cpu_ms": 10.188,
+            "wall_ms": 11.604,
+            "peak_rss_mib": 3.859
+          }
+        }
+      },
+      "0.4.3": {
+        "binary_sha256": "65ab13fe2034d002aa0efaa6b75e13808b25640d256f13af2bda7dcb5501d9a2",
+        "reply_write_transactions": {
+          "commit": 100,
+          "replay": 0
+        },
+        "rounds": [
+          {
+            "commit": {
+              "wall_ms": 71.213,
+              "cpu_ms": 53.784,
+              "peak_rss_mib": 4.125
+            },
+            "replay": {
+              "wall_ms": 11.392,
+              "cpu_ms": 9.598,
+              "peak_rss_mib": 3.766
+            },
+            "read": {
+              "wall_ms": 12.75,
+              "cpu_ms": 11.066,
+              "peak_rss_mib": 3.891
+            }
+          },
+          {
+            "commit": {
+              "wall_ms": 68.423,
+              "cpu_ms": 54.579,
+              "peak_rss_mib": 4.094
+            },
+            "replay": {
+              "wall_ms": 13.576,
+              "cpu_ms": 11.687,
+              "peak_rss_mib": 3.812
+            },
+            "read": {
+              "wall_ms": 12.805,
+              "cpu_ms": 11.155,
+              "peak_rss_mib": 3.875
+            }
+          },
+          {
+            "commit": {
+              "wall_ms": 56.085,
+              "cpu_ms": 47.242,
+              "peak_rss_mib": 4.062
+            },
+            "replay": {
+              "wall_ms": 11.292,
+              "cpu_ms": 9.739,
+              "peak_rss_mib": 3.766
+            },
+            "read": {
+              "wall_ms": 11.686,
+              "cpu_ms": 10.425,
+              "peak_rss_mib": 3.859
+            }
+          },
+          {
+            "commit": {
+              "wall_ms": 57.501,
+              "cpu_ms": 48.352,
+              "peak_rss_mib": 4.125
+            },
+            "replay": {
+              "wall_ms": 9.958,
+              "cpu_ms": 8.58,
+              "peak_rss_mib": 3.766
+            },
+            "read": {
+              "wall_ms": 11.304,
+              "cpu_ms": 9.833,
+              "peak_rss_mib": 3.875
+            }
+          }
+        ],
+        "median": {
+          "commit": {
+            "cpu_ms": 51.068,
+            "wall_ms": 62.962,
+            "peak_rss_mib": 4.11
+          },
+          "replay": {
+            "cpu_ms": 9.669,
+            "wall_ms": 11.342,
+            "peak_rss_mib": 3.766
+          },
+          "read": {
+            "cpu_ms": 10.745,
+            "wall_ms": 12.218,
+            "peak_rss_mib": 3.875
+          }
+        }
+      }
+    },
+    "platform": "darwin",
+    "arch": "arm64"
+  }
+}

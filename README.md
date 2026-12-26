@@ -8,7 +8,7 @@
 
 What happens if the agent loses its connection after reply **37** and retries **all 100**? Mica keeps the first 37 answers and commits the remaining 63. You can run that experiment on your own machine.
 
-**v0.4.2** · Experimental · Local CLI and MCP over stdio · No API key required
+**v0.4.3** · Experimental · Local CLI and MCP over stdio · No API key required
 
 ## Quickstart
 
@@ -176,17 +176,19 @@ In the v0.3.1 [regression test](src/protocol.rs), three clients stop in the midd
 
 ## Benchmarks
 
-**v0.4.2 · What does a retry cost?** Mica now builds the six tool descriptions only when a client asks for `tools/list`. [Three stdio sessions](examples/replay_cost.py) committed 100 distinct answers, retried all 100 and read each one back. Every answer matched. The replay added zero commits. The time saved on 100 retries was about **2 ms**. First writes changed little.
+**v0.4.3 · Does a retry need a writer?** In [three local MCP sessions](examples/replay_cost.py), Mica committed 100 answers, retried all 100 and read them back. All answers matched. Both versions committed each answer once. Replaying the answers opened **100 → 0 SQLite write transactions**. First commits still opened 100.
 
-| 100 calls per session | v0.4.1 elapsed | v0.4.2 elapsed | Peak RSS (v0.4.1 → v0.4.2) |
+| 100 calls per session | v0.4.2 elapsed | v0.4.3 elapsed | Peak RSS (v0.4.2 → v0.4.3) |
 | --- | ---: | ---: | ---: |
-| Commit | 55.965 ms | 55.407 ms | 4.156 → 4.031 MiB |
-| Replay | 14.107 ms | 12.128 ms | 4.117 → 3.922 MiB |
-| Read back | 14.595 ms | 12.336 ms | 4.047 → 3.867 MiB |
+| First commit | 58.575 ms | 61.301 ms | 4.039 → 4.016 MiB |
+| Replay | 13.119 ms | 11.797 ms | 3.930 → 3.781 MiB |
+| Read back | 11.934 ms | 11.989 ms | 3.875 → 3.891 MiB |
 
-[Four paired rounds on macOS arm64](evidence/replay-cost.json) give these medians. Each stage includes a fresh server, initialization and normal exit. Requests were prepared in advance. Python, batch submission and result checks are excluded. No client requested a tool list in these sessions. Separate builds counted **600 → 0** list constructions across the 300 calls. Timing used unmodified release builds.
+**The first 100 commits took 2.726 ms longer.** Median replay time fell by 1.322 ms. Reusing two prepared statements in a separate trial left a similar first-write cost, so the simpler implementation shipped. [All four pairs for each trial](evidence/settle.json) are included. A write transaction need not change any rows. These counts say nothing about physical disk writes.
 
-Run `python3 examples/replay_cost.py` with `MICA_BIN` pointing to each release build in turn. Use v0.4.1 at `880511d` as the baseline. Reverse the order each round. The client uses temporary files for stdin and stdout, so the numbers leave interactive latency and model calls unmeasured.
+Each stage on macOS arm64 includes server startup, initialization and clean exit. The driver prepares stdin in advance. Python, batch creation, result checks and interactive latency are outside the measurements. Run `python3 examples/replay_cost.py` with `MICA_BIN` set to each release build, reversing the order each round. The v0.4.2 baseline is commit `2d62499`. For separate counting builds, log each successful transaction start in [Store::settle](src/store.rs) and count the lines in each session. The timed builds omit logging.
+
+**v0.4.2 · Earlier MCP comparison.** Building tool descriptions only on `tools/list` removed 600 list constructions from the same 300 calls. [The earlier data](evidence/replay-cost.json) compares v0.4.1 with v0.4.2.
 
 **v0.4.1 · How much work can 100 jobs share?** When 50 jobs read each of two files, the batch now scans twice. Median CPU time fell **45%**. Elapsed time stayed near **48 ms**. Each job still gets its own database transaction.
 
@@ -230,7 +232,7 @@ sh scripts/verify.sh source
 
 For extended measurement reports, the local runner takes `--extended source NEW_REPORT_DIR`. The [strict Linux runner](scripts/cloud.sh) takes `--extended NEW_REPORT_DIR source`. Both require the explicit flag before a report directory. The Linux runner requires Unix socket support, records the host and checksums, and [checks the measurements](scripts/summarize.py) against the executable. A daily pass provides no evidence for these trials.
 
-| Platform | Evidence available for v0.4.2 |
+| Platform | Evidence available for v0.4.3 |
 | --- | --- |
 | macOS arm64 · Rust 1.92 | Daily CLI, stdio and clean restart verified. Extended checks have not been repeated for this version. |
 | Linux x86_64 · musl | Native Linux and cloud verification are pending. |
@@ -261,6 +263,8 @@ Up to four [scan slots](src/slots.rs) are shared across processes using the same
 | `done` | Read the result. Repeating a previously committed answer byte for byte returns `committed: false`. |
 | `cancelled` | Read the evidence or repeat the cancellation. Late answers are rejected. |
 | `expired` | Inspect the evidence. A new attempt requires a fresh ID. |
+
+**Retrying a reply.** Once the job has reached a terminal state, `resolve` and `cancel` compare the stored request, state and exact answer in a read. A matching retry returns `committed: false`. A changed answer or a different decision is rejected. For waiting jobs, the write transaction checks expiry and updates only the matching request while it is still waiting. If the state has changed, Mica checks the recorded result again.
 
 `submit` and `batch` accept `--ttl-seconds 1..604800`. With no deadline a job can wait indefinitely. A retry never extends the original deadline. A later operation checks the clock and records expiry. `show` reports `expires_at_ms` in Unix milliseconds or `null`. Expiry cannot withdraw an external request already sent.
 
@@ -299,7 +303,7 @@ To preview reclamation, run `mica_demo prune-input ci.jsonl` after every job usi
 
 [Inspect the storage code](src/storage.rs) · [Run the failure tests](tests/storage.py) · [Replay a full database](scripts/storage_trial.py)
 
-**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with v0.4.2 migrates it to format 3. Restoring the backup is required to return to an earlier database format. v0.3.x and v0.4.x share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
+**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with v0.4.3 migrates it to format 3. Restoring the backup is required to return to an earlier database format. v0.3.x and v0.4.x share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
 
 ## Roadmap
 

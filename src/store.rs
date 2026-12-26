@@ -89,7 +89,10 @@ impl Store {
                 "invalid database file"
             )
         }
-        let mut db = Connection::open(dbname)?;
+        Self::from_connection(home, Connection::open(dbname)?, wait)
+    }
+
+    fn from_connection(home: &Path, mut db: Connection, wait: Duration) -> Result<Self> {
         db.busy_timeout(Duration::from_secs(5))?;
         db.execute_batch(
             "PRAGMA cache_size=-1024; PRAGMA synchronous=FULL;
@@ -326,18 +329,17 @@ impl Store {
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(json!({"items":items}))
     }
-    pub fn settle(&mut self, id: &str, request: &str, answer: Option<&str>) -> Result<Value> {
-        if let Some(a) = answer {
-            ensure!(
-                !a.trim().is_empty() && a.len() <= 4096,
-                "answer must be 1..4096 bytes"
-            )
-        }
-        let tx = self
+    // Only waiting rows can change. A terminal reply can be checked with one
+    // read, including the distinction between cancellation and an expired job.
+    fn is_replay(
+        &self,
+        id: &str,
+        request: &str,
+        target: &str,
+        answer: Option<&str>,
+    ) -> Result<bool> {
+        let (key, state, previous): (String, String, Option<String>) = self
             .db
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        Self::prepare_write(&tx)?;
-        let (key, state, previous): (String, String, Option<String>) = tx
             .query_row(
                 "SELECT request,phase,answer FROM visible_jobs WHERE id=?1",
                 [id],
@@ -346,26 +348,48 @@ impl Store {
             .optional()?
             .context("job not found")?;
         ensure!(key == request, "request does not match this job");
-        if state == "expired" {
-            tx.commit()?;
-            bail!("reply deadline expired");
+        match state.as_str() {
+            "waiting" => Ok(false),
+            "expired" => bail!("reply deadline expired"),
+            s if s == target && previous.as_deref() == answer => Ok(true),
+            _ => bail!("conflicting reply or terminal state"),
+        }
+    }
+
+    pub fn settle(&mut self, id: &str, request: &str, answer: Option<&str>) -> Result<Value> {
+        if let Some(a) = answer {
+            ensure!(
+                !a.trim().is_empty() && a.len() <= 4096,
+                "answer must be 1..4096 bytes"
+            )
         }
         let target = if answer.is_some() {
             "done"
         } else {
             "cancelled"
         };
-        let changed = match state.as_str() {
-            "waiting" => {
-                let n=tx.execute("UPDATE jobs SET state=?1,answer=?2,modified=unixepoch() WHERE id=?3 AND state='waiting' AND request=?4",
-                    params![target,answer,id,key])?;
-                ensure!(n == 1, "job changed before commit");
-                tx.commit()?;
-                true
+        let mut changed = false;
+        if !self.is_replay(id, request, target, answer)? {
+            let tx = self
+                .db
+                .transaction_with_behavior(TransactionBehavior::Immediate)?;
+            Self::prepare_write(&tx)?;
+            changed = tx.execute(
+                "UPDATE jobs SET state=?1,answer=?2,modified=unixepoch()
+                 WHERE id=?3 AND state='waiting' AND request=?4",
+                params![target, answer, id, request],
+            )? == 1;
+            tx.commit()?;
+
+            // Expiry or another reply may have won since the read. Persist any
+            // expiry first, then classify the immutable result by the same rule.
+            if !changed {
+                ensure!(
+                    self.is_replay(id, request, target, answer)?,
+                    "job changed before commit"
+                );
             }
-            s if s == target && previous.as_deref() == answer => false,
-            _ => bail!("conflicting reply or terminal state"),
-        };
+        }
         Ok(json!({"id":id,"state":target,"committed":changed}))
     }
     pub fn quota(&mut self, inputs: Option<u64>, pages: Option<u64>) -> Result<Value> {
@@ -388,5 +412,53 @@ impl Store {
             json!({"waiting":waiting,"done":done,"expired":expired,"scan_capacity":slots::CAPACITY,"cancelled":cancelled,"waiting_summary_bytes":bytes,
             "max_waiting_summary_bytes":largest,"db_bytes":usage["db_bytes"],"storage":usage,"version":env!("CARGO_PKG_VERSION")}),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn replay_does_not_touch_other_jobs() -> Result<()> {
+        let mut store =
+            Store::from_connection(Path::new(""), Connection::open_in_memory()?, Duration::ZERO)?;
+        // A deadline already due makes an unnecessary expiry sweep observable.
+        // SQLite counts changes even when the transaction is later rolled back.
+        store.db.execute_batch(
+            "INSERT INTO jobs(id,input,request,state,summary,answer,expires_ms) VALUES
+            ('a','ci.jsonl','ra','done','{}','saved',NULL),
+            ('b','ci.jsonl','rb','cancelled','{}',NULL,NULL),
+            ('c','ci.jsonl','rc','done','{}',NULL,NULL),
+            ('d','ci.jsonl','rd','waiting','{}',NULL,0);",
+        )?;
+        let before = store.db.total_changes();
+        let reply = store.settle("a", "ra", Some("saved"))?;
+        assert_eq!(reply, json!({"id":"a","state":"done","committed":false}));
+        let cancel = store.settle("b", "rb", None)?;
+        assert_eq!(
+            cancel,
+            json!({"id":"b","state":"cancelled","committed":false})
+        );
+        assert!(store.settle("a", "ra", Some("saved ")).is_err());
+        assert!(store.settle("a", "rb", Some("saved")).is_err());
+        assert!(store.settle("b", "rb", Some("late")).is_err());
+        // A synchronous report has no answer, but it was never cancelled.
+        assert!(store.settle("c", "rc", None).is_err());
+        assert_eq!(store.db.total_changes(), before);
+
+        let late = store.settle("d", "rd", Some("late")).unwrap_err();
+        assert_eq!(late.to_string(), "reply deadline expired");
+        // Read directly so observing the row cannot itself record expiry.
+        let phase: String =
+            store
+                .db
+                .query_row("SELECT phase FROM visible_jobs WHERE id='d'", [], |row| {
+                    row.get(0)
+                })?;
+        assert_eq!(phase, "expired");
+        assert!(store.settle("d", "rd", None).is_err());
+        assert_eq!(store.db.total_changes(), before + 1);
+        Ok(())
     }
 }

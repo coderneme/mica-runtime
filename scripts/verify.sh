@@ -41,7 +41,8 @@ case "$mode" in
         cargo test --locked --bin mica -- --exact --test-threads=4 \
             plan::tests::pipelines plan::tests::rejects_unsafe_or_malformed_plans \
             stream::tests::ranks_and_filters stream::tests::bounds \
-            stream::tests::longest_run_is_not_the_total stream::tests::peak_ties_and_limits
+            stream::tests::longest_run_is_not_the_total stream::tests::peak_ties_and_limits \
+            store::tests::replay_does_not_touch_other_jobs
     fi
     python3 scripts/notices.py | cmp - THIRD_PARTY_NOTICES.txt
     cargo build --locked --release --bin mica --example control
