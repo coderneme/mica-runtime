@@ -108,7 +108,7 @@ fn tools() -> Value {
         .collect()
 }
 
-fn invoke(store: &mut Store, tool: &Tool, args: &Value) -> Result<Value> {
+fn invoke(store: &mut Store, tool: &Tool, args: &Value) -> Result<String> {
     let map = args.as_object().context("arguments must be an object")?;
     for (k, v) in map {
         ensure!(
@@ -122,7 +122,7 @@ fn invoke(store: &mut Store, tool: &Tool, args: &Value) -> Result<Value> {
         );
     }
     let arg = |k: &str| args[k].as_str().with_context(|| format!("{k} is required"));
-    match tool.name {
+    let value = match tool.name {
         "mica_submit" => store.submit(
             Job {
                 id: arg("id")?.into(),
@@ -133,15 +133,18 @@ fn invoke(store: &mut Store, tool: &Tool, args: &Value) -> Result<Value> {
         ),
         "mica_show" => store.show(arg("id")?),
         "mica_status" => store.status(),
-        "mica_pending" => store.pending(
-            args["after"].as_str().unwrap_or(""),
-            usize::try_from(args["limit"].as_u64().unwrap_or(100))?,
-            args["details"].as_bool().unwrap_or(false),
-        ),
+        "mica_pending" => {
+            return store.pending_json(
+                args["after"].as_str().unwrap_or(""),
+                usize::try_from(args["limit"].as_u64().unwrap_or(100))?,
+                args["details"].as_bool().unwrap_or(false),
+            )
+        }
         "mica_resolve" => store.settle(arg("id")?, arg("request")?, Some(arg("answer")?)),
         "mica_cancel" => store.settle(arg("id")?, arg("request")?, None),
         _ => bail!("unknown tool"),
-    }
+    }?;
+    Ok(value.to_string())
 }
 fn error(id: &Value, code: i32, msg: &str) -> Value {
     json!({"jsonrpc":"2.0","id":id,"error":{"code":code,"message":msg}})
@@ -194,7 +197,7 @@ fn dispatch(store: &mut Store, req: Value, phase: &mut Phase) -> Option<Value> {
             };
             let empty = json!({});
             match invoke(store, tool, params.get("arguments").unwrap_or(&empty)) {
-                Ok(v) => json!({"content":[{"type":"text","text":v.to_string()}],"isError":false}),
+                Ok(v) => json!({"content":[{"type":"text","text":v}],"isError":false}),
                 Err(e) => {
                     json!({"content":[{"type":"text","text":format!("{e:#}")}],"isError":true})
                 }

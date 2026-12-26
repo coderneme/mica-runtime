@@ -311,7 +311,10 @@ class Acceptance(unittest.TestCase):
         script = self.home / "long.mica"
         source = (ROOT / "examples/triage.mica").read_text()
         script.write_text(source.replace("ci.top(failed, 5)", "ci.by_max_time(failed, 20)"))
-        ids = [f"case-{i:02}" for i in range(24)]
+        # Tune only ID lengths. The first eleven items fill the byte budget
+        # exactly, and the next eleven (starting at index 1) exceed it by one.
+        padding = [64] + [63] * 10 + [65] + [0] * 12
+        ids = [f"ci-{i:03}" + "x" * n for i, n in enumerate(padding)]
         path = self.home / "jobs.json"
         path.write_text(json.dumps([{"id": k, "input": "ci.jsonl"} for k in ids]))
         self.cli("batch", path, "--script", script)
@@ -322,7 +325,13 @@ class Acceptance(unittest.TestCase):
         def size(items):
             return len(json.dumps(items, ensure_ascii=False, separators=(",", ":")).encode())
 
-        self.assertGreater(size(expected), 24576)
+        self.assertEqual(size(expected[:11]), 24576)
+        self.assertEqual(size(expected[1:12]), 24577)
+        exact = {"items": expected[:11], "next_after": ids[10]}
+        over = {"items": expected[1:11], "next_after": ids[10]}
+        self.assertEqual(client.tool("pending", details=True), exact)
+        self.assertEqual(self.cli("pending", "--details", "--after", ids[0]), over)
+        self.assertEqual(client.tool("pending", details=True, after=ids[0]), over)
         seen, after = [], ""
         while len(seen) < len(ids):
             page = client.tool("pending", details=True, after=after)

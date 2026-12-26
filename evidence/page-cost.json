@@ -1,0 +1,154 @@
+{
+  "platform": "darwin",
+  "arch": "arm64",
+  "binary_sha256": {
+    "0.7.0": "f9e3b9a84fe99b10eca4b7ab51e8c1fe56e080c6d1e756be633142aa34770d70",
+    "0.7.1": "ac16eb8a89d3335e5a6837719fa08c0ea61fadff52943fbfb961e2e280f294c3"
+  },
+  "driver": "examples/page_cost.py",
+  "scope": "Each round covers one stdio server from startup through EOF, including handshake. Excludes setup, Python and result checks. Version order alternates.",
+  "short": {
+    "jobs_verified": 100,
+    "summary_bytes": 272,
+    "page_lengths": [
+      54,
+      46
+    ],
+    "versions": {
+      "0.7.0": {
+        "rounds": [
+          {
+            "wall_ms": 9.446,
+            "cpu_ms": 6.975,
+            "peak_rss_mib": 4.172
+          },
+          {
+            "wall_ms": 6.982,
+            "cpu_ms": 5.858,
+            "peak_rss_mib": 4.172
+          },
+          {
+            "wall_ms": 6.962,
+            "cpu_ms": 5.808,
+            "peak_rss_mib": 4.188
+          },
+          {
+            "wall_ms": 6.431,
+            "cpu_ms": 5.292,
+            "peak_rss_mib": 4.172
+          }
+        ],
+        "median": {
+          "wall_ms": 6.972,
+          "cpu_ms": 5.833,
+          "peak_rss_mib": 4.172
+        }
+      },
+      "0.7.1": {
+        "rounds": [
+          {
+            "wall_ms": 6.885,
+            "cpu_ms": 5.764,
+            "peak_rss_mib": 3.938
+          },
+          {
+            "wall_ms": 6.869,
+            "cpu_ms": 5.688,
+            "peak_rss_mib": 3.938
+          },
+          {
+            "wall_ms": 6.652,
+            "cpu_ms": 5.621,
+            "peak_rss_mib": 3.938
+          },
+          {
+            "wall_ms": 6.225,
+            "cpu_ms": 5.118,
+            "peak_rss_mib": 3.938
+          }
+        ],
+        "median": {
+          "wall_ms": 6.7605,
+          "cpu_ms": 5.6545,
+          "peak_rss_mib": 3.938
+        }
+      }
+    }
+  },
+  "long": {
+    "jobs_verified": 100,
+    "summary_bytes": 1995,
+    "page_lengths": [
+      11,
+      11,
+      11,
+      11,
+      11,
+      11,
+      11,
+      11,
+      11,
+      1
+    ],
+    "versions": {
+      "0.7.0": {
+        "rounds": [
+          {
+            "wall_ms": 10.844,
+            "cpu_ms": 9.507,
+            "peak_rss_mib": 4.922
+          },
+          {
+            "wall_ms": 10.418,
+            "cpu_ms": 9.217,
+            "peak_rss_mib": 4.906
+          },
+          {
+            "wall_ms": 10.307,
+            "cpu_ms": 9.016,
+            "peak_rss_mib": 4.891
+          },
+          {
+            "wall_ms": 10.423,
+            "cpu_ms": 9.164,
+            "peak_rss_mib": 4.859
+          }
+        ],
+        "median": {
+          "wall_ms": 10.4205,
+          "cpu_ms": 9.1905,
+          "peak_rss_mib": 4.8985
+        }
+      },
+      "0.7.1": {
+        "rounds": [
+          {
+            "wall_ms": 9.76,
+            "cpu_ms": 8.45,
+            "peak_rss_mib": 4.531
+          },
+          {
+            "wall_ms": 9.537,
+            "cpu_ms": 8.259,
+            "peak_rss_mib": 4.578
+          },
+          {
+            "wall_ms": 9.39,
+            "cpu_ms": 8.143,
+            "peak_rss_mib": 4.531
+          },
+          {
+            "wall_ms": 9.214,
+            "cpu_ms": 7.998,
+            "peak_rss_mib": 4.547
+          }
+        ],
+        "median": {
+          "wall_ms": 9.4635,
+          "cpu_ms": 8.201,
+          "peak_rss_mib": 4.539
+        }
+      }
+    }
+  }
+}

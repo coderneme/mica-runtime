@@ -47,6 +47,7 @@ class Walkthrough(unittest.TestCase):
         self.assertEqual((rates["jobs_verified"], rates["different_order_from_failure_count"],
                           rates["without_failures"]), (100, 9, 16))
         recovery = json.loads(read("evidence/recovery.json"))
+        pages = json.loads(read("evidence/page-cost.json"))
         retention = json.loads(read("evidence/retention.json"))
         replay = json.loads(read("evidence/settle.json"))["versions"]
         self.assertEqual(replay["0.4.2"]["reply_write_transactions"], {"commit": 100, "replay": 100})
@@ -59,6 +60,15 @@ class Walkthrough(unittest.TestCase):
             self.assertIn(f'{rates["batch_peak_rss_mib"]:.3f} MiB', doc)
             self.assertIn("ci.by_failure_rate(rows, 2)", doc)
             self.assertIn("ci.at_least_ms(failed, 80)", doc)
+            for shape in ("short", "long"):
+                sample = pages[shape]
+                lengths = sample["page_lengths"]
+                self.assertEqual((sample["jobs_verified"], sum(lengths)), (100, 100))
+                old, new = (sample["versions"][v]["median"] for v in ("0.7.0", "0.7.1"))
+                row = (f'| {sample["summary_bytes"]:,} | {len(lengths)} | '
+                       f'{old["peak_rss_mib"]:.2f} → {new["peak_rss_mib"]:.2f} MiB | '
+                       f'{old["wall_ms"]:.2f} → {new["wall_ms"]:.2f} ms |')
+                self.assertIn(row, doc)
             for key in ("all_failures", "at_least_80_ms"):
                 case = latency[key]
                 self.assertEqual((case["jobs_verified"], case["input_scans"]), (100, 100))

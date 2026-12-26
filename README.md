@@ -8,7 +8,7 @@
 
 What happens if the agent loses its connection after reply **37** and retries **all 100**? Mica keeps the first 37 answers and commits the remaining 63. You can run that experiment on your own machine.
 
-**v0.7.0** · Experimental · Local CLI and MCP over stdio · No API key required
+**v0.7.1** · Experimental · Local CLI and MCP over stdio · No API key required
 
 ## Quickstart
 
@@ -217,6 +217,17 @@ In the v0.3.1 [regression test](src/protocol.rs), three clients stop in the midd
 
 ## Benchmarks
 
+**v0.7.1 · Recover 100 jobs without holding a page of parsed records.** The [reader](src/store.rs) now encodes each job directly into the outgoing page and uses the buffer length to enforce the 24 KiB array limit. It can release the parsed job immediately. If an item would overflow the page, the reader removes it along with its comma and resumes from the last delivered ID on the next call.
+
+| Summary bytes per job | Pages | Peak RSS · v0.7.0 → v0.7.1 | Elapsed · v0.7.0 → v0.7.1 |
+| ---: | ---: | ---: | ---: |
+| 272 | 2 | 4.17 → 3.94 MiB | 6.97 → 6.76 ms |
+| 1,995 | 10 | 4.90 → 4.54 MiB | 10.42 → 9.46 ms |
+
+[Four paired runs](evidence/page-cost.json) on macOS arm64 alternated the two builds. Each median covers one MCP process from startup to clean exit, including initialization and every page. Input was prepared in advance. Python and result checks were outside the measurement. Both builds matched the jobs and cursors computed from individual reads. Timings vary, especially on short jobs.
+
+Run `python3 examples/page_cost.py` for the current build. To repeat the comparison, pass `--baseline` followed by the path to a local v0.7.0 binary built from commit `104d25f`. The [driver](examples/page_cost.py) runs the two fixtures separately.
+
 **v0.7.0 · When does a job need a reply?** The [comparison](examples/latency_cases.py) runs each script on the same 100 five-row reports. Each test has two outcomes drawn from failures at 79, 80 or 81 ms and a pass at 100 ms. A skipped row completes each report. Every summary and state agreed with an independent Python calculation.
 
 | Script | Waiting jobs | Waiting summaries (bytes) | All summaries (bytes) | Peak CLI RSS |
@@ -297,7 +308,7 @@ sh scripts/verify.sh source
 
 For extended measurement reports, the local runner takes `--extended source NEW_REPORT_DIR`. The [strict Linux runner](scripts/cloud.sh) takes `--extended NEW_REPORT_DIR source`. Both require the explicit flag before a report directory. The Linux runner requires Unix socket support, records the host and checksums, and [checks the measurements](scripts/summarize.py) against the executable. A daily pass provides no evidence for these trials.
 
-| Platform | Evidence available for v0.7.0 |
+| Platform | Evidence available for v0.7.1 |
 | --- | --- |
 | macOS arm64 · Rust 1.92 | Daily CLI, stdio and clean restart verified. Extended checks have not been repeated for this version. |
 | Linux x86_64 · musl | Native Linux and cloud verification are pending. |
@@ -380,7 +391,7 @@ To preview reclamation, run `mica_demo prune-input ci.jsonl` after every job usi
 
 [Inspect the storage code](src/storage.rs) · [Run the failure tests](tests/storage.py) · [Replay a full database](scripts/storage_trial.py)
 
-**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with v0.7.0 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.7.0 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
+**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with v0.7.1 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.7.1 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
 
 ## Roadmap
 

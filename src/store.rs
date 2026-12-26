@@ -300,16 +300,18 @@ impl Store {
             "worker_limit":worker_limit, "scan_workers":workers, "input_scans":scans}))
     }
     fn saved_job(row: &rusqlite::Row<'_>) -> Result<Value> {
-        let summary: String = row.get("summary")?;
-        Ok(json!({
-            "id": row.get::<_, String>("id")?,
-            "input": row.get::<_, String>("input")?,
-            "request": row.get::<_, String>("request")?,
-            "state": row.get::<_, String>("phase")?,
-            "summary": serde_json::from_str::<Value>(&summary)?,
-            "answer": row.get::<_, Option<String>>("answer")?,
+        let mut job = json!({
+            "id": row.get_ref("id")?.as_str()?,
+            "input": row.get_ref("input")?.as_str()?,
+            "request": row.get_ref("request")?.as_str()?,
+            "state": row.get_ref("phase")?.as_str()?,
+            "answer": row.get_ref("answer")?.as_str_or_null()?,
             "expires_at_ms": row.get::<_, Option<i64>>("expires_ms")?,
-        }))
+        });
+        // Move the parsed tree into the result. Passing it through json! would
+        // visit every field again to turn a Value back into a Value.
+        job["summary"] = serde_json::from_str(row.get_ref("summary")?.as_str()?)?;
+        Ok(job)
     }
 
     pub fn show(&self, id: &str) -> Result<Value> {
@@ -319,49 +321,54 @@ impl Store {
         Self::saved_job(rows.next()?.context("job not found")?)
     }
 
-    pub fn pending(&self, after: &str, limit: usize, details: bool) -> Result<Value> {
+    // Both consumers need compact JSON. The encoded page is also the byte
+    // counter, so we only hold one parsed job at a time.
+    pub fn pending_json(&self, after: &str, limit: usize, details: bool) -> Result<String> {
+        const PAGE_BYTES: usize = 24 * 1024;
         ensure!((1..=100).contains(&limit), "limit must be 1..100");
         self.observe_expiry()?;
-        if details {
-            return self.pending_details(after, limit);
-        }
-        let mut st = self.db.prepare(
-            "SELECT id,request FROM jobs WHERE state='waiting' AND id>?1 ORDER BY id LIMIT ?2",
-        )?;
-        let items = st
-            .query_map(params![after, limit as i64], |r| {
-                Ok(json!({"id":r.get::<_,String>(0)?,"request":r.get::<_,String>(1)?}))
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok(json!({"items":items}))
-    }
-
-    fn pending_details(&self, after: &str, limit: usize) -> Result<Value> {
-        // Bound the compact UTF-8 items array before MCP wraps it as text.
-        const PAGE_BYTES: usize = 24 * 1024;
-        let mut st = self.db.prepare(
-            "SELECT * FROM visible_jobs WHERE state='waiting' AND id>?1 ORDER BY id LIMIT ?2",
-        )?;
-        let mut rows = st.query(params![after, (limit + 1) as i64])?;
-        let mut page = json!({"next_after": null});
-        let mut items: Vec<Value> = Vec::new();
-        let mut bytes = 2; // Array brackets.
-        while let Some(row) = rows.next()? {
-            if items.len() < limit {
-                let item = Self::saved_job(row)?;
-                bytes += usize::from(!items.is_empty()) + serde_json::to_vec(&item)?.len();
-                if bytes <= PAGE_BYTES {
-                    items.push(item);
-                    continue;
-                }
+        let sql = if details {
+            "SELECT * FROM visible_jobs WHERE state='waiting' AND id>?1 ORDER BY id LIMIT ?2"
+        } else {
+            "SELECT id,request FROM jobs WHERE state='waiting' AND id>?1 ORDER BY id LIMIT ?2"
+        };
+        let mut st = self.db.prepare(sql)?;
+        let mut rows = st.query(params![after, (limit + usize::from(details)) as i64])?;
+        let mut page = br#"{"items":["#.to_vec();
+        let end = page.len() + PAGE_BYTES - 2; // Both array brackets count.
+        let mut cursor = Value::Null;
+        for i in 0..=limit {
+            let Some(row) = rows.next()? else {
+                cursor = Value::Null;
+                break;
+            };
+            if i == limit {
+                break; // A lookahead row exists. Keep the last delivered ID.
             }
-            // Look ahead by one row. The next query must still include it.
-            let last = items.last().context("job exceeds pending page budget")?;
-            page["next_after"] = last["id"].clone();
-            break;
+            let mut item = if details {
+                Self::saved_job(row)?
+            } else {
+                json!({"id":row.get_ref(0)?.as_str()?, "request":row.get_ref(1)?.as_str()?})
+            };
+            let start = page.len();
+            if i > 0 {
+                page.push(b',');
+            }
+            serde_json::to_writer(&mut page, &item)?;
+            if details && page.len() > end {
+                ensure!(i > 0, "job exceeds pending page budget");
+                page.truncate(start); // Remove this item and its comma together.
+                break;
+            }
+            cursor = item["id"].take();
         }
-        page["items"] = Value::Array(items);
-        Ok(page)
+        page.push(b']');
+        if details {
+            page.extend_from_slice(br#","next_after":"#);
+            serde_json::to_writer(&mut page, &cursor)?;
+        }
+        page.push(b'}');
+        Ok(String::from_utf8(page)?)
     }
 
     // Only waiting rows can change. A terminal reply can be checked with one

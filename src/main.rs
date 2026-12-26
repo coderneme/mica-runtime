@@ -153,7 +153,10 @@ fn run() -> Result<Option<Value>> {
             after,
             limit,
             details,
-        } => db.pending(&after, limit, details)?,
+        } => {
+            println!("{}", db.pending_json(&after, limit, details)?);
+            return Ok(None);
+        }
         Command::Show { id } => db.show(&id)?,
         Command::Cancel { id, request } => db.settle(&id, &request, None)?,
         Command::Resolve {
