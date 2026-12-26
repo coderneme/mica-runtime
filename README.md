@@ -77,6 +77,19 @@ Run `mica check SCRIPT` to check the program without an input file. Suppose line
 
 Change `bytes` to `.bytes`. The stream counts as argument 1 and the group key as argument 2. Blank lines and comments count toward the line number. The same message appears in the [MCP tool error](tests/acceptance.py) before the job is created. A nested selector such as `.data.bytes` needs a top-level field instead.
 
+### Can a negative adjustment change the leader?
+
+Run this script on [tool usage](examples/usage.jsonl). Keep rows with at least −2 units, sum by tool and return the top two.
+
+```text
+rows = jsonl.read(run)
+selected = jsonl.at_least(rows, .units, -2)
+totals = jsonl.sum_by(selected, .tool, .units, 2)
+return report(run, totals)
+```
+
+**lint leads 9 to 8.** The lower bound includes the −2 adjustment to `build`. Change it to `-1` and **build leads 10 to 9**. The last argument of `count_by` or `sum_by` controls how many groups to return. Put `-2` there on line 3 and the checker reports `line 3, argument 4 (limit) must be an integer from 1 to 20`.
+
 ### Which tests were skipped?
 
 A run with no failures can still have skipped tests. This [four-line script](examples/skipped.mica) reads only the status and the name.

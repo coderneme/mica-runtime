@@ -7,6 +7,7 @@ use std::num::NonZeroU32;
 pub const DEFAULT: &str = include_str!("../examples/triage.mica");
 pub const LIMIT: usize = 4096;
 const TEXT_LIMIT: usize = 128;
+const MAX_TOP_K: usize = 20;
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Eq, Clone, Copy)]
 #[serde(rename_all = "snake_case")]
@@ -149,12 +150,6 @@ fn call(expr: &str) -> Result<(&str, Vec<&str>)> {
     Ok((op, args))
 }
 
-fn top_k(k: &str) -> Result<usize> {
-    let limit = k.parse().context("top K must be an integer")?;
-    ensure!((1..=20).contains(&limit), "top K must be 1..20");
-    Ok(limit)
-}
-
 // The only live value is the previous binding. Each transition consumes it.
 // A summary can cross one wait. A stream cannot.
 enum Stage<'a> {
@@ -201,12 +196,28 @@ pub fn compile(source: &str) -> Result<Plan> {
             "line {n}: invalid or reused variable"
         );
         let (op, args) = call(rhs.trim())?;
+        // Every ranking with an explicit limit puts it last. Match the arity first.
+        let top_k = |k: &str| {
+            k.parse::<usize>()
+                .ok()
+                .filter(|k| (1..=MAX_TOP_K).contains(k))
+                .with_context(|| {
+                    format!(
+                        "line {n}, argument {} (limit) must be an integer from 1 to {MAX_TOP_K}",
+                        args.len()
+                    )
+                })
+        };
         stage = match (stage, op, args.as_slice()) {
             (Stage::Start, "jsonl.read", ["run"]) => Stage::Records(dst, None),
             (Stage::Records(src, None), "jsonl.at_least", [input, col, value]) if src == *input => {
                 let cond = Predicate::AtLeast {
                     field: field(col, n, "argument 2 (filter field)")?,
-                    value: value.parse().context("expected a signed 64-bit integer")?,
+                    value: value.parse().ok().with_context(|| {
+                        format!(
+                            "line {n}, argument 3 (lower bound) must be a signed 64-bit integer"
+                        )
+                    })?,
                 };
                 Stage::Records(dst, Some(cond))
             }
@@ -441,6 +452,37 @@ mod tests {
     }
 
     #[test]
+    fn numeric_arguments() {
+        for (script, original, line, arg) in [
+            (DEFAULT, ", 5)", 4, 2),
+            (include_str!("../examples/files.mica"), ", 3)", 3, 3),
+            (include_str!("../examples/size.mica"), ", 3)", 3, 4),
+        ] {
+            let limit = |value: &str| compile(&script.replace(original, &format!(", {value})")));
+            assert_eq!(limit("1").unwrap().limit, 1);
+            assert_eq!(limit("20").unwrap().limit, 20);
+            for bad in ["-2", "0", "21", "1.5"] {
+                assert_eq!(
+                    limit(bad).unwrap_err().to_string(),
+                    format!("line {line}, argument {arg} (limit) must be an integer from 1 to 20")
+                );
+            }
+        }
+
+        let script = include_str!("../examples/size.mica");
+        let bound = |value: &str| compile(&script.replace("1024", value));
+        for valid in ["-2", &i64::MIN.to_string(), &i64::MAX.to_string()] {
+            assert!(bound(valid).is_ok());
+        }
+        for bad in ["1.5", "9223372036854775808"] {
+            assert_eq!(
+                bound(bad).unwrap_err().to_string(),
+                "line 2, argument 3 (lower bound) must be a signed 64-bit integer"
+            );
+        }
+    }
+
+    #[test]
     fn field_spelling() {
         let shape = |name: &str| {
             format!(
@@ -479,8 +521,6 @@ mod tests {
         for bad in [
             change(".extension, .extension, 3"),
             change(".bytes, .other, 3"),
-            change(".extension, .bytes, 0"),
-            change(".extension, .bytes, 21"),
             change(".extension, .bytes"),
             change(".extension, .bytes, 1, 2"),
             change(".extension, bytes, 1"),
@@ -513,11 +553,9 @@ mod tests {
             src.replace(".bytes", ".extension"),
             src.replace(".bytes", ".info.bytes"),
             src.replace(".bytes", "bytes"),
-            src.replace("1024", "1.5"),
             src.replace("large, .extension", "rows, .extension"),
             src.replace("jsonl.read", "ci.read"),
             src.replace("jsonl.count_by(large, .extension, 3)", "ci.top(large, 3)"),
-            src.replace("3)", "0)"),
             src.replace(
                 "counts =",
                 "more = jsonl.at_least(large, .bytes, 1)\ncounts =",

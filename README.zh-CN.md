@@ -77,6 +77,19 @@ mica_files submit sizes files.jsonl --script examples/files.mica
 
 把 `bytes` 改成 `.bytes` 即可。输入流是第 1 个参数，分组键是第 2 个，求和字段是第 3 个。行号包含空行和注释。[MCP 工具](tests/acceptance.py)会在创建任务前返回同一条提示。如果写成了 `.data.bytes` 这样的嵌套路径，则需要选择顶层字段。
 
+### 一笔负数调整能改变排名吗？
+
+用这段脚本统计[工具用量](examples/usage.jsonl)，保留用量大于等于 −2 的记录，按总用量取前两名。
+
+```text
+rows = jsonl.read(run)
+selected = jsonl.at_least(rows, .units, -2)
+totals = jsonl.sum_by(selected, .tool, .units, 2)
+return report(run, totals)
+```
+
+**lint 以 9 比 8 领先**。第 2 行的筛选下界包含 `build` 的那笔 −2。把下界改为 `-1`，**build 就以 10 比 9 领先**。`count_by` 和 `sum_by` 的最后一个参数决定返回多少组。若在第 3 行把它写成 `-2`，检查器会提示 `line 3, argument 4 (limit) must be an integer from 1 to 20`。
+
 ### 哪些测试被跳过了？
 
 即使没有失败，也可能有测试没跑。这段[四行脚本](examples/skipped.mica)只取测试状态和名称。

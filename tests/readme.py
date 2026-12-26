@@ -279,6 +279,27 @@ class Walkthrough(unittest.TestCase):
                 self.assertIn(f'{median(s["wall_ms"] for s in runs):.3f} ms', doc)
                 self.assertIn(f'{median(s[rss] for s in runs):.3f} MiB', doc)
 
+    def test_adjustment(self):
+        script = """rows = jsonl.read(run)
+selected = jsonl.at_least(rows, .units, -2)
+totals = jsonl.sum_by(selected, .tool, .units, 2)
+return report(run, totals)"""
+        for name in DOCUMENTS[:2]:
+            self.assertIn(script, read(name))
+            self.assertIn("line 3, argument 4 (limit) must be an integer from 1 to 20", read(name))
+        data = (ROOT / "examples/usage.jsonl").read_bytes()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "usage.mica"
+            for lower, matched, top in [
+                ("-2", 7, [("lint", 9), ("build", 8)]),
+                ("-1", 6, [("build", 10), ("lint", 9)]),
+            ]:
+                path.write_text(script.replace("-2", lower))
+                output = sp.check_output([BIN, "--home", tmp, "run", path], input=data)
+                result = json.loads(output)
+                self.assertEqual(result["matched"], matched)
+                self.assertEqual(result["top"], [dict(key=k, sum=n) for k, n in top])
+
     def test_script_tasks(self):
         from hashlib import sha256
         from statistics import median

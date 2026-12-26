@@ -238,7 +238,7 @@ class Acceptance(unittest.TestCase):
         self.assertIn("row 7", json.loads(result.stderr)["error"])
         self.assertFalse((home / "jobs.sqlite").exists())
 
-    def test_field_diagnostics(self):
+    def test_argument_diagnostics(self):
         from independent import call
 
         valid = (ROOT / "examples/size.mica").read_text()
@@ -247,13 +247,14 @@ class Acceptance(unittest.TestCase):
         scratch = self.home / "local"
         client = MCP(self.args)
         self.addCleanup(client.close)
-        for args, role in [
-            ("extension, .bytes", "2 (group key)"),
-            (".extension, bytes", "3 (value to sum)"),
+        for original, replacement, message in [
+            (".extension", "extension", "line 3, argument 2 (group key) needs a leading dot"),
+            (".bytes, 3", "bytes, 3", "line 3, argument 3 (value to sum) needs a leading dot"),
+            (", 3)", ", -2)", "line 3, argument 4 (limit) must be an integer from 1 to 20"),
+            ("1024", "1.5", "line 2, argument 3 (lower bound) must be a signed 64-bit integer"),
         ]:
-            source = valid.replace(".extension, .bytes", args)
+            source = valid.replace(original, replacement)
             script.write_text(source)
-            message = f"line 3, argument {role} needs a leading dot"
             for command in ("check", "run"):
                 proc = sp.run([EXE, "--home", scratch, command, script], input=b"", capture_output=True)
                 self.assertEqual((proc.returncode, proc.stdout), (1, b""))
