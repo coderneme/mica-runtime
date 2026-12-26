@@ -323,6 +323,46 @@ class Walkthrough(unittest.TestCase):
             self.assertIn(f'{data["version_wall_median_ms"]:.3f} ms', doc)
             self.assertIn(f'{data["max_run_rss_mib"]:.3f} MiB', doc)
 
+    def test_script_contrasts(self):
+        from collections import Counter
+        from contrasts import compare, extend
+        from tasks import answer, rank
+
+        data = json.loads(read("evidence/contrasts.json"))
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(compare(Path(tmp)), data)
+        self.assertEqual((data["tasks"], data["model_calls"]), (30, 0))
+        rows = data["differences"]
+        self.assertEqual(Counter(r["change"] for r in rows),
+                         dict(raise_minimum=11, omit_filter=12, one_more_group=5, other_name=2))
+        fields = set(data["result_fields"])
+        self.assertEqual(fields, {"rows", "input_bytes", "matched", "groups", "top"})
+        indistinguishable = [r["id"] for r in rows if fields.isdisjoint(r["original"] + r["extended"])]
+        self.assertEqual(indistinguishable, ["file-exact"])
+        self.assertEqual([r["id"] for r in rows if not r["original"]], ["tool-net", "tool-stage"])
+        self.assertEqual(sum(map(len, data["extra_rows"].values())), 4)
+        for task, name, key, value, k, leader, other, matched in [
+            ("test-rare", "rare-failure", "signature", "duration_ms", 2,
+             ("schema-migration", 8000), ("publish", 9000), 11),
+            ("file-filter", "files", "extension", "bytes", 1,
+             ("css", 10177), ("css", 10177), 3),
+        ]:
+            raw = extend(task, (ROOT / "examples" / (name + ".jsonl")).read_bytes())
+            expected = answer(task, raw)
+            all_rows = rank(map(json.loads, raw.splitlines()), key, k, value)
+            self.assertEqual(expected["top"][0], dict(key=leader[0], sum=leader[1]))
+            self.assertEqual(all_rows["top"][0], dict(key=other[0], sum=other[1]))
+            self.assertEqual(expected["matched"], matched)
+            self.assertGreater(all_rows["matched"], matched)
+        for name in DOCUMENTS[:2]:
+            doc = read(name)
+            self.assertIn(f'python3 {data["driver"]}', doc)
+            for field in ("top", "result", "summary"):
+                counts = [str(data[mode][field]) for mode in ("original", "extended", "either")]
+                self.assertIn("| " + " | ".join(counts) + " |", doc)
+            self.assertIn("10,177", doc)
+            self.assertIn("9,000", doc)
+
     def test_recorded_omissions(self):
         data = json.loads(read("evidence/omitted.json"))
         self.assertEqual((data["reports"], data["rows"], data["target_reports"],

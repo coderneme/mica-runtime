@@ -150,6 +150,20 @@ SOLUTIONS = {
 }
 
 
+def program(where, operation):
+    source = "rows = jsonl.read(run)\n"
+    if where:
+        source += f"selected = jsonl.{where}\n"
+    return source + f"out = jsonl.{operation}\nreturn report(run, out)\n"
+
+
+def answer(task, data):
+    lines = data.splitlines()
+    expected = SOLUTIONS[task][2](map(json.loads, lines))
+    expected.update(rows=len(lines), input_bytes=len(data))
+    return expected
+
+
 def cases():
     questions = json.loads((HERE / "tasks.json").read_text())["tasks"]
     if len(questions) != 30 or [q["id"] for q in questions] != list(SOLUTIONS):
@@ -159,16 +173,8 @@ def cases():
         source = HERE / question["input"]
         if source.parent != HERE or source.suffix != ".jsonl":
             raise ValueError("expected a local fixture")
-        where, operation, reference = SOLUTIONS[task]
-        program = "rows = jsonl.read(run)\n"
-        if where:
-            program += f"selected = jsonl.{where}\n"
-        program += f"out = jsonl.{operation}\nreturn report(run, out)\n"
-        data = source.read_bytes()
-        lines = data.splitlines()
-        expected = reference(map(json.loads, lines))
-        expected.update(rows=len(lines), input_bytes=len(data))
-        yield task, source, program, expected
+        where, operation, _ = SOLUTIONS[task]
+        yield task, source, program(where, operation), answer(task, source.read_bytes())
 
 
 def measure():

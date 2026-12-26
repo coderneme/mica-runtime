@@ -477,6 +477,24 @@ The [30 questions](examples/tasks.json) cover build artifacts, synthetic CI tool
 
 On macOS arm64 with Rust 1.92, each script ran once in a fresh process and home. Across the 30 runs, median wall time was **4.99 ms** and the largest peak RSS was **2.578 MiB**. The median of eight separate `mica --version` calls was **4.835 ms**. Times include startup, output and normal exit. Input preparation, Python and verification are outside the timer. Files contain 3–11 rows. The startup control cannot isolate parsing time. These are public examples with known solutions. No model generated the scripts. First-try accuracy, token cost and end-to-end agent speed remain unmeasured.
 
+### When can a script get the right answer by accident?
+
+The [eleven attempts](examples/rare-failure.jsonl) in `test-rare` all failed. A script that sums every attempt and a script that first selects failures both rank `schema-migration` first at 8,000 ms. Add one **passing** attempt named `publish` at 9,000 ms. Only the unfiltered script changes its winner.
+
+We paired each of the [30 questions](examples/tasks.json) with one valid script that asks a slightly different question. In 11 cases we raised the minimum by one, in 12 we dropped a text filter, in five we requested one more group and in two we changed the target name. Each family shares the same extra rows, one file, two tool events or one test attempt. Both scripts run unchanged on each input.
+
+| Pairs with different outputs, out of 30 | Original input | Extended input | Either input |
+| --- | ---: | ---: | ---: |
+| Ranked entries in `top` | 17 | 26 | 27 |
+| Python reference fields, including `top` | 19 | 29 | 29 |
+| Full summary, including query metadata | 28 | 30 | 30 |
+
+The five reference fields are `rows`, `input_bytes`, `matched`, `groups` and `top`. A pair counts once in the last column if it differs on at least one input. **Keep both inputs.** In `file-filter` the extra CSS file makes both scripts report css at 10,177 bytes. The reference matches three rows. The unfiltered script matches seven.
+
+In `file-exact`, every occurrence of `vendor.js` already has the js extension. Only filter metadata distinguishes the two scripts. A change in metadata alone need not change the answer. These fixed comparisons measure what the fixtures can distinguish. No model wrote the scripts.
+
+Run `python3 examples/contrasts.py` after the daily checks. The [driver](examples/contrasts.py) reuses the [recorded original summaries](evidence/tasks.json) checked by the daily suite, verifies the reference answers against Python and performs three more local scans per question. The [field differences](evidence/contrasts.json) include the four extra rows.
+
 ### What does saving the result cost?
 
 Change one size in each of 100 six-row build inventories. Every count report stays the same. The largest extension alternates between js and map, with 100 distinct byte totals. The [Python stream](examples/sum_files.py) and [Mica script](examples/size.mica) both read the 100 files in a single process and print **26,530 identical bytes** including job IDs and filenames.
@@ -898,6 +916,7 @@ We want an agent to write a short script that a developer can check at a glance.
 
 - [x] Filter, count and sum flat JSONL records with typed field selectors.
 - [x] Check [30 small tasks](examples/tasks.json) against independent answers. Keep CI as a regression suite for streaming, waits and replay.
+- [x] Compare two inputs per question and [report which answer fields differ](evidence/contrasts.json).
 - [ ] Test whether agents can write these scripts correctly on the first attempt. Measure retries, generated tokens and wall time against simple alternatives under the same conditions.
 - [ ] Improve diagnostics using the mistakes found in those runs.
 

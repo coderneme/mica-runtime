@@ -1,0 +1,459 @@
+{
+  "driver": "examples/contrasts.py",
+  "tasks": 30,
+  "model_calls": 0,
+  "extra_rows": {
+    "file": [
+      {
+        "extension": "css",
+        "bytes": 8193,
+        "path": "main.css"
+      }
+    ],
+    "tool": [
+      {
+        "tool": "test",
+        "stage": "check",
+        "units": 1,
+        "duration_ms": 50
+      },
+      {
+        "tool": "pack",
+        "stage": "archive",
+        "units": 3,
+        "duration_ms": 20
+      }
+    ],
+    "test": [
+      {
+        "status": "passed",
+        "signature": "publish",
+        "duration_ms": 9000
+      }
+    ]
+  },
+  "result_fields": [
+    "groups",
+    "input_bytes",
+    "matched",
+    "rows",
+    "top"
+  ],
+  "original": {
+    "top": 17,
+    "result": 19,
+    "summary": 28
+  },
+  "extended": {
+    "top": 26,
+    "result": 29,
+    "summary": 30
+  },
+  "either": {
+    "top": 27,
+    "result": 29,
+    "summary": 30
+  },
+  "differences": [
+    {
+      "id": "file-size",
+      "change": "raise_minimum",
+      "original": [
+        "at_least",
+        "groups",
+        "matched",
+        "top"
+      ],
+      "extended": [
+        "at_least",
+        "matched",
+        "top"
+      ]
+    },
+    {
+      "id": "file-grown",
+      "change": "raise_minimum",
+      "original": [
+        "at_least",
+        "groups",
+        "matched"
+      ],
+      "extended": [
+        "at_least",
+        "matched"
+      ]
+    },
+    {
+      "id": "file-count",
+      "change": "raise_minimum",
+      "original": [
+        "at_least",
+        "groups",
+        "matched",
+        "top"
+      ],
+      "extended": [
+        "at_least",
+        "matched",
+        "top"
+      ]
+    },
+    {
+      "id": "file-all",
+      "change": "one_more_group",
+      "original": [
+        "top"
+      ],
+      "extended": [
+        "top"
+      ]
+    },
+    {
+      "id": "file-css",
+      "change": "raise_minimum",
+      "original": [
+        "at_least",
+        "groups",
+        "matched",
+        "top"
+      ],
+      "extended": [
+        "at_least",
+        "matched",
+        "top"
+      ]
+    },
+    {
+      "id": "file-empty",
+      "change": "other_name",
+      "original": [
+        "only_key"
+      ],
+      "extended": [
+        "groups",
+        "matched",
+        "only_key",
+        "top"
+      ]
+    },
+    {
+      "id": "file-paths",
+      "change": "omit_filter",
+      "original": [
+        "equals",
+        "groups",
+        "matched",
+        "top"
+      ],
+      "extended": [
+        "equals",
+        "groups",
+        "matched",
+        "top"
+      ]
+    },
+    {
+      "id": "file-filter",
+      "change": "omit_filter",
+      "original": [
+        "equals",
+        "groups",
+        "matched",
+        "top"
+      ],
+      "extended": [
+        "equals",
+        "groups",
+        "matched"
+      ]
+    },
+    {
+      "id": "file-limit",
+      "change": "raise_minimum",
+      "original": [
+        "at_least"
+      ],
+      "extended": [
+        "at_least",
+        "groups",
+        "matched",
+        "top"
+      ]
+    },
+    {
+      "id": "file-exact",
+      "change": "omit_filter",
+      "original": [
+        "equals"
+      ],
+      "extended": [
+        "equals"
+      ]
+    },
+    {
+      "id": "tool-units",
+      "change": "raise_minimum",
+      "original": [
+        "at_least"
+      ],
+      "extended": [
+        "at_least",
+        "matched",
+        "top"
+      ]
+    },
+    {
+      "id": "tool-net",
+      "change": "one_more_group",
+      "original": [],
+      "extended": [
+        "top"
+      ]
+    },
+    {
+      "id": "tool-adjust",
+      "change": "omit_filter",
+      "original": [
+        "equals",
+        "groups",
+        "matched",
+        "top"
+      ],
+      "extended": [
+        "equals",
+        "groups",
+        "matched",
+        "top"
+      ]
+    },
+    {
+      "id": "tool-time",
+      "change": "raise_minimum",
+      "original": [
+        "at_least",
+        "groups",
+        "matched",
+        "top"
+      ],
+      "extended": [
+        "at_least",
+        "groups",
+        "matched",
+        "top"
+      ]
+    },
+    {
+      "id": "tool-stage",
+      "change": "one_more_group",
+      "original": [],
+      "extended": [
+        "top"
+      ]
+    },
+    {
+      "id": "tool-tie",
+      "change": "one_more_group",
+      "original": [
+        "top"
+      ],
+      "extended": [
+        "top"
+      ]
+    },
+    {
+      "id": "tool-check",
+      "change": "omit_filter",
+      "original": [
+        "equals",
+        "groups",
+        "matched",
+        "top"
+      ],
+      "extended": [
+        "equals",
+        "groups",
+        "matched",
+        "top"
+      ]
+    },
+    {
+      "id": "tool-comma",
+      "change": "other_name",
+      "original": [
+        "groups",
+        "matched",
+        "only_key",
+        "top"
+      ],
+      "extended": [
+        "groups",
+        "matched",
+        "only_key",
+        "top"
+      ]
+    },
+    {
+      "id": "tool-long",
+      "change": "raise_minimum",
+      "original": [
+        "at_least"
+      ],
+      "extended": [
+        "at_least",
+        "matched",
+        "top"
+      ]
+    },
+    {
+      "id": "tool-zero",
+      "change": "omit_filter",
+      "original": [
+        "equals",
+        "groups",
+        "matched",
+        "top"
+      ],
+      "extended": [
+        "equals",
+        "groups",
+        "matched",
+        "top"
+      ]
+    },
+    {
+      "id": "test-time",
+      "change": "raise_minimum",
+      "original": [
+        "at_least",
+        "groups",
+        "matched",
+        "top"
+      ],
+      "extended": [
+        "at_least",
+        "groups",
+        "matched",
+        "top"
+      ]
+    },
+    {
+      "id": "test-rare",
+      "change": "omit_filter",
+      "original": [
+        "equals"
+      ],
+      "extended": [
+        "equals",
+        "groups",
+        "matched",
+        "top"
+      ]
+    },
+    {
+      "id": "test-tie",
+      "change": "one_more_group",
+      "original": [
+        "top"
+      ],
+      "extended": [
+        "top"
+      ]
+    },
+    {
+      "id": "test-count",
+      "change": "raise_minimum",
+      "original": [
+        "at_least",
+        "groups",
+        "matched",
+        "top"
+      ],
+      "extended": [
+        "at_least",
+        "matched",
+        "top"
+      ]
+    },
+    {
+      "id": "test-failure",
+      "change": "omit_filter",
+      "original": [
+        "equals",
+        "groups",
+        "matched"
+      ],
+      "extended": [
+        "equals",
+        "groups",
+        "matched"
+      ]
+    },
+    {
+      "id": "test-publish",
+      "change": "omit_filter",
+      "original": [
+        "equals"
+      ],
+      "extended": [
+        "equals",
+        "matched",
+        "top"
+      ]
+    },
+    {
+      "id": "test-skipped",
+      "change": "omit_filter",
+      "original": [
+        "equals"
+      ],
+      "extended": [
+        "equals",
+        "matched",
+        "top"
+      ]
+    },
+    {
+      "id": "test-passed",
+      "change": "omit_filter",
+      "original": [
+        "equals"
+      ],
+      "extended": [
+        "equals",
+        "matched",
+        "top"
+      ]
+    },
+    {
+      "id": "test-missing",
+      "change": "omit_filter",
+      "original": [
+        "equals",
+        "groups",
+        "matched",
+        "top"
+      ],
+      "extended": [
+        "equals",
+        "groups",
+        "matched",
+        "top"
+      ]
+    },
+    {
+      "id": "test-burst",
+      "change": "raise_minimum",
+      "original": [
+        "at_least",
+        "groups",
+        "matched",
+        "top"
+      ],
+      "extended": [
+        "at_least",
+        "matched",
+        "top"
+      ]
+    }
+  ]
+}

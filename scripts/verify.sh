@@ -88,6 +88,7 @@ if [ "$extended" = false ]; then
         Walkthrough.test_selected_receipts Walkthrough.test_recorded_benchmark_and_script \
         Walkthrough.test_size_batch Walkthrough.test_script_tasks Walkthrough.test_recorded_omissions Walkthrough.test_recorded_equality Walkthrough.test_recorded_many Walkthrough.test_recorded_once Walkthrough.test_recorded_columns Walkthrough.test_recorded_streaks Walkthrough.test_reply_steps Walkthrough.test_recorded_reuse Walkthrough.test_recorded_resume \
         Walkthrough.test_recorded_pair Walkthrough.test_recorded_leaders Walkthrough.test_rare_failure Walkthrough.test_replay_and_diagram
+    python3 tests/readme.py Walkthrough.test_script_contrasts
     python3 tests/scheduling.py Scheduling.test_deadline_persistence_replay_and_conflict \
         Scheduling.test_expired_replies_are_not_accepted
     python3 tests/storage.py Storage.test_invalid_configuration_is_atomic \
