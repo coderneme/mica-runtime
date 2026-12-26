@@ -159,6 +159,35 @@ class Acceptance(unittest.TestCase):
         path.write_text(json.dumps([jobs[0],jobs[0]]))
         self.cli("batch", path, code=1)
 
+    def test_mcp_tool_contract(self):
+        session = MCP(self.args)
+        self.addCleanup(session.close)
+        listing = session.rpc("tools/list", {})["tools"]
+        expected = {
+            "mica_submit": (["id", "input"], ["script", "ttl_seconds"]),
+            "mica_show": (["id"], []),
+            "mica_pending": ([], ["after"]),
+            "mica_resolve": (["id", "request", "answer"], []),
+            "mica_cancel": (["id", "request"], []),
+            "mica_status": ([], []),
+        }
+        self.assertEqual([t["name"] for t in listing], list(expected))
+        for tool in listing:
+            required, optional = expected[tool["name"]]
+            schema = tool["inputSchema"]
+            self.assertEqual(schema["required"], required)
+            self.assertIs(schema["additionalProperties"], False)
+            fields = {k: v["type"] for k, v in schema["properties"].items()}
+            self.assertEqual(fields, {k: "integer" if k == "ttl_seconds" else "string"
+                                      for k in required + optional})
+        script = (ROOT / "examples/triage.mica").read_text()
+        job = session.tool("submit", id="b", input="ci.jsonl", script=script, ttl_seconds=600)
+        self.assertEqual(session.tool("pending", after="a")["items"],
+                         [{"id": "b", "request": job["request"]}])
+        self.assertEqual(session.tool("pending", after="b")["items"], [])
+        self.assertIsNotNone(session.tool("show", id="b")["expires_at_ms"])
+        self.assertEqual(session.rpc("tools/list", {})["tools"], listing)
+
     def test_mcp_tools_and_invalid_source(self):
         session = MCP(self.args)
         try:

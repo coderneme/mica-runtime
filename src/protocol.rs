@@ -15,49 +15,96 @@ use std::{fs, time::Duration};
 const MAX_FRAME: u64 = 65536;
 const VERSION: &str = "2025-11-25";
 
-fn tools() -> Value {
-    let fields=[
-        ("mica_submit","Stream an operator-provided JSONL input and return a bounded summary. Use a new id for a different job.",vec!["id","input","script","ttl_seconds"],vec!["id","input"]),
-        ("mica_show","Read a durable summary and the answer if available.",vec!["id"],vec!["id"]),
-        ("mica_pending","List waiting ids and request keys in lexical order, up to 100 at a time.",vec!["after"],vec![]),
-        ("mica_resolve","Commit your answer for an exact waiting id and request key. The same answer may be retried.",vec!["id","request","answer"],vec!["id","request","answer"]),
-        ("mica_cancel","Cancel a waiting task by id and request key.",vec!["id","request"],vec!["id","request"]),
-        ("mica_status","Read aggregate counts and storage metrics.",vec![],vec![]),
-    ];
-    Value::Array(fields.into_iter().map(|(name,description,keys,required)|{
-        let mut props=json!({});
-        for k in keys{
-            if k=="ttl_seconds" {
-                props[k]=json!({"type":"integer","minimum":1,"maximum":604800,"description":"Optional reply deadline after submission, in seconds."});
-                continue;
-            }
-            let help=match k{
-                "input"=>"Flat name such as ci.jsonl inside the configured inputs directory.",
-                "script"=>"Optional Mica source. Default counts failed signatures (top 5) and waits for your answer.",
-                "request"=>"Copy the request from submit, show or pending.",
-                "answer"=>"Final diagnosis, 1 to 4096 UTF-8 bytes.",
-                "after"=>"Return ids sorting after this id.",
-                _=>"Logical job id, up to 80 ASCII characters.",
-            };
-            props[k]=json!({"type":"string","description":help});
-        }
-        json!({"name":name,"description":description,"inputSchema":{"type":"object","properties":props,
-            "required":required,"additionalProperties":false}})
-    }).collect())
+// Discovery and invocation share the same argument names. Only tools/list
+// needs the JSON descriptions of all six tools.
+struct Tool {
+    name: &'static str,
+    description: &'static str,
+    required: &'static [&'static str],
+    optional: &'static [&'static str],
 }
 
-fn invoke(store: &mut Store, name: &str, args: &Value) -> Result<Value> {
-    let all = tools();
-    let schema = all
-        .as_array()
-        .unwrap()
+impl Tool {
+    fn keys(&self) -> impl Iterator<Item = &'static str> {
+        self.required.iter().chain(self.optional).copied()
+    }
+}
+
+const TOOLS: &[Tool] = &[
+    Tool {
+        name: "mica_submit",
+        description: "Stream an operator-provided JSONL input and return a bounded summary. Use a new id for a different job.",
+        required: &["id", "input"],
+        optional: &["script", "ttl_seconds"],
+    },
+    Tool {
+        name: "mica_show",
+        description: "Read a durable summary and the answer if available.",
+        required: &["id"],
+        optional: &[],
+    },
+    Tool {
+        name: "mica_pending",
+        description: "List waiting ids and request keys in lexical order, up to 100 at a time.",
+        required: &[],
+        optional: &["after"],
+    },
+    Tool {
+        name: "mica_resolve",
+        description: "Commit your answer for an exact waiting id and request key. The same answer may be retried.",
+        required: &["id", "request", "answer"],
+        optional: &[],
+    },
+    Tool {
+        name: "mica_cancel",
+        description: "Cancel a waiting task by id and request key.",
+        required: &["id", "request"],
+        optional: &[],
+    },
+    Tool {
+        name: "mica_status",
+        description: "Read aggregate counts and storage metrics.",
+        required: &[],
+        optional: &[],
+    },
+];
+
+fn property(key: &str) -> Value {
+    let help = match key {
+        "input" => "Flat name such as ci.jsonl inside the configured inputs directory.",
+        "script" => "Optional Mica source. Default counts failed signatures (top 5) and waits for your answer.",
+        "request" => "Copy the request from submit, show or pending.",
+        "answer" => "Final diagnosis, 1 to 4096 UTF-8 bytes.",
+        "after" => "Return ids sorting after this id.",
+        "ttl_seconds" => return json!({
+            "type":"integer", "minimum":1, "maximum":604800,
+            "description":"Optional reply deadline after submission, in seconds."
+        }),
+        _ => "Logical job id, up to 80 ASCII characters.",
+    };
+    json!({"type":"string","description":help})
+}
+
+fn tools() -> Value {
+    TOOLS
         .iter()
-        .find(|t| t["name"] == name)
-        .context("unknown tool")?;
+        .map(|tool| {
+            let mut props = json!({});
+            for key in tool.keys() {
+                props[key] = property(key);
+            }
+            json!({"name":tool.name, "description":tool.description,
+               "inputSchema":{"type":"object", "properties":props,
+                              "required":tool.required, "additionalProperties":false}})
+        })
+        .collect()
+}
+
+fn invoke(store: &mut Store, tool: &Tool, args: &Value) -> Result<Value> {
     let map = args.as_object().context("arguments must be an object")?;
     for (k, v) in map {
         ensure!(
-            schema["inputSchema"]["properties"].get(k).is_some()
+            tool.keys().any(|key| key == k)
                 && if k == "ttl_seconds" {
                     v.is_u64()
                 } else {
@@ -67,7 +114,7 @@ fn invoke(store: &mut Store, name: &str, args: &Value) -> Result<Value> {
         );
     }
     let arg = |k: &str| args[k].as_str().with_context(|| format!("{k} is required"));
-    match name {
+    match tool.name {
         "mica_submit" => store.submit(
             Job {
                 id: arg("id")?.into(),
@@ -130,16 +177,11 @@ fn dispatch(store: &mut Store, req: Value, phase: &mut Phase) -> Option<Value> {
             let Some(name) = params["name"].as_str() else {
                 return Some(error(id, -32602, "missing tool name"));
             };
-            if !tools()
-                .as_array()
-                .unwrap()
-                .iter()
-                .any(|t| t["name"] == name)
-            {
+            let Some(tool) = TOOLS.iter().find(|tool| tool.name == name) else {
                 return Some(error(id, -32602, "unknown tool"));
-            }
+            };
             let empty = json!({});
-            match invoke(store, name, params.get("arguments").unwrap_or(&empty)) {
+            match invoke(store, tool, params.get("arguments").unwrap_or(&empty)) {
                 Ok(v) => json!({"content":[{"type":"text","text":v.to_string()}],"isError":false}),
                 Err(e) => {
                     json!({"content":[{"type":"text","text":format!("{e:#}")}],"isError":true})

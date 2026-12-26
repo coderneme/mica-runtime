@@ -42,6 +42,7 @@ class Walkthrough(unittest.TestCase):
         data = json.loads(read("evidence/benchmark.json"))
         peak = json.loads(read("evidence/peak.json"))
         scans = json.loads(read("evidence/scans.json"))
+        replay = json.loads(read("evidence/replay-cost.json"))["versions"]
         source = "\n".join(line for line in read("examples/triage.mica").splitlines()
                            if not line.startswith("#"))
         for name in DOCUMENTS[:2]:
@@ -49,6 +50,11 @@ class Walkthrough(unittest.TestCase):
             self.assertIn(source, doc)
             self.assertIn(f'v{peak["version"]}', doc)
             self.assertIn(f'{peak["batch_peak_rss_mib"]:.3f} MiB', doc)
+            for stage in ("commit", "replay", "read"):
+                old, new = (replay[v]["median"][stage] for v in ("0.4.1", "0.4.2"))
+                row = (f'| {old["wall_ms"]:.3f} ms | {new["wall_ms"]:.3f} ms '
+                       f'| {old["peak_rss_mib"]:.3f} → {new["peak_rss_mib"]:.3f} MiB |')
+                self.assertIn(row, doc)
             for layout in scans["layouts"].values():
                 for version, case in layout.items():
                     self.assertIn("v" + version, doc)
