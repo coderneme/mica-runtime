@@ -311,6 +311,17 @@ class Acceptance(unittest.TestCase):
             request = call("submit", id="sizes", input="files.jsonl", script=source)
             self.assertEqual(client.rpc("tools/call", request), dict(
                 isError=True, content=[dict(type="text", text=message)]))
+        # A syntactically valid selector can still be absent from the supplied rows.
+        short = (ROOT / "examples/size-short.mica").read_text().replace(".bytes, 3", ".byte, 3")
+        self.assertEqual(self.cli("check", "-e", short)["value"], "byte")
+        raw = (self.inputs / "files.jsonl").read_bytes()
+        proc = sp.run([*self.args, "run", "-e", short], input=raw, capture_output=True)
+        self.assertEqual((proc.returncode, proc.stdout), (1, b""))
+        message = "invalid record at row 1: missing sum field .byte at line 1 column 47"
+        self.assertEqual(json.loads(proc.stderr), {"error": message})
+        request = call("submit", id="sizes", input="files.jsonl", script=short)
+        self.assertEqual(client.rpc("tools/call", request), dict(
+            isError=True, content=[dict(type="text", text=message)]))
         # The same job ID is still available after correcting the source.
         saved = client.tool("submit", id="sizes", input="files.jsonl", script=valid)
         self.assertTrue(saved["created"])

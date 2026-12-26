@@ -116,7 +116,19 @@ Run `python3 examples/filters.py` to [compare both orders with Python](examples/
 
 ### Check your own answer
 
-Pick one of the [30 questions](examples/tasks.json). Give the [offline checker](examples/check_answer.py) a task ID and pipe in a Mica script. Try the first question with the script above.
+**Try a question before looking at the answer.** This [exercise](examples/question.py) prints the short syntax, one question and its original JSONL. It needs only Python 3.10+ and loads neither the answer key nor a Mica binary.
+
+```sh
+python3 examples/question.py tool-units
+```
+
+Save your script as `answer.mica`. After building Mica, check it on the original and additional inputs. Replace `tool-units` in both commands with any [question ID](examples/tasks.json).
+
+```sh
+python3 examples/check_answer.py --vary tool-units < answer.mica
+```
+
+You can also run the [offline checker](examples/check_answer.py) on the first reference script with the default samples.
 
 ```sh
 python3 examples/check_answer.py file-size < examples/size.mica
@@ -167,6 +179,27 @@ Run `mica check SCRIPT` to check the program without an input file. Suppose line
 ```
 
 Change `bytes` to `.bytes`. The stream counts as argument 1 and the group key as argument 2. Blank lines and comments count toward the line number. The same message appears in the [MCP tool error](tests/acceptance.py) before the job is created. A nested selector such as `.data.bytes` needs a top-level field instead.
+
+### Why can a checked script still be missing a field?
+
+`check` can spot a missing dot. Only the input can tell us whether a field called `.byte` exists. Drop the last letter of the sum field in the [size query](examples/size-short.mica).
+
+```sh
+size='jsonl.at_least(.bytes, 1024)
+jsonl.sum_by(.extension, .byte, 3)'
+./target/release/mica check -e "$size"
+./target/release/mica --home "$FILES_HOME" run -e "$size" < examples/files.jsonl
+```
+
+The last command exits with code 1 and empty stdout. The error on stderr names the input row and the selector requested by the script.
+
+```json
+{"error":"invalid record at row 1: missing sum field .byte at line 1 column 47"}
+```
+
+Check the [inventory](examples/files.jsonl) and change `.byte` to `.bytes` on the second line. Here `row 1` identifies the input row and `column 47` marks the end of that JSON object. Even rows that fail a filter need all selected fields. Both script forms share the [reader](src/stream/records.rs).
+
+Run `python3 tests/readme.py Walkthrough.test_missing_fields` to [check](tests/readme.py) all 67 selector positions in the 30 short queries. Appending `_x` to one position at a time produced 67 errors naming the missing selector and its role. Whether an agent can use that information to correct the script remains unmeasured.
 
 ### Can a negative adjustment change the leader?
 

@@ -116,7 +116,19 @@ return report(run, tools)'
 
 ### 核对自己写的脚本
 
-从 [30 道题](examples/tasks.json)中挑一道，把题号交给[离线检查器](examples/check_answer.py)，通过标准输入传入 Mica 脚本。可以先用上面的求和脚本试试第一题。
+**先自己试一题。** 这份[练习](examples/question.py)会打印简写语法、一道英文题和原始 JSONL。只需要 Python 3.10 及以上版本。程序不加载参考答案，也不运行 Mica。
+
+```sh
+python3 examples/question.py tool-units
+```
+
+把答案保存为 `answer.mica`。构建好 Mica 后，用原输入和补充样例核对。可以把两条命令中的 `tool-units` 换成[题库](examples/tasks.json)里的任一题号。
+
+```sh
+python3 examples/check_answer.py --vary tool-units < answer.mica
+```
+
+也可以把第一题的参考解交给[离线检查器](examples/check_answer.py)，使用默认样例。
 
 ```sh
 python3 examples/check_answer.py file-size < examples/size.mica
@@ -167,6 +179,27 @@ jq -nc 'reduce (inputs | select(.bytes >= 1024)) as $r ({}; .[$r.extension] += $
 ```
 
 把 `bytes` 改成 `.bytes` 即可。输入流是第 1 个参数，分组键是第 2 个，求和字段是第 3 个。行号包含空行和注释。[MCP 工具](tests/acceptance.py)会在创建任务前返回同一条提示。如果写成了 `.data.bytes` 这样的嵌套路径，则需要选择顶层字段。
+
+### 脚本通过了检查，为什么还会缺列？
+
+`check` 能识别少写的点号。要知道一行数据里有没有 `.byte`，必须读到这一行。试试把[文件大小题](examples/size-short.mica)的求和字段少写一个字母。
+
+```sh
+size='jsonl.at_least(.bytes, 1024)
+jsonl.sum_by(.extension, .byte, 3)'
+./target/release/mica check -e "$size"
+./target/release/mica --home "$FILES_HOME" run -e "$size" < examples/files.jsonl
+```
+
+最后一条命令退出码为 1，标准输出为空。标准错误流会指出缺列的输入行和脚本要求的字段。
+
+```json
+{"error":"invalid record at row 1: missing sum field .byte at line 1 column 47"}
+```
+
+查看[清单](examples/files.jsonl)，把第二行的 `.byte` 改为 `.bytes`。这里的 `row 1` 是输入行号，`column 47` 是解析器读到该对象末尾的位置。即使筛选条件不匹配，该行也必须包含选中的每一列。完整写法和简写共用[读取器](src/stream/records.rs)。
+
+运行 `python3 tests/readme.py Walkthrough.test_missing_fields` 可[逐一核对](tests/readme.py) 30 份简写中的 67 处字段引用。每次只给一处加上 `_x`。67 次均报告缺失的字段名和用途。这个实验检验报错信息，Agent 能否据此改对仍待验证。
 
 ### 一笔负数调整能改变排名吗？
 

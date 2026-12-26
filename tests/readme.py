@@ -279,6 +279,47 @@ class Walkthrough(unittest.TestCase):
                 self.assertIn(f'{median(s["wall_ms"] for s in runs):.3f} ms', doc)
                 self.assertIn(f'{median(s[rss] for s in runs):.3f} MiB', doc)
 
+    def test_questions(self):
+        from question import GUIDE
+
+        catalog = json.loads(read("examples/tasks.json"))
+        self.assertEqual(len(catalog["tasks"]), 30)
+        for task in catalog["tasks"]:
+            # The public handout contains just the shared rules, one question and its raw input.
+            heading = f'{catalog["instructions"]}\n\n{GUIDE}\n\n{task["question"]}\n\nInput (JSONL)\n'
+            data = (ROOT / "examples" / task["input"]).read_bytes()
+            cmd = [sys.executable, ROOT / "examples/question.py", task["id"]]
+            self.assertEqual(sp.check_output(cmd), heading.encode() + data, task["id"])
+        for name in DOCUMENTS[:2]:
+            doc = read(name)
+            self.assertIn("python3 examples/question.py tool-units", doc)
+            self.assertIn("python3 examples/check_answer.py --vary tool-units < answer.mica", doc)
+
+    def test_missing_fields(self):
+        from collections import Counter
+
+        # Change one selector in the published short queries, even for repeated fields.
+        roles = Counter()
+        with tempfile.TemporaryDirectory() as tmp:
+            for case in json.loads(read("evidence/short-queries.json"))["results"]:
+                data = (ROOT / "examples" / case["input"]).read_bytes()
+                script = case["script"]
+                for line in script.splitlines():
+                    for hit in re.finditer(r"(?<=[( ])\.\w+", line.partition('"')[0]):
+                        field = hit.group() + "_x"
+                        changed = line[:hit.start()] + field + line[hit.end():]
+                        source = script.replace(line, changed, 1)
+                        p = sp.run([BIN, "--home", tmp, "run", "-e", source],
+                                   input=data, capture_output=True)
+                        self.assertEqual((p.returncode, p.stdout), (1, b""), source)
+                        message = json.loads(p.stderr)["error"]
+                        error = re.fullmatch(r"invalid record at row 1: missing ([a-z ]+) field "
+                                             r"(\.\w+) at line 1 column \d+", message)
+                        self.assertIsNotNone(error, message)
+                        self.assertEqual(error[2], field)
+                        roles[error[1]] += 1
+        self.assertEqual(roles, {"grouping": 30, "sum": 14, "integer": 11, "text filter": 12})
+
     def test_short_plans(self):
         from short_queries import query
         from tasks import cases
@@ -691,6 +732,9 @@ return report(run, totals)"""
         self.assertNotIn("added_rows", fixed)
         invalid = submit("file-grown", other.replace(".extension", "extension"), 2)
         self.assertEqual(invalid, {"error": "line 3, argument 2 (group key) needs a leading dot"})
+        typo = read("examples/size-short.mica").replace(".bytes, 3", ".byte, 3").strip()
+        missing = submit("file-size", typo, 2)
+        self.assertEqual(missing, {"error": "invalid record at row 1: missing sum field .byte at line 1 column 47"})
         # Omitting the small SVG changes the statistics but leaves the first two groups intact.
         partial = program("at_least(rows, .bytes, 900)", "count_by(selected, .extension, 2)")
         counts = submit("file-all", partial, 0)
@@ -699,6 +743,8 @@ return report(run, totals)"""
         for name in DOCUMENTS[:2]:
             doc = read(name)
             self.assertIn("python3 examples/check_answer.py file-size < examples/size.mica", doc)
+            self.assertIn(typo, doc)
+            self.assertIn(json.dumps(missing, separators=(",", ":")), doc)
             self.assertIn("python3 examples/check_answer.py --pairs", doc)
             self.assertIn("10,241", doc)
 

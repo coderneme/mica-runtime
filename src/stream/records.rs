@@ -28,9 +28,8 @@ impl<'de> Visitor<'de> for &Fields<'_> {
     fn visit_map<M: MapAccess<'de>>(self, mut map: M) -> Result<Self::Value, M::Error> {
         let mut key = None;
         let mut amount = None;
-        // Absent conditions already pass. None means a required field is still missing.
-        let mut meets_min = self.filters.at_least.is_none().then_some(true);
-        let mut matches_text = self.filters.equals.is_none().then_some(true);
+        let mut meets_min = None;
+        let mut matches_text = None;
         while let Some(Text(name)) = map.next_key()? {
             let addend = self.value == Some(name.as_ref());
             let minimum = self.filters.at_least.as_ref().filter(|c| c.field == name);
@@ -68,12 +67,21 @@ impl<'de> Visitor<'de> for &Fields<'_> {
                 key = Some(text);
             }
         }
-        let key = key.ok_or_else(|| M::Error::custom("missing grouping field"))?;
-        let meets_min = meets_min.ok_or_else(|| M::Error::custom("missing integer field"))?;
-        let matches_text =
-            matches_text.ok_or_else(|| M::Error::custom("missing text filter field"))?;
+        // A false comparison is a value. Check all required fields before filtering.
+        let missing = |role: &str, field: &str| {
+            M::Error::custom(format_args!("missing {role} field .{field}"))
+        };
+        let key = key.ok_or_else(|| missing("grouping", self.group))?;
+        let meets_min = match &self.filters.at_least {
+            Some(c) => meets_min.ok_or_else(|| missing("integer", &c.field))?,
+            None => true,
+        };
+        let matches_text = match &self.filters.equals {
+            Some(c) => matches_text.ok_or_else(|| missing("text filter", &c.field))?,
+            None => true,
+        };
         let amount = match self.value {
-            Some(_) => amount.ok_or_else(|| M::Error::custom("missing sum field"))?,
+            Some(field) => amount.ok_or_else(|| missing("sum", field))?,
             None => 1,
         };
         Ok((key, meets_min && matches_text, amount))
@@ -187,6 +195,39 @@ mod tests {
         };
         let report = fold(data.as_bytes(), &cols, p.limit)?;
         Ok(serde_json::to_value(report.summary)?)
+    }
+
+    #[test]
+    fn missing_fields() {
+        let src = r#"jsonl.at_least(.ms, 50)
+jsonl.equals(.stage, "check")
+jsonl.sum_by(.tool, .units, 3)"#;
+        let shared = src.replace(".ms", ".units").replace(".stage", ".tool");
+        let first = r#"{"ms":60,"stage":"check","tool":"check","units":55}"#;
+        // Missing fields are checked in a fixed order even on a nonmatching row.
+        for (script, row, reason) in [
+            (src, r#"{"extra":"unused"}"#, "grouping field .tool"),
+            (src, r#"{"tool":"a"}"#, "integer field .ms"),
+            (src, r#"{"tool":"a","ms":0}"#, "text filter field .stage"),
+            (
+                src,
+                r#"{"tool":"a","ms":0,"stage":"other"}"#,
+                "sum field .units",
+            ),
+            (&shared, r#"{"units":0}"#, "grouping field .tool"),
+            (&shared, r#"{"tool":"a"}"#, "integer field .units"),
+        ] {
+            let error = run(script, &format!("{first}\n{row}")).unwrap_err();
+            assert_eq!(
+                format!("{error:#}"),
+                format!(
+                    "invalid record at row 2: missing {reason} at line 1 column {}",
+                    row.len()
+                )
+            );
+        }
+        let none = run(&shared, r#"{"tool":"a","units":0}"#).unwrap();
+        assert_eq!(none["matched"], 0);
     }
 
     #[test]

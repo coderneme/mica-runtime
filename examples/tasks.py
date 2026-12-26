@@ -10,6 +10,7 @@ import tempfile
 
 from once import timed
 from peak_batch import BIN, HERE
+from question import load_questions
 
 
 def rank(rows, key, limit, value=None):
@@ -166,14 +167,10 @@ def answer(task, data):
 
 
 def task_inputs():
-    questions = json.loads((HERE / "tasks.json").read_text())["tasks"]
-    if len(questions) != 30 or [q["id"] for q in questions] != list(SOLUTIONS):
+    _, questions = load_questions()
+    if len(questions) != 30 or list(questions) != list(SOLUTIONS):
         raise ValueError("expected exactly one solution per question in order")
-    for question in questions:
-        task = question["id"]
-        source = HERE / question["input"]
-        if source.parent != HERE or source.suffix != ".jsonl":
-            raise ValueError("expected a local fixture")
+    for task, (_, source) in questions.items():
         yield task, source
 
 

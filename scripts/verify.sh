@@ -42,6 +42,7 @@ case "$mode" in
             plan::tests::pipelines plan::tests::duration_filter plan::tests::rejects_unsafe_or_malformed_plans \
             plan::tests::field_locations plan::tests::field_spelling plan::tests::numeric_arguments \
             plan::tests::short_queries plan::tests::combined_filters stream::records::tests::combined_filters \
+            stream::records::tests::missing_fields \
             plan::tests::sum_columns_have_types stream::records::tests::sum_by_size stream::records::tests::sum_range_and_ties \
             plan::tests::columns_have_types plan::tests::count_value_is_one_group plan::tests::text_literals stream::records::tests::counts_before_limit \
             stream::records::tests::count_value_before_ranking stream::records::tests::selected_columns_only stream::records::tests::text_matches \
@@ -95,6 +96,8 @@ if [ "$extended" = false ]; then
     python3 tests/readme.py Walkthrough.test_combined_filters
     python3 tests/readme.py Walkthrough.test_short_plans
     python3 tests/readme.py Walkthrough.test_short_queries
+    python3 tests/readme.py Walkthrough.test_questions
+    python3 tests/readme.py Walkthrough.test_missing_fields
     python3 tests/readme.py Walkthrough.test_filter_cost
     python3 tests/readme.py Walkthrough.test_jq_rankings
     python3 tests/readme.py Walkthrough.test_jq_tasks Walkthrough.test_varied_answer
