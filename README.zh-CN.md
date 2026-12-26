@@ -113,6 +113,38 @@ python3 examples/check_answer.py file-size < examples/size.mica
 
 **退出码为 0 时也值得看一眼统计字段。** 例如 `file-all` 漏掉一个小 SVG 文件后，`matched` 和 `groups` 都变了，前两名的扩展名和数量却保持不变。
 
+### 名字写错了也能通过
+
+`cart` 被跳过几次？[原始日志](examples/cart-passed.jsonl)里它每次都通过或失败。默认三份输入查 `cart` 都返回空列表，误写成 `card` 也一样。试试可选的 **`--vary`** 检查。下面的命令会以状态码 1 退出。
+
+```sh
+python3 examples/check_answer.py --vary test-missing <<'MICA'
+rows = jsonl.read(run)
+selected = jsonl.equals(rows, .status, "skipped")
+out = jsonl.count_value(selected, .signature, "card")
+return report(run, out)
+MICA
+```
+
+检查器从 [six.jsonl](examples/six.jsonl) 取出一条 `cart` 被跳过的记录，追加到原始输入。预期结果为 `[{"key":"cart","count":1}]`，实际得到 `[]`。把 `card` 改成 `cart` 即可通过。
+
+**30 题中有 11 题**在所有默认输入上的预期列表都相同。只有这些题会触发补充检查。`--vary` 按题目顺序遍历同类样例，选取第一条能改变 Python 答案的记录。选取过程与提交的脚本无关。现在每题至少有两种不同的预期列表。仍有可能碰巧答对。例如 `file-exact` 新增的 `vendor.js` 扩展名也是 js，漏掉扩展名筛选依然能通过。
+
+### 用 jq 对照同一组 30 题
+
+用 jq 试试开头的[文件大小题](examples/size.mica)。两种写法都算出 `map` 以 8,192 字节排在第一。
+
+```sh
+jq -nc 'reduce (inputs | select(.bytes >= 1024)) as $r ({}; .[$r.extension] += $r.bytes)
+| to_entries
+| sort_by(-.value, .key)[:3]
+| map({key, sum: .value})' < examples/files.jsonl
+```
+
+[固定的 jq 查询](examples/jq_tasks.py)与 Mica 参考解在 **91 组题目和输入**上的结果均与 [Python 独立答案](examples/tasks.py)一致。保留原来的 80 组。[对照记录](evidence/jq-tasks.json)列出新增的 11 条记录、每题可独立运行的 jq 查询和每份输入的完整排名。环境中已有 jq 1.7.1 时，运行 `python3 examples/jq_tasks.py` 可复现 jq 结果。Mica 日常检查无需 jq。
+
+这里只核对小份有效输入上 `top` 的键、顺序和数值，覆盖负数、并列、含逗号的名称和总和为零的分组。22 道排名题的 jq 写法都显式指定数值降序、键名升序。Mica 默认使用这个顺序。8 道指定值计数题都无需排序。这组结果不能说明其他输入上的校验行为、模型正确率或 Token 成本。
+
 ### 在读取数据前定位字段笔误
 
 用 `mica check SCRIPT` 检查脚本，无需提供输入文件。假设[求和脚本](examples/size.mica)第 3 行写成了 `sizes = jsonl.sum_by(large, .extension, bytes, 3)`，命令会以状态码 1 退出，并向标准错误流写入下面的 JSON 对象。

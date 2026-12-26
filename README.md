@@ -113,6 +113,38 @@ The checker runs the script on two or three small inputs and compares `top` with
 
 **Read the statistics even on exit 0.** In `file-all`, dropping the small SVG changes `matched` and `groups`. The two most common extensions still have the same counts.
 
+### When the wrong name passes
+
+How often was `cart` skipped? In the [original log](examples/cart-passed.jsonl) it passed or failed every time. All three default inputs return an empty list for both `cart` and the typo `card`. Try this script with the optional **`--vary`** check. It exits with code 1.
+
+```sh
+python3 examples/check_answer.py --vary test-missing <<'MICA'
+rows = jsonl.read(run)
+selected = jsonl.equals(rows, .status, "skipped")
+out = jsonl.count_value(selected, .signature, "card")
+return report(run, out)
+MICA
+```
+
+The checker appends one skipped `cart` row from [six.jsonl](examples/six.jsonl) to the original input. It expects `[{"key":"cart","count":1}]` and gets `[]`. Replace `card` with `cart` to pass.
+
+**11 of 30 questions** had the same expected list on every default input. Only for those questions, `--vary` tries existing rows from the same family in question order and keeps the first one that changes the Python answer. The submitted script has no say in the choice. Each question now has at least two distinct expected lists. A script can still pass by accident. In `file-exact`, even the added `vendor.js` row has the js extension, so dropping the extension check still works.
+
+### Compare the same 30 questions with jq
+
+Try the [opening size question](examples/size.mica) in jq. Both scripts put `map` first at 8,192 bytes.
+
+```sh
+jq -nc 'reduce (inputs | select(.bytes >= 1024)) as $r ({}; .[$r.extension] += $r.bytes)
+| to_entries
+| sort_by(-.value, .key)[:3]
+| map({key, sum: .value})' < examples/files.jsonl
+```
+
+The [fixed jq programs](examples/jq_tasks.py) and Mica reference scripts matched the [Python answers](examples/tasks.py) on **91 task and input pairs**. The original 80 remain unchanged. The [recorded results](evidence/jq-tasks.json) include the 11 extra rows, each standalone jq query and every ordered list. With jq 1.7.1 on PATH, run `python3 examples/jq_tasks.py` to reproduce the jq results. The daily Mica checks need no jq.
+
+The comparison covers the keys, order and values in `top` on small, valid inputs. It includes negative totals, ties, a name containing a comma and a group whose sum is zero. The 22 ranked jq queries specify both sort directions. Mica supplies that ordering. The eight named counts need no sorting in either language. These examples do not measure validation on other inputs, model accuracy or token cost.
+
 ### Find a field typo before reading data
 
 Run `mica check SCRIPT` to check the program without an input file. Suppose line 3 of the [size script](examples/size.mica) reads `sizes = jsonl.sum_by(large, .extension, bytes, 3)`. The CLI exits with code 1 and writes this object to stderr.

@@ -95,6 +95,7 @@ if [ "$extended" = false ]; then
     python3 tests/readme.py Walkthrough.test_combined_filters
     python3 tests/readme.py Walkthrough.test_filter_cost
     python3 tests/readme.py Walkthrough.test_jq_rankings
+    python3 tests/readme.py Walkthrough.test_jq_tasks Walkthrough.test_varied_answer
     python3 tests/readme.py Walkthrough.test_answer_pairs
     python3 tests/scheduling.py Scheduling.test_deadline_persistence_replay_and_conflict \
         Scheduling.test_expired_replies_are_not_accepted

@@ -1,0 +1,1120 @@
+{
+  "driver": "examples/jq_tasks.py",
+  "jq": "jq-1.7.1",
+  "model_calls": 0,
+  "questions_sha256": "1c9437443f4a5b11db85d75f8d3969d6f7a9d4ad6e173fe43ee5badb15395c23",
+  "runs": 91,
+  "results": [
+    {
+      "id": "file-size",
+      "input": "files.jsonl",
+      "query": "reduce (inputs | select(.bytes >= 1024)) as $r ({}; .[$r.extension] += $r.bytes)\n| to_entries\n| sort_by(-.value, .key)[:3]\n| map({key, sum: .value})",
+      "top": {
+        "original": [
+          {
+            "key": "map",
+            "sum": 8192
+          },
+          {
+            "key": "js",
+            "sum": 6144
+          },
+          {
+            "key": "css",
+            "sum": 1024
+          }
+        ],
+        "extended": [
+          {
+            "key": "css",
+            "sum": 9217
+          },
+          {
+            "key": "map",
+            "sum": 8192
+          },
+          {
+            "key": "js",
+            "sum": 6144
+          }
+        ],
+        "boundary": [
+          {
+            "key": "css",
+            "sum": 10241
+          },
+          {
+            "key": "map",
+            "sum": 8192
+          },
+          {
+            "key": "js",
+            "sum": 6144
+          }
+        ]
+      }
+    },
+    {
+      "id": "file-grown",
+      "input": "files-grown.jsonl",
+      "query": "reduce (inputs | select(.bytes >= 1024)) as $r ({}; .[$r.extension] += $r.bytes)\n| to_entries\n| sort_by(-.value, .key)[:1]\n| map({key, sum: .value})",
+      "top": {
+        "original": [
+          {
+            "key": "js",
+            "sum": 10240
+          }
+        ],
+        "extended": [
+          {
+            "key": "js",
+            "sum": 10240
+          }
+        ],
+        "boundary": [
+          {
+            "key": "css",
+            "sum": 10241
+          }
+        ]
+      }
+    },
+    {
+      "id": "file-count",
+      "input": "files.jsonl",
+      "query": "reduce (inputs | select(.bytes >= 1024)) as $r ({}; .[$r.extension] += 1)\n| to_entries\n| sort_by(-.value, .key)[:3]\n| map({key, count: .value})",
+      "top": {
+        "original": [
+          {
+            "key": "js",
+            "count": 2
+          },
+          {
+            "key": "css",
+            "count": 1
+          },
+          {
+            "key": "map",
+            "count": 1
+          }
+        ],
+        "extended": [
+          {
+            "key": "css",
+            "count": 2
+          },
+          {
+            "key": "js",
+            "count": 2
+          },
+          {
+            "key": "map",
+            "count": 1
+          }
+        ],
+        "boundary": [
+          {
+            "key": "css",
+            "count": 3
+          },
+          {
+            "key": "js",
+            "count": 2
+          },
+          {
+            "key": "map",
+            "count": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "file-all",
+      "input": "files.jsonl",
+      "query": "reduce (inputs) as $r ({}; .[$r.extension] += 1)\n| to_entries\n| sort_by(-.value, .key)[:2]\n| map({key, count: .value})",
+      "top": {
+        "original": [
+          {
+            "key": "css",
+            "count": 2
+          },
+          {
+            "key": "js",
+            "count": 2
+          }
+        ],
+        "extended": [
+          {
+            "key": "css",
+            "count": 3
+          },
+          {
+            "key": "js",
+            "count": 2
+          }
+        ],
+        "boundary": [
+          {
+            "key": "css",
+            "count": 4
+          },
+          {
+            "key": "js",
+            "count": 2
+          }
+        ]
+      }
+    },
+    {
+      "id": "file-css",
+      "input": "files.jsonl",
+      "query": "reduce (inputs | select(.extension == \"css\" and .bytes >= 1024)) as $r ({}; .[$r.extension] += 1)\n| to_entries\n| map({key, count: .value})",
+      "top": {
+        "original": [
+          {
+            "key": "css",
+            "count": 1
+          }
+        ],
+        "extended": [
+          {
+            "key": "css",
+            "count": 2
+          }
+        ],
+        "boundary": [
+          {
+            "key": "css",
+            "count": 3
+          }
+        ]
+      }
+    },
+    {
+      "id": "file-empty",
+      "input": "files.jsonl",
+      "query": "reduce (inputs | select(.path == \"main.css\")) as $r ({}; .[$r.path] += 1)\n| to_entries\n| map({key, count: .value})",
+      "top": {
+        "original": [],
+        "extended": [
+          {
+            "key": "main.css",
+            "count": 1
+          }
+        ],
+        "boundary": [
+          {
+            "key": "main.css",
+            "count": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "file-paths",
+      "input": "files.jsonl",
+      "query": "reduce (inputs | select(.extension == \"js\")) as $r ({}; .[$r.path] += $r.bytes)\n| to_entries\n| sort_by(-.value, .key)[:3]\n| map({key, sum: .value})",
+      "top": {
+        "original": [
+          {
+            "key": "app.js",
+            "sum": 4096
+          },
+          {
+            "key": "vendor.js",
+            "sum": 2048
+          }
+        ],
+        "extended": [
+          {
+            "key": "app.js",
+            "sum": 4096
+          },
+          {
+            "key": "vendor.js",
+            "sum": 2048
+          }
+        ],
+        "boundary": [
+          {
+            "key": "app.js",
+            "sum": 4096
+          },
+          {
+            "key": "vendor.js",
+            "sum": 2048
+          }
+        ],
+        "varied": [
+          {
+            "key": "app.js",
+            "sum": 8192
+          },
+          {
+            "key": "vendor.js",
+            "sum": 2048
+          }
+        ]
+      },
+      "added_row": {
+        "extension": "js",
+        "bytes": 4096,
+        "path": "app.js"
+      }
+    },
+    {
+      "id": "file-filter",
+      "input": "files.jsonl",
+      "query": "reduce (inputs | select(.extension == \"css\")) as $r ({}; .[$r.extension] += $r.bytes)\n| to_entries\n| sort_by(-.value, .key)[:1]\n| map({key, sum: .value})",
+      "top": {
+        "original": [
+          {
+            "key": "css",
+            "sum": 1984
+          }
+        ],
+        "extended": [
+          {
+            "key": "css",
+            "sum": 10177
+          }
+        ],
+        "boundary": [
+          {
+            "key": "css",
+            "sum": 11201
+          }
+        ]
+      }
+    },
+    {
+      "id": "file-limit",
+      "input": "files.jsonl",
+      "query": "reduce (inputs | select(.bytes >= 8193)) as $r ({}; .[$r.extension] += 1)\n| to_entries\n| sort_by(-.value, .key)[:2]\n| map({key, count: .value})",
+      "top": {
+        "original": [],
+        "extended": [
+          {
+            "key": "css",
+            "count": 1
+          }
+        ],
+        "boundary": [
+          {
+            "key": "css",
+            "count": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "file-exact",
+      "input": "files.jsonl",
+      "query": "reduce (inputs | select(.extension == \"js\" and .path == \"vendor.js\")) as $r ({}; .[$r.path] += 1)\n| to_entries\n| map({key, count: .value})",
+      "top": {
+        "original": [
+          {
+            "key": "vendor.js",
+            "count": 1
+          }
+        ],
+        "extended": [
+          {
+            "key": "vendor.js",
+            "count": 1
+          }
+        ],
+        "boundary": [
+          {
+            "key": "vendor.js",
+            "count": 1
+          }
+        ],
+        "varied": [
+          {
+            "key": "vendor.js",
+            "count": 2
+          }
+        ]
+      },
+      "added_row": {
+        "extension": "js",
+        "bytes": 2048,
+        "path": "vendor.js"
+      }
+    },
+    {
+      "id": "tool-units",
+      "input": "usage.jsonl",
+      "query": "reduce (inputs | select(.units > 0)) as $r ({}; .[$r.tool] += $r.units)\n| to_entries\n| sort_by(-.value, .key)[:3]\n| map({key, sum: .value})",
+      "top": {
+        "original": [
+          {
+            "key": "build",
+            "sum": 10
+          },
+          {
+            "key": "lint",
+            "sum": 9
+          },
+          {
+            "key": "test",
+            "sum": 5
+          }
+        ],
+        "extended": [
+          {
+            "key": "build",
+            "sum": 10
+          },
+          {
+            "key": "lint",
+            "sum": 9
+          },
+          {
+            "key": "test",
+            "sum": 6
+          }
+        ]
+      }
+    },
+    {
+      "id": "tool-net",
+      "input": "usage.jsonl",
+      "query": "reduce (inputs) as $r ({}; .[$r.tool] += $r.units)\n| to_entries\n| sort_by(-.value, .key)[:4]\n| map({key, sum: .value})",
+      "top": {
+        "original": [
+          {
+            "key": "lint",
+            "sum": 9
+          },
+          {
+            "key": "build",
+            "sum": 8
+          },
+          {
+            "key": "format, lint",
+            "sum": 2
+          },
+          {
+            "key": "test",
+            "sum": 0
+          }
+        ],
+        "extended": [
+          {
+            "key": "lint",
+            "sum": 9
+          },
+          {
+            "key": "build",
+            "sum": 8
+          },
+          {
+            "key": "pack",
+            "sum": 3
+          },
+          {
+            "key": "format, lint",
+            "sum": 2
+          }
+        ]
+      }
+    },
+    {
+      "id": "tool-adjust",
+      "input": "usage.jsonl",
+      "query": "reduce (inputs | select(.stage == \"adjust\")) as $r ({}; .[$r.tool] += $r.units)\n| to_entries\n| sort_by(-.value, .key)[:2]\n| map({key, sum: .value})",
+      "top": {
+        "original": [
+          {
+            "key": "build",
+            "sum": -2
+          },
+          {
+            "key": "test",
+            "sum": -5
+          }
+        ],
+        "extended": [
+          {
+            "key": "build",
+            "sum": -2
+          },
+          {
+            "key": "test",
+            "sum": -5
+          }
+        ],
+        "varied": [
+          {
+            "key": "build",
+            "sum": -4
+          },
+          {
+            "key": "test",
+            "sum": -5
+          }
+        ]
+      },
+      "added_row": {
+        "tool": "build",
+        "stage": "adjust",
+        "units": -2,
+        "duration_ms": 0
+      }
+    },
+    {
+      "id": "tool-time",
+      "input": "usage.jsonl",
+      "query": "reduce (inputs | select(.duration_ms >= 90)) as $r ({}; .[$r.tool] += $r.units)\n| to_entries\n| sort_by(-.value, .key)[:2]\n| map({key, sum: .value})",
+      "top": {
+        "original": [
+          {
+            "key": "lint",
+            "sum": 9
+          },
+          {
+            "key": "build",
+            "sum": 6
+          }
+        ],
+        "extended": [
+          {
+            "key": "lint",
+            "sum": 9
+          },
+          {
+            "key": "build",
+            "sum": 6
+          }
+        ],
+        "varied": [
+          {
+            "key": "build",
+            "sum": 12
+          },
+          {
+            "key": "lint",
+            "sum": 9
+          }
+        ]
+      },
+      "added_row": {
+        "tool": "build",
+        "stage": "compile",
+        "units": 6,
+        "duration_ms": 130
+      }
+    },
+    {
+      "id": "tool-stage",
+      "input": "usage.jsonl",
+      "query": "reduce (inputs) as $r ({}; .[$r.stage] += $r.duration_ms)\n| to_entries\n| sort_by(-.value, .key)[:3]\n| map({key, sum: .value})",
+      "top": {
+        "original": [
+          {
+            "key": "check",
+            "sum": 282
+          },
+          {
+            "key": "compile",
+            "sum": 200
+          },
+          {
+            "key": "adjust",
+            "sum": 0
+          }
+        ],
+        "extended": [
+          {
+            "key": "check",
+            "sum": 332
+          },
+          {
+            "key": "compile",
+            "sum": 200
+          },
+          {
+            "key": "archive",
+            "sum": 20
+          }
+        ]
+      }
+    },
+    {
+      "id": "tool-tie",
+      "input": "usage.jsonl",
+      "query": "reduce (inputs) as $r ({}; .[$r.tool] += 1)\n| to_entries\n| sort_by(-.value, .key)[:2]\n| map({key, count: .value})",
+      "top": {
+        "original": [
+          {
+            "key": "build",
+            "count": 3
+          },
+          {
+            "key": "test",
+            "count": 3
+          }
+        ],
+        "extended": [
+          {
+            "key": "test",
+            "count": 4
+          },
+          {
+            "key": "build",
+            "count": 3
+          }
+        ]
+      }
+    },
+    {
+      "id": "tool-check",
+      "input": "usage.jsonl",
+      "query": "reduce (inputs | select(.stage == \"check\")) as $r ({}; .[$r.tool] += 1)\n| to_entries\n| sort_by(-.value, .key)[:3]\n| map({key, count: .value})",
+      "top": {
+        "original": [
+          {
+            "key": "test",
+            "count": 2
+          },
+          {
+            "key": "format, lint",
+            "count": 1
+          },
+          {
+            "key": "lint",
+            "count": 1
+          }
+        ],
+        "extended": [
+          {
+            "key": "test",
+            "count": 3
+          },
+          {
+            "key": "format, lint",
+            "count": 1
+          },
+          {
+            "key": "lint",
+            "count": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "tool-comma",
+      "input": "usage.jsonl",
+      "query": "reduce (inputs | select(.tool == \"format, lint\")) as $r ({}; .[$r.tool] += 1)\n| to_entries\n| map({key, count: .value})",
+      "top": {
+        "original": [
+          {
+            "key": "format, lint",
+            "count": 1
+          }
+        ],
+        "extended": [
+          {
+            "key": "format, lint",
+            "count": 1
+          }
+        ],
+        "varied": [
+          {
+            "key": "format, lint",
+            "count": 2
+          }
+        ]
+      },
+      "added_row": {
+        "tool": "format, lint",
+        "stage": "check",
+        "units": 2,
+        "duration_ms": 90
+      }
+    },
+    {
+      "id": "tool-long",
+      "input": "usage.jsonl",
+      "query": "reduce (inputs | select(.tool == \"test\" and .duration_ms >= 50)) as $r ({}; .[$r.tool] += 1)\n| to_entries\n| map({key, count: .value})",
+      "top": {
+        "original": [
+          {
+            "key": "test",
+            "count": 1
+          }
+        ],
+        "extended": [
+          {
+            "key": "test",
+            "count": 2
+          }
+        ]
+      }
+    },
+    {
+      "id": "tool-zero",
+      "input": "usage.jsonl",
+      "query": "reduce (inputs | select(.tool == \"test\")) as $r ({}; .[$r.tool] += $r.units)\n| to_entries\n| sort_by(-.value, .key)[:1]\n| map({key, sum: .value})",
+      "top": {
+        "original": [
+          {
+            "key": "test",
+            "sum": 0
+          }
+        ],
+        "extended": [
+          {
+            "key": "test",
+            "sum": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "test-time",
+      "input": "ci.jsonl",
+      "query": "reduce (inputs | select(.duration_ms >= 0)) as $r ({}; .[$r.status] += $r.duration_ms)\n| to_entries\n| sort_by(-.value, .key)[:3]\n| map({key, sum: .value})",
+      "top": {
+        "original": [
+          {
+            "key": "failed",
+            "sum": 3701
+          },
+          {
+            "key": "passed",
+            "sum": 7
+          },
+          {
+            "key": "skipped",
+            "sum": 0
+          }
+        ],
+        "extended": [
+          {
+            "key": "passed",
+            "sum": 9007
+          },
+          {
+            "key": "failed",
+            "sum": 3701
+          },
+          {
+            "key": "skipped",
+            "sum": 0
+          }
+        ],
+        "boundary": [
+          {
+            "key": "passed",
+            "sum": 9015
+          },
+          {
+            "key": "failed",
+            "sum": 3701
+          },
+          {
+            "key": "skipped",
+            "sum": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "test-rare",
+      "input": "rare-failure.jsonl",
+      "query": "reduce (inputs | select(.status == \"failed\")) as $r ({}; .[$r.signature] += $r.duration_ms)\n| to_entries\n| sort_by(-.value, .key)[:2]\n| map({key, sum: .value})",
+      "top": {
+        "original": [
+          {
+            "key": "schema-migration",
+            "sum": 8000
+          },
+          {
+            "key": "cache-timeout",
+            "sum": 413
+          }
+        ],
+        "extended": [
+          {
+            "key": "schema-migration",
+            "sum": 8000
+          },
+          {
+            "key": "cache-timeout",
+            "sum": 413
+          }
+        ],
+        "boundary": [
+          {
+            "key": "schema-migration",
+            "sum": 8000
+          },
+          {
+            "key": "cache-timeout",
+            "sum": 413
+          }
+        ],
+        "varied": [
+          {
+            "key": "schema-migration",
+            "sum": 8000
+          },
+          {
+            "key": "cache-timeout",
+            "sum": 1263
+          }
+        ]
+      },
+      "added_row": {
+        "status": "failed",
+        "signature": "cache-timeout",
+        "duration_ms": 850
+      }
+    },
+    {
+      "id": "test-tie",
+      "input": "latency.jsonl",
+      "query": "reduce (inputs) as $r ({}; .[$r.signature] += $r.duration_ms)\n| to_entries\n| sort_by(-.value, .key)[:1]\n| map({key, sum: .value})",
+      "top": {
+        "original": [
+          {
+            "key": "auth",
+            "sum": 180
+          }
+        ],
+        "extended": [
+          {
+            "key": "publish",
+            "sum": 9000
+          }
+        ],
+        "boundary": [
+          {
+            "key": "publish",
+            "sum": 9000
+          }
+        ]
+      }
+    },
+    {
+      "id": "test-count",
+      "input": "ci.jsonl",
+      "query": "reduce (inputs | select(.duration_ms >= 7)) as $r ({}; .[$r.status] += 1)\n| to_entries\n| sort_by(-.value, .key)[:3]\n| map({key, count: .value})",
+      "top": {
+        "original": [
+          {
+            "key": "failed",
+            "count": 4
+          },
+          {
+            "key": "passed",
+            "count": 1
+          }
+        ],
+        "extended": [
+          {
+            "key": "failed",
+            "count": 4
+          },
+          {
+            "key": "passed",
+            "count": 2
+          }
+        ],
+        "boundary": [
+          {
+            "key": "failed",
+            "count": 4
+          },
+          {
+            "key": "passed",
+            "count": 3
+          }
+        ]
+      }
+    },
+    {
+      "id": "test-failure",
+      "input": "ci.jsonl",
+      "query": "reduce (inputs | select(.status == \"failed\")) as $r ({}; .[$r.signature] += 1)\n| to_entries\n| sort_by(-.value, .key)[:2]\n| map({key, count: .value})",
+      "top": {
+        "original": [
+          {
+            "key": "cache-timeout",
+            "count": 2
+          },
+          {
+            "key": "db-unavailable",
+            "count": 1
+          }
+        ],
+        "extended": [
+          {
+            "key": "cache-timeout",
+            "count": 2
+          },
+          {
+            "key": "db-unavailable",
+            "count": 1
+          }
+        ],
+        "boundary": [
+          {
+            "key": "cache-timeout",
+            "count": 2
+          },
+          {
+            "key": "db-unavailable",
+            "count": 1
+          }
+        ],
+        "varied": [
+          {
+            "key": "cache-timeout",
+            "count": 3
+          },
+          {
+            "key": "db-unavailable",
+            "count": 1
+          }
+        ]
+      },
+      "added_row": {
+        "status": "failed",
+        "signature": "cache-timeout",
+        "duration_ms": 850
+      }
+    },
+    {
+      "id": "test-publish",
+      "input": "six.jsonl",
+      "query": "reduce (inputs | select(.status == \"skipped\" and .signature == \"publish\")) as $r ({}; .[$r.signature] += 1)\n| to_entries\n| map({key, count: .value})",
+      "top": {
+        "original": [
+          {
+            "key": "publish",
+            "count": 1
+          }
+        ],
+        "extended": [
+          {
+            "key": "publish",
+            "count": 1
+          }
+        ],
+        "boundary": [
+          {
+            "key": "publish",
+            "count": 1
+          }
+        ],
+        "varied": [
+          {
+            "key": "publish",
+            "count": 2
+          }
+        ]
+      },
+      "added_row": {
+        "signature": "publish",
+        "status": "skipped"
+      }
+    },
+    {
+      "id": "test-skipped",
+      "input": "six.jsonl",
+      "query": "reduce (inputs | select(.status == \"skipped\")) as $r ({}; .[$r.signature] += 1)\n| to_entries\n| sort_by(-.value, .key)[:5]\n| map({key, count: .value})",
+      "top": {
+        "original": [
+          {
+            "key": "auth",
+            "count": 1
+          },
+          {
+            "key": "build",
+            "count": 1
+          },
+          {
+            "key": "cart",
+            "count": 1
+          },
+          {
+            "key": "docs",
+            "count": 1
+          },
+          {
+            "key": "login",
+            "count": 1
+          }
+        ],
+        "extended": [
+          {
+            "key": "auth",
+            "count": 1
+          },
+          {
+            "key": "build",
+            "count": 1
+          },
+          {
+            "key": "cart",
+            "count": 1
+          },
+          {
+            "key": "docs",
+            "count": 1
+          },
+          {
+            "key": "login",
+            "count": 1
+          }
+        ],
+        "boundary": [
+          {
+            "key": "auth",
+            "count": 1
+          },
+          {
+            "key": "build",
+            "count": 1
+          },
+          {
+            "key": "cart",
+            "count": 1
+          },
+          {
+            "key": "docs",
+            "count": 1
+          },
+          {
+            "key": "login",
+            "count": 1
+          }
+        ],
+        "varied": [
+          {
+            "key": "auth",
+            "count": 1
+          },
+          {
+            "key": "build",
+            "count": 1
+          },
+          {
+            "key": "cart",
+            "count": 1
+          },
+          {
+            "key": "docs",
+            "count": 1
+          },
+          {
+            "key": "e2e",
+            "count": 1
+          }
+        ]
+      },
+      "added_row": {
+        "status": "skipped",
+        "signature": "e2e",
+        "duration_ms": 0
+      }
+    },
+    {
+      "id": "test-passed",
+      "input": "auth-passed.jsonl",
+      "query": "reduce (inputs | select(.signature == \"auth\" and .status == \"passed\")) as $r ({}; .[$r.status] += 1)\n| to_entries\n| map({key, count: .value})",
+      "top": {
+        "original": [
+          {
+            "key": "passed",
+            "count": 2
+          }
+        ],
+        "extended": [
+          {
+            "key": "passed",
+            "count": 2
+          }
+        ],
+        "boundary": [
+          {
+            "key": "passed",
+            "count": 2
+          }
+        ],
+        "varied": [
+          {
+            "key": "passed",
+            "count": 3
+          }
+        ]
+      },
+      "added_row": {
+        "status": "passed",
+        "signature": "auth",
+        "duration_ms": 0
+      }
+    },
+    {
+      "id": "test-missing",
+      "input": "cart-passed.jsonl",
+      "query": "reduce (inputs | select(.signature == \"cart\" and .status == \"skipped\")) as $r ({}; .[$r.signature] += 1)\n| to_entries\n| map({key, count: .value})",
+      "top": {
+        "original": [],
+        "extended": [],
+        "boundary": [],
+        "varied": [
+          {
+            "key": "cart",
+            "count": 1
+          }
+        ]
+      },
+      "added_row": {
+        "signature": "cart",
+        "status": "skipped"
+      }
+    },
+    {
+      "id": "test-burst",
+      "input": "burst.jsonl",
+      "query": "reduce (inputs | select(.duration_ms >= 80)) as $r ({}; .[$r.signature] += $r.duration_ms)\n| to_entries\n| sort_by(-.value, .key)[:2]\n| map({key, sum: .value})",
+      "top": {
+        "original": [
+          {
+            "key": "compile",
+            "sum": 99
+          },
+          {
+            "key": "publish",
+            "sum": 80
+          }
+        ],
+        "extended": [
+          {
+            "key": "publish",
+            "sum": 9080
+          },
+          {
+            "key": "compile",
+            "sum": 99
+          }
+        ],
+        "boundary": [
+          {
+            "key": "publish",
+            "sum": 9080
+          },
+          {
+            "key": "compile",
+            "sum": 99
+          }
+        ]
+      }
+    }
+  ]
+}

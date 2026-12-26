@@ -539,6 +539,75 @@ return report(run, totals)"""
             self.assertIn("10,177", doc)
             self.assertIn("9,000", doc)
 
+    def test_jq_tasks(self):
+        from collections import Counter
+        from hashlib import sha256
+        from check_answer import samples, varied_samples
+        from jq_tasks import QUERIES
+        from tasks import answer, cases
+
+        data = json.loads(read("evidence/jq-tasks.json"))
+        self.assertEqual(data["questions_sha256"], sha256((ROOT / "examples/tasks.json").read_bytes()).hexdigest())
+        self.assertEqual(list(QUERIES), [r["id"] for r in data["results"]])
+        self.assertEqual(sum("sort_by(" in q for q in QUERIES.values()), 22)
+        totals = Counter()
+        with tempfile.TemporaryDirectory() as tmp:
+            for (task, source, code, _), record in zip(cases(), data["results"], strict=True):
+                self.assertEqual((task, source.name, QUERIES[task]), (record["id"], record["input"], record["query"]))
+                original = source.read_bytes()
+                fixed = list(samples(task, original))
+                inputs = list(varied_samples(task, original))
+                self.assertEqual(inputs[:len(fixed)], fixed)
+                expected = {label: answer(task, raw)["top"] for label, raw in inputs}
+                self.assertEqual(record["top"], expected, task)
+                totals.update(expected.keys())
+                changed = any(expected[k] != expected["original"] for k, _ in fixed)
+                self.assertEqual("varied" in expected, not changed)
+                self.assertTrue(any(top != expected["original"] for top in expected.values()), task)
+                if changed:
+                    self.assertNotIn("added_row", record)
+                    continue
+                # The other three daily tests already check all 80 fixed inputs against Mica.
+                raw = inputs[-1][1]
+                self.assertEqual(raw.splitlines()[:-1], original.splitlines())
+                self.assertEqual(json.loads(raw.splitlines()[-1]), record["added_row"])
+                out = sp.check_output([BIN, "--home", tmp, "run", "-e", code], input=raw)
+                self.assertEqual(json.loads(out)["top"], expected["varied"])
+        self.assertEqual(totals, dict(original=30, extended=30, boundary=20, varied=11))
+        self.assertEqual((data["runs"], data["model_calls"]), (sum(totals.values()), 0))
+        for name in DOCUMENTS[:2]:
+            doc = read(name)
+            self.assertIn(f'python3 {data["driver"]}', doc)
+            self.assertIn(f"jq -nc '{QUERIES['file-size']}' < examples/files.jsonl", doc)
+            self.assertIn(str(data["runs"]), doc)
+
+    def test_varied_answer(self):
+        from contrasts import alternative
+        from tasks import cases
+
+        def submit(task, code, status, vary=True):
+            args = [sys.executable, ROOT / "examples/check_answer.py"]
+            if vary:
+                args.append("--vary")
+            p = sp.run([*args, task], input=code, text=True, capture_output=True)
+            self.assertEqual((p.returncode, p.stderr), (status, ""))
+            return json.loads(p.stdout)
+
+        correct = next(code for task, _, code, _ in cases() if task == "test-missing")
+        typo = correct.replace('"cart"', '"card"')
+        self.assertIsNone(submit("test-missing", typo, 0, vary=False)["first_top_difference"])
+        caught = submit("test-missing", typo, 1)
+        self.assertEqual(caught["first_top_difference"], "varied")
+        self.assertEqual(caught["added_rows"], [dict(signature="cart", status="skipped")])
+        self.assertEqual(caught["differences"]["varied"]["top"],
+                         dict(expected=[dict(key="cart", count=1)], actual=[]))
+        self.assertFalse(any(submit("test-missing", correct, 0)["differences"].values()))
+        # Extra input changes the count but still leaves this filter redundant.
+        other = alternative("file-exact")[1]
+        self.assertFalse(any(submit("file-exact", other, 0)["differences"].values()))
+        for name in DOCUMENTS[:2]:
+            self.assertIn("python3 examples/check_answer.py --vary test-missing <<'MICA'\n" + typo + "MICA", read(name))
+
     def test_answer_pairs(self):
         from check_answer import samples
         from contrasts import run

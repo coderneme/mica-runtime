@@ -27,10 +27,31 @@ def samples(task, original):
         yield "boundary", extended + json.dumps(row, separators=(",", ":")).encode() + b"\n"
 
 
-def check(folder, task, source, script):
+def varied_samples(task, original):
+    """Keep the existing cases. Add a row only when every reference ranking is identical."""
+    fixed = list(samples(task, original))
+    yield from fixed
+    top = answer(task, original)["top"]
+    if any(answer(task, data)["top"] != top for _, data in fixed[1:]):
+        return
+
+    # Choose from the same family in question order, independently of the submitted script.
+    family = task.partition("-")[0]
+    paths = dict.fromkeys(path for name, path in task_inputs() if name.partition("-")[0] == family)
+    for path in paths:
+        for row in path.read_bytes().splitlines():
+            data = original.removesuffix(b"\n") + b"\n" + row + b"\n"
+            if answer(task, data)["top"] != top:
+                yield "varied", data
+                return
+    raise ValueError(f"no row changed the reference ranking for {task}")
+
+
+def check(folder, task, source, script, *, vary=False):
     original = source.read_bytes()
     report = dict(task=task, input=source.name, first_top_difference=None, differences={})
-    for name, data in samples(task, original):
+    inputs = varied_samples if vary else samples
+    for name, data in inputs(task, original):
         expected = answer(task, data)
         actual = run(folder, script, data)
         diff = {
@@ -67,6 +88,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("task", nargs="?", choices=inputs, metavar="TASK", help="ID in examples/tasks.json")
+    mode.add_argument("--vary", choices=inputs, metavar="TASK", help="ensure two distinct reference rankings")
     mode.add_argument("--pairs", action="store_true", help="compare the 30 fixed alternatives")
     args = parser.parse_args()
     if not BIN.is_file():
@@ -79,7 +101,8 @@ def main():
         # One byte beyond the script limit lets Mica reject an oversized answer.
         try:
             script = sys.stdin.buffer.read(4097).decode("utf-8")
-            report = check(folder, args.task, inputs[args.task], script)
+            task = args.vary or args.task
+            report = check(folder, task, inputs[task], script, vary=args.vary is not None)
         except UnicodeDecodeError:
             parser.error("expected a UTF-8 Mica script")
         except subprocess.CalledProcessError:
