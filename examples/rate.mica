@@ -1,0 +1,4 @@
+# Keep passes in the stream so each failed test has a denominator.
+rows = ci.read(run)
+rates = ci.by_failure_rate(rows, 2)
+return report(run, rates)

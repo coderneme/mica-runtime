@@ -8,7 +8,7 @@
 
 What happens if the agent loses its connection after reply **37** and retries **all 100**? Mica keeps the first 37 answers and commits the remaining 63. You can run that experiment on your own machine.
 
-**v0.5.0** · Experimental · Local CLI and MCP over stdio · No API key required
+**v0.6.0** · Experimental · Local CLI and MCP over stdio · No API key required
 
 ## Quickstart
 
@@ -101,6 +101,25 @@ mica_demo submit burst burst.jsonl --script examples/peak.mica
 
 `ci.by_max_time(failed, 1)` ranks signatures by their longest matching run. The winning group still has a count and a total in `duration_ms`. Only this ranking adds `max_duration_ms`. With one group returned, the compact summaries here take **173 and 174 bytes**, compared with **149 bytes** each for `ci.by_time(failed, 1)`. A maximum alone tells you neither the cause nor how often that peak occurred.
 
+### Two failures out of how many runs?
+
+Both tests failed twice, took 80 ms in failed runs and peaked at 50 ms. Swap which test passed twice and which skipped twice, and all three earlier rankings stay the same. The [failure-rate script](examples/rate.mica) distinguishes the two reports in one pass.
+
+| Report | `auth` failures / attempts | `cart` failures / attempts | Highest observed rate |
+| --- | ---: | ---: | --- |
+| [auth-passed.jsonl](examples/auth-passed.jsonl) | 2 / 4 | 2 / 2 | **cart** |
+| [cart-passed.jsonl](examples/cart-passed.jsonl) | 2 / 2 | 2 / 4 | **auth** |
+
+```sh
+cp examples/auth-passed.jsonl examples/cart-passed.jsonl "$MICA_HOME/inputs/"
+mica_demo submit rate-a auth-passed.jsonl --script examples/rate.mica
+mica_demo submit rate-b cart-passed.jsonl --script examples/rate.mica
+```
+
+Use `ci.by_failure_rate(rows, 2)` directly on `ci.read`. Applying `ci.failed` first would drop passes, so the planner rejects it. The rate is `count / attempts`. Only passes and failures count as attempts. Mica compares the fractions exactly and retains the denominator. A test that failed twice in two tries still has only two observations.
+
+For this ranking, `failed_only: false` means the input stream was unfiltered. The report counts failures in `matched` and signatures with failures in `groups` before taking the top K. Each group's `duration_ms` covers failed runs only. No failures means an empty list and no wait. With two groups here the compact summary grows from 190 bytes for `ci.top(failed, 2)` to 224 bytes for the rate.
+
 ### Bring a JUnit report
 
 ```sh
@@ -133,11 +152,11 @@ return report(run, evidence, decision)
 ```
 
 1. **Check the program.** The [planner](src/plan.rs) checks each value before scanning. A stream can be consumed once. Only a summary can cross `await`.
-2. **Reduce the input.** The [scanner](src/stream.rs) keeps counts and elapsed time per matching signature. `ci.top` orders by count, `ci.by_time` by total duration and `ci.by_max_time` by the longest single run. Each takes a limit from 1 to 20. Ties use ascending signature order.
+2. **Reduce the input.** The [scanner](src/stream.rs) keeps counts and elapsed time per matching signature. `ci.top` orders by count, `ci.by_time` by total duration, `ci.by_max_time` by the longest single run and `ci.by_failure_rate` by failures per attempt. Each takes a limit from 1 to 20. Ties use ascending signature order.
 3. **Persist the wait.** [SQLite](src/store.rs) records the ID, filename, request key, summary, state and optional deadline. A waiting job holds no scan slot, open input or running interpreter. Zero matches skip the wait.
 4. **Accept the reply.** Your application reads the summary and chooses a human, a model or a rule to answer. Mica validates the request and commits the answer in a transaction. `llm.analyze` marks this handoff. Mica makes no outbound model calls.
 
-Omit `ci.failed` to include every row. Omit `await` and use `return report(run, evidence)` for a local report. The language has no loops, arbitrary file paths, shell execution or package imports.
+For counts and timings, omit `ci.failed` to include every row. For failure rates, skipped rows never count as attempts. Omit `await` and use `return report(run, evidence)` for a local report. The language has no loops, arbitrary file paths, shell execution or package imports.
 
 ## Connect an agent
 
@@ -182,6 +201,10 @@ A local daemon handles up to four sessions at a time. The calling thread and thr
 In the v0.3.1 [regression test](src/protocol.rs), three clients stop in the middle of a message. A fourth sends a ping. The old serial loop missed the two-second deadline. With four workers, [15 local runs](evidence/daemon.json) all received replies. These measurements used in-process Unix socket pairs. The [Linux acceptance test](tests/acceptance.py) separately exercises a real listener and restart.
 
 ## Benchmarks
+
+**v0.6.0 · Check the denominator.** With three rows per signature there are ten ways to split the rows among passed, failed and skipped. [The checker](examples/rate_cases.py) pairs two signatures to cover all 100 combinations of counts. All results matched Python's exact fractions. In **9 of 100** cases, ordering by rate changed which test came first. Sixteen cases had no failures. This small grid gives no estimate of how often priorities change in real CI.
+
+Run `python3 examples/rate_cases.py`. In [one macOS arm64 run](evidence/rates.json), the CLI scanned 100 distinct six-row files with four workers and peaked at **4.219 MiB** RSS. The measurement excludes Python and subsequent MCP reads. The rate calculation tracks every signature that ran, including those with only passes, up to 2,048 per report.
 
 **v0.5.0 · Recover 100 summaries in two calls.** After a clean restart, the [recovery example](examples/recovery.py) retrieved the same waiting records both ways. The original six-row input had already been removed. The first page held 54 jobs and the second held 46. After 37 replies, the same comparison covered the remaining 63 jobs.
 
@@ -250,7 +273,7 @@ sh scripts/verify.sh source
 
 For extended measurement reports, the local runner takes `--extended source NEW_REPORT_DIR`. The [strict Linux runner](scripts/cloud.sh) takes `--extended NEW_REPORT_DIR source`. Both require the explicit flag before a report directory. The Linux runner requires Unix socket support, records the host and checksums, and [checks the measurements](scripts/summarize.py) against the executable. A daily pass provides no evidence for these trials.
 
-| Platform | Evidence available for v0.5.0 |
+| Platform | Evidence available for v0.6.0 |
 | --- | --- |
 | macOS arm64 · Rust 1.92 | Daily CLI, stdio and clean restart verified. Extended checks have not been repeated for this version. |
 | Linux x86_64 · musl | Native Linux and cloud verification are pending. |
@@ -321,7 +344,7 @@ To preview reclamation, run `mica_demo prune-input ci.jsonl` after every job usi
 
 [Inspect the storage code](src/storage.rs) · [Run the failure tests](tests/storage.py) · [Replay a full database](scripts/storage_trial.py)
 
-**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with v0.5.0 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.5.0 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
+**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with v0.6.0 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.6.0 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
 
 ## Roadmap
 

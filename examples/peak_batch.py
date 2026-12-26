@@ -16,6 +16,29 @@ HERE = Path(__file__).resolve().parent
 BIN = Path(os.environ.get("MICA_BIN", HERE.parent / "target/release/mica")).resolve()
 
 
+def run_batch(cmd):
+    # Measure this process alone. The client reads the committed summaries later.
+    with tempfile.TemporaryFile() as output:
+        start = time.monotonic()
+        with sp.Popen(cmd, stdout=output) as proc:
+            _, status, usage = os.wait4(proc.pid, 0)
+            proc.returncode = os.waitstatus_to_exitcode(status)
+            if proc.returncode:
+                raise RuntimeError(f"batch returned {proc.returncode}")
+        elapsed = time.monotonic() - start
+        output.seek(0)
+        batch = json.load(output)
+    rss = usage.ru_maxrss / (1048576 if sys.platform == "darwin" else 1024)
+    if not 0 < rss < 256:
+        raise RuntimeError(f"unexpected peak RSS {rss} MiB")
+
+    return batch, {
+        "wall_ms": round(elapsed * 1000, 3),
+        "cpu_ms": round((usage.ru_utime + usage.ru_stime) * 1000, 3),
+        "batch_peak_rss_mib": round(rss, 3),
+    }
+
+
 def measure(home, files, copies):
     args = [BIN, "--home", home]
     sp.check_output([*args, "init"])
@@ -38,25 +61,12 @@ def measure(home, files, copies):
     manifest = home / "jobs.json"
     manifest.write_text(json.dumps(jobs))
     cmd = [*args, "batch", manifest, "--workers", "4", "--script", HERE / "peak.mica"]
-    # Measure this process alone. The client reads the committed summaries later.
-    with tempfile.TemporaryFile() as output:
-        start = time.monotonic()
-        with sp.Popen(cmd, stdout=output) as proc:
-            _, status, usage = os.wait4(proc.pid, 0)
-            proc.returncode = os.waitstatus_to_exitcode(status)
-            if proc.returncode:
-                raise RuntimeError(f"batch returned {proc.returncode}")
-        elapsed = time.monotonic() - start
-        output.seek(0)
-        batch = json.load(output)
+    batch, stats = run_batch(cmd)
     if (batch["created"], batch["errors"], batch["worker_limit"]) != (100, 0, 4):
         raise RuntimeError("unexpected batch result")
     if ([item["id"] for item in batch["items"]] != [job["id"] for job in jobs] or
             len({item["request"] for item in batch["items"]}) != len(jobs)):
         raise RuntimeError("invalid receipt order or repeated request")
-    rss = usage.ru_maxrss / (1048576 if sys.platform == "darwin" else 1024)
-    if not 0 < rss < 256:
-        raise RuntimeError(f"unexpected peak RSS {rss} MiB")
 
     results = {}
     client = MCP(args)
@@ -87,9 +97,7 @@ def measure(home, files, copies):
         "files": files, "rows_per_file": 3 * copies, "bytes_per_file": len(data[names[0]]),
         "jobs_verified": len(jobs), "scan_slots": batch["worker_limit"],
         "scan_workers": batch.get("scan_workers"), "input_scans": batch.get("input_scans"),
-        "wall_ms": round(elapsed * 1000, 3),
-        "cpu_ms": round((usage.ru_utime + usage.ru_stime) * 1000, 3),
-        "batch_peak_rss_mib": round(rss, 3), "fixtures": results,
+        **stats, "fixtures": results,
     }
 
 

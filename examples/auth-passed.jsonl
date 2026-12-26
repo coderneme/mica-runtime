@@ -1,0 +1,8 @@
+{"status":"passed","signature":"auth","duration_ms":0}
+{"status":"failed","signature":"auth","duration_ms":30}
+{"status":"failed","signature":"auth","duration_ms":50}
+{"status":"passed","signature":"auth","duration_ms":0}
+{"status":"skipped","signature":"cart","duration_ms":0}
+{"status":"failed","signature":"cart","duration_ms":30}
+{"status":"failed","signature":"cart","duration_ms":50}
+{"status":"skipped","signature":"cart","duration_ms":0}

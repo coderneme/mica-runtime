@@ -12,6 +12,7 @@ pub enum Order {
     Count,
     Duration,
     MaxDuration,
+    FailureRate,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -91,6 +92,13 @@ pub fn compile(source: &str) -> Result<Plan> {
                     "ci.top" => Order::Count,
                     "ci.by_time" => Order::Duration,
                     "ci.by_max_time" => Order::MaxDuration,
+                    "ci.by_failure_rate" => {
+                        ensure!(
+                            !failed_only,
+                            "line {n}: ci.by_failure_rate needs passes as well as failures, use the stream from ci.read"
+                        );
+                        Order::FailureRate
+                    }
                     _ => bail!("line {n}: unknown aggregation"),
                 };
                 let limit: usize = k.parse().context("top K must be an integer")?;
@@ -128,6 +136,12 @@ mod tests {
         assert!(compile(DEFAULT).unwrap().wait);
         let p = compile(include_str!("../examples/summary.mica")).unwrap();
         assert!(p.failed_only && !p.wait && p.order == Order::Duration);
+        let rates = include_str!("../examples/rate.mica");
+        let p = compile(rates).unwrap();
+        assert!(!p.failed_only && !p.wait && p.order == Order::FailureRate);
+        assert!(compile(&rates.replace("rows, 2", "rows, 21")).is_err());
+        let err = compile(&DEFAULT.replace("ci.top", "ci.by_failure_rate")).unwrap_err();
+        assert!(err.to_string().contains("ci.read"));
     }
     #[test]
     fn rejects_unsafe_or_malformed_plans() {

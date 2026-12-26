@@ -1,0 +1,17 @@
+{
+  "version": "0.6.0",
+  "platform": "darwin",
+  "arch": "arm64",
+  "binary_sha256": "1fbb38d6a4a1bbdcae82f7f381487f587ef6af7faad8f1556630aad0dde15d39",
+  "driver": "examples/rate_cases.py",
+  "reference": "Python fractions.Fraction",
+  "scope": "One CLI batch with four scan workers. Excludes Python and later MCP reads.",
+  "jobs_verified": 100,
+  "rows_per_job": 6,
+  "input_scans": 100,
+  "without_failures": 16,
+  "different_order_from_failure_count": 9,
+  "wall_ms": 35.92,
+  "cpu_ms": 31.746,
+  "batch_peak_rss_mib": 4.219
+}

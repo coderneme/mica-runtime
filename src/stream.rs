@@ -3,6 +3,7 @@ use crate::plan::{Order, Plan};
 use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::cmp::Ordering;
 use std::time::{Duration, Instant};
 use std::{
     collections::BTreeMap,
@@ -36,7 +37,41 @@ struct Event {
 struct Totals {
     count: u32,
     duration_ms: u64,
-    max_duration_ms: u32,
+    // A plan has exactly one ranking. Only peak time and failure rate
+    // need another statistic, respectively the maximum or the denominator.
+    detail: u32,
+}
+
+impl Totals {
+    fn record(&mut self, order: Order, status: Status, ms: u32) {
+        match order {
+            Order::FailureRate => {
+                // Skips never enter this table. A pass affects only the denominator.
+                self.detail += 1;
+                if matches!(status, Status::Passed) {
+                    return;
+                }
+            }
+            Order::MaxDuration => self.detail = self.detail.max(ms),
+            Order::Count | Order::Duration => {}
+        }
+        self.count += 1;
+        self.duration_ms += u64::from(ms);
+    }
+
+    fn compare(&self, other: &Self, order: Order) -> Ordering {
+        match order {
+            Order::Count => self.count.cmp(&other.count),
+            Order::Duration => self.duration_ms.cmp(&other.duration_ms),
+            Order::MaxDuration => self.detail.cmp(&other.detail),
+            Order::FailureRate => {
+                // Compare exact fractions. Both factors are bounded by MAX_ROWS.
+                let left = u64::from(self.count) * u64::from(other.detail);
+                let right = u64::from(other.count) * u64::from(self.detail);
+                left.cmp(&right)
+            }
+        }
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize, PartialEq)]
@@ -46,6 +81,8 @@ pub struct Bucket {
     pub duration_ms: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_duration_ms: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub attempts: Option<u32>,
 }
 #[derive(Debug, Serialize, Deserialize, PartialEq)]
 pub struct Summary {
@@ -100,7 +137,7 @@ pub fn analyze(home: &Path, name: &str, plan: &Plan) -> Result<Analysis> {
 fn fold(mut reader: impl BufRead, plan: &Plan) -> Result<Analysis> {
     let start = Instant::now();
     let mut counts: BTreeMap<String, Totals> = BTreeMap::new();
-    let (mut rows, mut matched, mut bytes) = (0u64, 0u64, 0u64);
+    let (mut rows, mut bytes) = (0u64, 0u64);
     let mut hasher = Sha256::new();
     let mut line = Vec::new();
     loop {
@@ -131,29 +168,28 @@ fn fold(mut reader: impl BufRead, plan: &Plan) -> Result<Analysis> {
                 && !row.signature.chars().any(char::is_control),
             "invalid signature on row {rows}"
         );
-        if plan.failed_only && !matches!(row.status, Status::Failed) {
+        if (plan.failed_only && !matches!(row.status, Status::Failed))
+            || (plan.order == Order::FailureRate && matches!(row.status, Status::Skipped))
+        {
             continue;
         }
-        matched += 1;
-        let entry = counts.entry(row.signature).or_default();
-        entry.count += 1;
-        entry.duration_ms += u64::from(row.duration_ms);
-        entry.max_duration_ms = entry.max_duration_ms.max(row.duration_ms);
+        counts
+            .entry(row.signature)
+            .or_default()
+            .record(plan.order, row.status, row.duration_ms);
         ensure!(
             counts.len() <= GROUP_LIMIT,
             "too many distinct signatures (max 2048)"
         );
     }
     ensure!(rows > 0, "empty input");
-    let groups = counts.len();
-    let mut ranked: Vec<_> = counts.into_iter().collect();
+    // Passing attempts may precede the first failure. Keep them during
+    // the scan, then omit groups with no failures from a rate report.
+    let mut ranked: Vec<_> = counts.into_iter().filter(|(_, t)| t.count != 0).collect();
+    let groups = ranked.len();
+    let matched = ranked.iter().map(|(_, t)| u64::from(t.count)).sum();
     ranked.sort_unstable_by(|(name_a, a), (name_b, b)| {
-        let primary = match plan.order {
-            Order::Count => b.count.cmp(&a.count),
-            Order::Duration => b.duration_ms.cmp(&a.duration_ms),
-            Order::MaxDuration => b.max_duration_ms.cmp(&a.max_duration_ms),
-        };
-        primary.then_with(|| name_a.cmp(name_b))
+        b.compare(a, plan.order).then_with(|| name_a.cmp(name_b))
     });
     let top = ranked
         .into_iter()
@@ -162,7 +198,8 @@ fn fold(mut reader: impl BufRead, plan: &Plan) -> Result<Analysis> {
             signature,
             count: totals.count,
             duration_ms: totals.duration_ms,
-            max_duration_ms: (plan.order == Order::MaxDuration).then_some(totals.max_duration_ms),
+            max_duration_ms: (plan.order == Order::MaxDuration).then_some(totals.detail),
+            attempts: (plan.order == Order::FailureRate).then_some(totals.detail),
         })
         .collect();
     Ok(Analysis {
@@ -247,6 +284,51 @@ mod tests {
         assert_eq!(summary.top[1].max_duration_ms, Some(u32::MAX));
         assert_eq!(summary.top[2].max_duration_ms, Some(0));
         assert_eq!(size_of::<Totals>(), size_of::<(u64, u64)>());
+    }
+
+    #[test]
+    fn failure_rates() {
+        let source = include_str!("../examples/rate.mica");
+        let plan = plan::compile(source).unwrap();
+        let rows = br#"{"status":"passed","signature":"ok","duration_ms":3}
+{"status":"skipped","signature":"skip","duration_ms":0}
+{"status":"passed","signature":"z","duration_ms":500}
+{"status":"failed","signature":"z","duration_ms":10}
+{"status":"skipped","signature":"a","duration_ms":0}
+{"status":"failed","signature":"a","duration_ms":15}
+{"status":"failed","signature":"a","duration_ms":25}
+{"status":"passed","signature":"a","duration_ms":501}
+{"status":"passed","signature":"a","duration_ms":502}
+"#;
+        let report = fold(&rows[..], &plan).unwrap().summary;
+        assert_eq!((report.rows, report.matched, report.groups), (9, 3, 2));
+        assert_eq!(
+            serde_json::to_value(report.top).unwrap(),
+            serde_json::json!([
+                {"signature":"a","count":2,"attempts":4,"duration_ms":40},
+                {"signature":"z","count":1,"attempts":2,"duration_ms":10}
+            ])
+        );
+        let one = plan::compile(&source.replace("rows, 2", "rows, 1")).unwrap();
+        let report = fold(&rows[..], &one).unwrap().summary;
+        assert_eq!((report.matched, report.groups, report.top.len()), (3, 2, 1));
+        let only_skip = br#"{"status":"skipped","signature":"x","duration_ms":0}"#;
+        let empty = fold(&only_skip[..], &plan).unwrap().summary;
+        assert_eq!((empty.matched, empty.groups, empty.top.len()), (0, 0, 0));
+    }
+
+    #[test]
+    fn close_rates() {
+        // Cross products differ by one and exceed u32. No large input needed.
+        let ratio = |count, attempts| Totals {
+            count,
+            detail: attempts,
+            duration_ms: 0,
+        };
+        let a = ratio(100_000, 100_001);
+        let b = ratio(99_999, 100_000);
+        assert_eq!(a.compare(&b, Order::FailureRate), Ordering::Greater);
+        assert_eq!(b.compare(&a, Order::FailureRate), Ordering::Less);
     }
 
     #[test]

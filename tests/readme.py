@@ -42,6 +42,9 @@ class Walkthrough(unittest.TestCase):
         data = json.loads(read("evidence/benchmark.json"))
         peak = json.loads(read("evidence/peak.json"))
         scans = json.loads(read("evidence/scans.json"))
+        rates = json.loads(read("evidence/rates.json"))
+        self.assertEqual((rates["jobs_verified"], rates["different_order_from_failure_count"],
+                          rates["without_failures"]), (100, 9, 16))
         recovery = json.loads(read("evidence/recovery.json"))
         replay = json.loads(read("evidence/settle.json"))["versions"]
         self.assertEqual(replay["0.4.2"]["reply_write_transactions"], {"commit": 100, "replay": 100})
@@ -51,6 +54,8 @@ class Walkthrough(unittest.TestCase):
         for name in DOCUMENTS[:2]:
             doc = read(name)
             self.assertIn(source, doc)
+            self.assertIn(f'{rates["batch_peak_rss_mib"]:.3f} MiB', doc)
+            self.assertIn("ci.by_failure_rate(rows, 2)", doc)
             self.assertIn(f'v{peak["version"]}', doc)
             self.assertIn(f'{peak["batch_peak_rss_mib"]:.3f} MiB', doc)
             for count, methods in recovery["waiting"].items():

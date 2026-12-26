@@ -8,7 +8,7 @@
 
 如果 Agent 在写入第 **37** 份结论后断线，重连时把 **100** 份回复全发了一遍，会怎样？Mica 保留前 37 份，只补写剩下的 63 份。下面的实验可以在你自己的电脑上验证这一点。
 
-**v0.5.0** · 实验阶段 · 本地命令行与 MCP 标准输入输出 · 无需 API 密钥
+**v0.6.0** · 实验阶段 · 本地命令行与 MCP 标准输入输出 · 无需 API 密钥
 
 ## 快速上手
 
@@ -101,6 +101,25 @@ mica_demo submit burst burst.jsonl --script examples/peak.mica
 
 `ci.by_max_time(failed, 1)` 按每组中最慢的一次记录排名。结果保留次数，`duration_ms` 仍表示累计耗时，只有这种排序会额外返回 `max_duration_ms`。只取第一组时，两份紧凑 JSON 摘要分别占 **173 和 174 字节**，用 `ci.by_time(failed, 1)` 则均为 **149 字节**。单次最大值无法说明根因，也无法判断这个峰值出现了几次。
 
+### 同样失败两次，各自执行了几次？
+
+两项测试都失败了两次，失败累计耗时都是 80 毫秒，单次最长都是 50 毫秒。交换谁通过两次、谁跳过两次，原来的三种排序仍会给出相同的结果。[失败率脚本](examples/rate.mica)只需读一遍就能区分两份报告。
+
+| 报告 | `auth` 失败数 / 执行数 | `cart` 失败数 / 执行数 | 本次失败率最高 |
+| --- | ---: | ---: | --- |
+| [auth-passed.jsonl](examples/auth-passed.jsonl) | 2 / 4 | 2 / 2 | **cart** |
+| [cart-passed.jsonl](examples/cart-passed.jsonl) | 2 / 2 | 2 / 4 | **auth** |
+
+```sh
+cp examples/auth-passed.jsonl examples/cart-passed.jsonl "$MICA_HOME/inputs/"
+mica_demo submit rate-a auth-passed.jsonl --script examples/rate.mica
+mica_demo submit rate-b cart-passed.jsonl --script examples/rate.mica
+```
+
+直接把 `ci.read` 产生的记录流传给 `ci.by_failure_rate(rows, 2)`。先调用 `ci.failed` 会丢掉通过记录，编译器会拒绝这种写法。失败率按 `count / attempts` 排序，分母只计算通过和失败的次数。Mica 精确比较两个分数，并保留分母。即使两次执行都失败，也只有两次观测，解读时要考虑样本量。
+
+这种排序下，`failed_only: false` 表示输入没有预先过滤。取前 K 组之前，`matched` 统计失败记录数，`groups` 统计出现失败的标识数。每组的 `duration_ms` 只累计失败耗时。没有失败时名单为空，任务直接结束。上例保留两组，紧凑摘要从 `ci.top(failed, 2)` 的 190 字节增至 224 字节。
+
 ### 导入 JUnit 报告
 
 ```sh
@@ -133,11 +152,11 @@ return report(run, evidence, decision)
 ```
 
 1. **检查脚本。** 扫描之前，[编译器](src/plan.rs)先检查每一步接收的值。数据流只能消费一次，跨过 `await` 时只保留聚合后的证据。
-2. **汇总输入。** [扫描器](src/stream.rs)按标识累加次数和耗时。`ci.top` 按次数排列，`ci.by_time` 按累计耗时排列，`ci.by_max_time` 按单次最长耗时排列。均可取前 1 到 20 组，同分时按标识升序排列。
+2. **汇总输入。** [扫描器](src/stream.rs)按标识累加次数和耗时。`ci.top` 按次数排列，`ci.by_time` 按累计耗时排列，`ci.by_max_time` 按单次最长耗时排列，`ci.by_failure_rate` 按失败率排列。均可取前 1 到 20 组，同分时按标识升序排列。
 3. **保存进度。** [存储层](src/store.rs)把任务号、输入文件名、请求编号、摘要、状态和可选的截止时间写进 SQLite。等待中的任务不占扫描槽，不持有打开的输入文件，也不用让解释器一直运行。没有匹配记录时，直接跳过等待。
 4. **写回结论。** 由接入方读取摘要，决定交给人、模型还是规则来判断。Mica 在事务中核对请求编号并提交答案。`llm.analyze` 标记了这次交接，Mica 自身不会向外部模型发请求。
 
-省略 `ci.failed` 可以统计所有记录。省略 `await` 并以 `return report(run, evidence)` 结尾，可以直接生成本地报告。脚本语言不提供循环、任意文件路径、Shell 命令和包导入功能。
+按次数和耗时排序时，省略 `ci.failed` 可以统计所有记录。计算失败率时，跳过的记录不计入执行次数。省略 `await` 并以 `return report(run, evidence)` 结尾，可以直接生成本地报告。脚本语言不提供循环、任意文件路径、Shell 命令和包导入功能。
 
 ## 接入 Agent
 
@@ -182,6 +201,10 @@ return report(run, evidence, decision)
 v0.3.1 的[回归测试](src/protocol.rs)让三个客户端各发出半条消息后停下，再让第四个客户端发起 ping。原来的串行处理超过了两秒等待时限。改用四个工作线程后，[本地 15 次测试](evidence/daemon.json)均收到回复。测试使用进程内 Unix 套接字对。真实文件系统监听器和重启另由 [Linux 验收测试](tests/acceptance.py)验证。
 
 ## 性能实测
+
+**v0.6.0 · 核对失败率分母。** 每个测试标识有三条记录，通过、失败、跳过的次数共有十种分配方式。[验证程序](examples/rate_cases.py)将两个标识的十种情况两两组合，覆盖全部 100 种次数组合。结果与 Python 的精确分数计算全部一致。其中 **9 种**按失败率排序后首位发生变化，16 种没有失败。这组样本无法估计真实 CI 中优先级改变的频率。
+
+运行 `python3 examples/rate_cases.py` 即可复现。[一次 macOS arm64 实测](evidence/rates.json)中，CLI 用四个扫描线程处理 100 份各六行的文件，峰值 RSS 为 **4.219 MiB**。统计不含 Python 和后续 MCP 读回进程。计算失败率时，只有通过记录的标识也要计入每份报告最多 2,048 个执行标识的上限。
 
 **v0.5.0 · 两次调用取回 100 份摘要。** [恢复示例](examples/recovery.py)在进程正常重启后，用两种方式取回相同的待办记录，逐条核对通过。六行样本的临时副本已删除。第一页返回 54 条，第二页返回 46 条。提交 37 份回复后，再对剩余的 63 条进行同样的比较。
 
@@ -250,7 +273,7 @@ sh scripts/verify.sh source
 
 保存专项验收报告时，本地脚本的参数为 `--extended source NEW_REPORT_DIR`，[Linux 严格验收脚本](scripts/cloud.sh)的参数为 `--extended NEW_REPORT_DIR source`。两者都要求显式选择专项模式并指定新目录。Linux 验收要求宿主机支持 Unix 套接字，会保留平台信息和校验清单，并[核对测量结果](scripts/summarize.py)与本次程序是否一致。日常检查通过时，专项结果仍须单独列出。
 
-| 平台 | v0.5.0 的验证状态 |
+| 平台 | v0.6.0 的验证状态 |
 | --- | --- |
 | macOS arm64 · Rust 1.92 | 已验证 CLI、MCP 标准输入输出和正常重启。本版未重跑专项验收。 |
 | Linux x86_64 · musl | Linux 原生运行及云端验收仍待完成。 |
@@ -321,7 +344,7 @@ mica_demo status
 
 [查看存储实现](src/storage.rs) · [故障测试](tests/storage.py) · [数据库写满实验](scripts/storage_trial.py)
 
-**从 v0.1.0 或 v0.2.0 升级。** 请先关闭所有客户端，备份整个目录。v0.5.0 首次打开旧库时会迁移到格式 3。若需退回旧格式，请恢复备份。从 v0.3.0 到 v0.5.0 都使用格式 3。已保存的摘要保留原有字段。若需更换排序，请保留或找回输入文件，并用新任务号提交。旧记录没有输入内容摘要，仅凭这类记录无法回收文件。详见[从 v0.2.0 升到 v0.3.1 的实测结果](evidence/upgrade-03.json)和[验证脚本](scripts/check_upgrade.py)。归档时建议先验证完整备份，再启用新的工作目录。
+**从 v0.1.0 或 v0.2.0 升级。** 请先关闭所有客户端，备份整个目录。v0.6.0 首次打开旧库时会迁移到格式 3。若需退回旧格式，请恢复备份。从 v0.3.0 到 v0.6.0 都使用格式 3。已保存的摘要保留原有字段。若需更换排序，请保留或找回输入文件，并用新任务号提交。旧记录没有输入内容摘要，仅凭这类记录无法回收文件。详见[从 v0.2.0 升到 v0.3.1 的实测结果](evidence/upgrade-03.json)和[验证脚本](scripts/check_upgrade.py)。归档时建议先验证完整备份，再启用新的工作目录。
 
 ## 路线图
 

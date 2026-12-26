@@ -54,6 +54,36 @@ class Acceptance(unittest.TestCase):
         self.fixture.write_text('{"status":"passed","signature":"unit","duration_ms":1}\n')
         self.assertEqual(self.cli("submit", "passed", "ci.jsonl")["state"], "done")
 
+    def test_failure_rate(self):
+        script = ROOT / "examples/rate.mica"
+        wait = script.read_text().replace("return report(run, rates)",
+            "reply = await llm.analyze(rates)\nreturn report(run, rates, reply)")
+        session = MCP(self.args)
+        self.addCleanup(session.close)
+        for passed, leader in [("auth", "cart"), ("cart", "auth")]:
+            name = passed + "-passed.jsonl"
+            shutil.copyfile(ROOT / "examples" / name, self.inputs / name)
+            local = self.cli("submit", passed, name, "--script", script)
+            self.assertEqual(local["state"], "done")
+            summary = local["summary"]
+            self.assertEqual(summary["order"], "failure_rate")
+            self.assertEqual((summary["rows"], summary["matched"], summary["groups"]), (8, 4, 2))
+            self.assertEqual(summary["top"], [
+                {"signature": leader, "count": 2, "attempts": 2, "duration_ms": 80},
+                {"signature": passed, "count": 2, "attempts": 4, "duration_ms": 80},
+            ])
+            job = session.tool("submit", id=passed + "-wait", input=name, script=wait)
+            self.assertEqual(job["state"], "waiting")
+            self.assertEqual(job["summary"], summary)
+            self.assertFalse(session.tool("submit", id=job["id"], input=name, script=wait)["created"])
+            (self.inputs / name).unlink()
+            self.assertEqual(self.cli("show", job["id"])["summary"], summary)
+        self.fixture.write_text('{"status":"passed","signature":"ok","duration_ms":1}\n')
+        clean = session.tool("submit", id="clean", input=self.fixture.name, script=wait)
+        self.assertEqual((clean["state"], clean["summary"]["top"]), ("done", []))
+        self.assertEqual([j["id"] for j in session.tool("pending", details=True)["items"]],
+                         ["auth-wait", "cart-wait"])
+
     def test_peak_summary(self):
         template = (ROOT / "examples/peak.mica").read_text()
         cases = {}
