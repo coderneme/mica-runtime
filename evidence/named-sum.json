@@ -1,0 +1,255 @@
+{
+  "driver": "examples/named_sum.py",
+  "model_calls": 0,
+  "results": [
+    {
+      "case": "files",
+      "script": "jsonl.equals(.package, \"web\")\njsonl.sum_value(.extension, .bytes, \"map\")",
+      "summary": {
+        "rows": 7,
+        "matched": 1,
+        "groups": 1,
+        "top": [
+          {
+            "key": "map",
+            "sum": 8192
+          }
+        ],
+        "sum_by": "extension",
+        "value": "bytes",
+        "only_key": "map",
+        "equals": {
+          "field": "package",
+          "value": "web"
+        },
+        "input_bytes": 447
+      },
+      "all_scopes": 8212,
+      "by_key": {
+        "groups": 4,
+        "listed": [
+          8192
+        ],
+        "sha256": "8542602ee9d233a8809728c2c83963de4e92503f12c05f02dd550d458c02fe01"
+      },
+      "by_scope": {
+        "groups": 2,
+        "listed": [
+          8192
+        ],
+        "sha256": "bbb0f5ccc2de844a24875fa2c7ae005eb1d0226420d9e6b89c5df376537e80f8"
+      }
+    },
+    {
+      "case": "tools",
+      "script": "jsonl.equals(.stage, \"check\")\njsonl.sum_value(.tool, .units, \"test\")",
+      "summary": {
+        "rows": 8,
+        "matched": 2,
+        "groups": 1,
+        "top": [
+          {
+            "key": "test",
+            "sum": 5
+          }
+        ],
+        "sum_by": "tool",
+        "value": "units",
+        "only_key": "test",
+        "equals": {
+          "field": "stage",
+          "value": "check"
+        },
+        "input_bytes": 490
+      },
+      "all_scopes": 0,
+      "by_key": {
+        "groups": 3,
+        "listed": [
+          5
+        ],
+        "sha256": "84e10a05a3f4813d12484a2959e00eeb22a449e875cec1565dcb49d6c6c5b4ff"
+      },
+      "by_scope": {
+        "groups": 2,
+        "listed": [
+          5
+        ],
+        "sha256": "76eded13f0d61c8620903b44e6a1f1b10bcc6143098e615a0e189a89d22dd860"
+      }
+    },
+    {
+      "case": "tests",
+      "script": "jsonl.equals(.status, \"failed\")\njsonl.sum_value(.signature, .duration_ms, \"auth\")",
+      "summary": {
+        "rows": 9,
+        "matched": 2,
+        "groups": 1,
+        "top": [
+          {
+            "key": "auth",
+            "sum": 80
+          }
+        ],
+        "sum_by": "signature",
+        "value": "duration_ms",
+        "only_key": "auth",
+        "equals": {
+          "field": "status",
+          "value": "failed"
+        },
+        "input_bytes": 502
+      },
+      "all_scopes": 95,
+      "by_key": {
+        "groups": 2,
+        "listed": [
+          80
+        ],
+        "sha256": "86aac87d43943c6303ad4029c10a6b7b6e90e78f261011f1e29ab0a7b5227c94"
+      },
+      "by_scope": {
+        "groups": 2,
+        "listed": [
+          80
+        ],
+        "sha256": "ac3dff7b658d0c7e149310531544c31615e987aa3eaff3dfa44bbd83dd90a2f3"
+      }
+    },
+    {
+      "case": "net-zero",
+      "script": "jsonl.equals(.stage, \"check\")\njsonl.sum_value(.tool, .units, \"test\")",
+      "summary": {
+        "rows": 9,
+        "matched": 3,
+        "groups": 1,
+        "top": [
+          {
+            "key": "test",
+            "sum": 0
+          }
+        ],
+        "sum_by": "tool",
+        "value": "units",
+        "only_key": "test",
+        "equals": {
+          "field": "stage",
+          "value": "check"
+        },
+        "input_bytes": 533
+      },
+      "all_scopes": -5,
+      "by_key": {
+        "groups": 3,
+        "listed": [
+          0
+        ],
+        "sha256": "1e3d945cb0901084f1e9677d7380c0b95d0a36e4e14e44b113a23e16a7e36b07"
+      },
+      "by_scope": {
+        "groups": 2,
+        "listed": [
+          0
+        ],
+        "sha256": "fcefb15ad2e83b0502ea89f8fa3bf4eac6d9aece684952f3e483b8a6d8e405a1"
+      }
+    },
+    {
+      "case": "absent",
+      "script": "jsonl.equals(.stage, \"check\")\njsonl.sum_value(.tool, .units, \"test\")",
+      "summary": {
+        "rows": 6,
+        "matched": 0,
+        "groups": 0,
+        "top": [],
+        "sum_by": "tool",
+        "value": "units",
+        "only_key": "test",
+        "equals": {
+          "field": "stage",
+          "value": "check"
+        },
+        "input_bytes": 372
+      },
+      "all_scopes": -5,
+      "by_key": {
+        "groups": 2,
+        "listed": [],
+        "sha256": "1499428baee6541a45568dc2adc7de15d1d0639a21b4d0262d6c6126000124f6"
+      },
+      "by_scope": {
+        "groups": 1,
+        "listed": [],
+        "sha256": "66fd8b48ea0cb5124a38d35bc85e23e7689f7a92e527f056a30e796f731735d3"
+      }
+    },
+    {
+      "case": "rank-21-7",
+      "script": "jsonl.equals(.package, \"web\")\njsonl.sum_value(.extension, .bytes, \"map\")",
+      "summary": {
+        "rows": 41,
+        "matched": 1,
+        "groups": 1,
+        "top": [
+          {
+            "key": "map",
+            "sum": 7
+          }
+        ],
+        "sum_by": "extension",
+        "value": "bytes",
+        "only_key": "map",
+        "equals": {
+          "field": "package",
+          "value": "web"
+        },
+        "input_bytes": 2026
+      },
+      "all_scopes": 2197,
+      "by_key": {
+        "groups": 21,
+        "listed": [],
+        "sha256": "0b4b812d366c4573dc2c70cf601e2cc8c552dfaa50a62aba195490022b6a2178"
+      },
+      "by_scope": {
+        "groups": 21,
+        "listed": [],
+        "sha256": "b14cc9347fa1f5915a860e8bf81e5e47925dadfd3fdba1ed034b542a5df9a8d3"
+      }
+    },
+    {
+      "case": "rank-21-8",
+      "script": "jsonl.equals(.package, \"web\")\njsonl.sum_value(.extension, .bytes, \"map\")",
+      "summary": {
+        "rows": 41,
+        "matched": 1,
+        "groups": 1,
+        "top": [
+          {
+            "key": "map",
+            "sum": 8
+          }
+        ],
+        "sum_by": "extension",
+        "value": "bytes",
+        "only_key": "map",
+        "equals": {
+          "field": "package",
+          "value": "web"
+        },
+        "input_bytes": 2026
+      },
+      "all_scopes": 2198,
+      "by_key": {
+        "groups": 21,
+        "listed": [],
+        "sha256": "0b4b812d366c4573dc2c70cf601e2cc8c552dfaa50a62aba195490022b6a2178"
+      },
+      "by_scope": {
+        "groups": 21,
+        "listed": [],
+        "sha256": "b14cc9347fa1f5915a860e8bf81e5e47925dadfd3fdba1ed034b542a5df9a8d3"
+      }
+    }
+  ]
+}

@@ -52,22 +52,15 @@ pub struct Predicates {
 #[derive(Debug, Serialize, PartialEq, Eq)]
 #[serde(untagged)]
 pub enum Aggregate {
-    Count {
-        count_by: String,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        only_key: Option<String>,
-    },
-    Sum {
-        sum_by: String,
-        value: String,
-    },
+    Count { count_by: String },
+    Sum { sum_by: String, value: String },
 }
 
 impl Aggregate {
     // The group is always text. Only a sum selects an integer addend.
     pub fn fields(&self) -> (&str, Option<&str>) {
         match self {
-            Self::Count { count_by, .. } => (count_by, None),
+            Self::Count { count_by } => (count_by, None),
             Self::Sum { sum_by, value } => (sum_by, Some(value)),
         }
     }
@@ -77,6 +70,8 @@ impl Aggregate {
 pub struct Columns {
     #[serde(flatten)]
     pub aggregate: Aggregate,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub only_key: Option<String>,
     #[serde(flatten)]
     pub filters: Predicates,
 }
@@ -156,10 +151,11 @@ fn call(expr: &str, first_field: usize) -> Result<(&str, Vec<&str>)> {
         .strip_suffix(')')
         .and_then(|s| s.split_once('('))
         .context("expected a tool call")?;
-    // The final text argument follows the field and may itself contain commas.
+    // Keep the final JSON string intact, including any commas.
     let op = op.trim();
     let parts = match op {
         "jsonl.equals" | "jsonl.count_value" => first_field + 1,
+        "jsonl.sum_value" => first_field + 2,
         // Keep a fifth argument visible so it cannot merge with the limit.
         _ => 5,
     };
@@ -187,10 +183,10 @@ impl Predicates {
         args: &[&str],
         n: usize,
         first: usize,
-    ) -> Result<Option<(Aggregate, usize)>> {
+    ) -> Result<Option<(Columns, usize)>> {
         let second = first + 1;
         let key = |col| field(col, n, first, "group key", self.at_least.as_ref());
-        let (aggregate, limit) = match (op, args) {
+        let (aggregate, last, position) = match (op, args) {
             ("jsonl.at_least", [col, value]) => {
                 ensure!(
                     self.at_least.is_none(),
@@ -212,40 +208,42 @@ impl Predicates {
                 });
                 return Ok(None);
             }
-            ("jsonl.count_by", [col, k]) => (
+            ("jsonl.count_by" | "jsonl.count_value", [col, last]) => (
                 Aggregate::Count {
                     count_by: key(col)?,
-                    only_key: None,
                 },
-                top_k(k, n, second)?,
+                *last,
+                second,
             ),
-            ("jsonl.count_value", [col, literal]) => {
-                let count_by = key(col)?;
-                let wanted = text_literal(literal, n)?;
-                ensure!(valid_key(&wanted), "line {n}: invalid group name");
-                (
-                    Aggregate::Count {
-                        count_by,
-                        only_key: Some(wanted),
-                    },
-                    1,
-                )
-            }
-            ("jsonl.sum_by", [col, value, k]) => (
+            ("jsonl.sum_by" | "jsonl.sum_value", [col, value, last]) => (
                 Aggregate::Sum {
                     sum_by: key(col)?,
                     value: field(value, n, second, "value to sum", self.equals.as_ref())?,
                 },
-                top_k(k, n, second + 1)?,
+                *last,
+                second + 1,
             ),
             _ => bail!("line {n}: unknown aggregation or wrong argument count"),
+        };
+        let (only_key, limit) = match op {
+            "jsonl.count_value" | "jsonl.sum_value" => {
+                let wanted = text_literal(last, n)?;
+                ensure!(valid_key(&wanted), "line {n}: invalid group name");
+                (Some(wanted), 1)
+            }
+            _ => (None, top_k(last, n, position)?),
         };
         let (group, value) = aggregate.fields();
         ensure!(
             Some(group) != value,
             "line {n}: one field cannot be both text and integer"
         );
-        Ok(Some((aggregate, limit)))
+        let columns = Columns {
+            aggregate,
+            only_key,
+            filters: std::mem::take(self),
+        };
+        Ok(Some((columns, limit)))
     }
 }
 
@@ -278,18 +276,18 @@ pub fn compile(source: &str) -> Result<Plan> {
         let mut filters = Predicates::default();
         while let Some((n, line)) = lines.next() {
             let (op, args) = call(line, first).with_context(|| format!("line {n}"))?;
-            if let Some((aggregate, limit)) = filters.step(op, &args, n, first)? {
+            if let Some((columns, limit)) = filters.step(op, &args, n, first)? {
                 if let Some((next, _)) = lines.next() {
                     bail!("line {next}: statement after aggregation");
                 }
                 return Ok(Plan {
-                    query: Query::Records(Columns { aggregate, filters }),
+                    query: Query::Records(columns),
                     limit,
                     wait: false,
                 });
             }
         }
-        bail!("missing jsonl.count_by, jsonl.count_value or jsonl.sum_by");
+        bail!("missing jsonl.count_by, jsonl.count_value, jsonl.sum_by or jsonl.sum_value");
     }
     let first = 2; // Argument 1 is the named stream.
     let mut names = Vec::new();
@@ -330,12 +328,9 @@ pub fn compile(source: &str) -> Result<Plan> {
             {
                 match filters.step(op, operands, n, first)? {
                     None => Stage::Records(dst, filters),
-                    Some((aggregate, limit)) => Stage::Summary(
-                        dst,
-                        Query::Records(Columns { aggregate, filters }),
-                        limit,
-                        None,
-                    ),
+                    Some((columns, limit)) => {
+                        Stage::Summary(dst, Query::Records(columns), limit, None)
+                    }
                 }
             }
             (Stage::Start, "ci.read", ["run"]) => Stage::Ci(dst, Filter::default()),
@@ -538,6 +533,39 @@ jsonl.count_by(.tool, 5)
             );
         }
         assert!(compile(&src.replace("count_by(slow", "count_by(checks")).is_err());
+    }
+
+    #[test]
+    fn sum_value_is_one_group() {
+        let full = include_str!("../examples/test-units.mica");
+        let short = "jsonl.equals(.stage, \"check\")\njsonl.sum_value(.tool, .units, \"test\")";
+        let plan = compile(short).unwrap();
+        assert_eq!(plan, compile(full).unwrap());
+        assert_eq!(
+            serde_json::to_value(plan).unwrap(),
+            serde_json::json!({
+                "sum_by":"tool","value":"units","only_key":"test",
+                "equals":{"field":"stage","value":"check"},"limit":1,"wait":false
+            })
+        );
+        let quoted = r#""a, \"b\"""#;
+        let replace = |src: &str| compile(&src.replace(r#""test""#, quoted)).unwrap();
+        assert_eq!(replace(short), replace(full));
+        for literal in ["42", "null", "test", r#"" ""#, r#""a\nb""#, r#""a","b""#] {
+            assert!(
+                compile(&short.replace(r#""test""#, literal)).is_err(),
+                "{literal}"
+            );
+        }
+        for bad in [
+            short.replace(".units", ".stage"),
+            short.replace(".units", ".tool"),
+            short.replace(".units, ", ""),
+            format!("jsonl.at_least(.tool, 0)\n{short}"),
+            full.replace("sum_value(checks", "sum_value(rows"),
+        ] {
+            assert!(compile(&bad).is_err(), "{bad}");
+        }
     }
 
     #[test]

@@ -109,11 +109,10 @@ pub(super) fn fold(
     limit: usize,
 ) -> Result<Analysis<Item, &Columns>> {
     match &cols.aggregate {
-        Aggregate::Count { only_key, .. } => reduce(
+        Aggregate::Count { .. } => reduce(
             reader,
             cols,
             limit,
-            only_key.as_deref(),
             |count: &mut u32, _| *count += 1,
             |n| Ok(Total::Count(n)),
         ),
@@ -123,7 +122,6 @@ pub(super) fn fold(
             reader,
             cols,
             limit,
-            None,
             |sum: &mut i128, value| *sum += i128::from(value),
             |n| {
                 Ok(Total::Sum(
@@ -134,17 +132,17 @@ pub(super) fn fold(
     }
 }
 
-fn reduce<'a, T: Default>(
+fn reduce<T: Default>(
     reader: impl BufRead,
-    cols: &'a Columns,
+    cols: &Columns,
     limit: usize,
-    only_key: Option<&str>,
     add: impl Fn(&mut T, i64),
     finish: impl Fn(T) -> Result<Total>,
-) -> Result<Analysis<Item, &'a Columns>> {
+) -> Result<Analysis<Item, &Columns>> {
     let mut totals = Groups::<T>::default();
     let mut matched = 0;
     let (group, value) = cols.aggregate.fields();
+    let only_key = cols.only_key.as_deref();
     let fields = Fields {
         group,
         value,
@@ -272,6 +270,40 @@ jsonl.sum_by(.tool, .units, 3)"#;
         ] {
             let err = run(&sum, &format!("{data}\n{bad}")).unwrap_err();
             assert!(err.to_string().contains("row 5"), "{err}");
+        }
+    }
+
+    #[test]
+    fn sum_value_before_ranking() {
+        let src = r#"jsonl.at_least(.n, -3)
+jsonl.equals(.phase, "check")
+jsonl.sum_value(.name, .n, "a, b")"#;
+        let data = r#"{"name":"a, b","phase":"check","n":3}
+{"name":"a, \u0062","phase":"check","n":-3}
+{"name":"a, b","phase":"check","n":-4}
+{"name":"a, b","phase":"other","n":7}
+{"name":"other","phase":"check","n":9}"#;
+        let hit = run(src, data).unwrap();
+        assert_eq!(hit["matched"], 2);
+        assert_eq!(hit["groups"], 1);
+        assert_eq!(hit["top"], serde_json::json!([{"key":"a, b","sum":0}]));
+        let miss = run(&src.replace("a, b", "absent"), data).unwrap();
+        assert_eq!(miss["only_key"], "absent");
+        assert_eq!(miss["matched"], 0);
+        assert_eq!(miss["groups"], 0);
+        assert_eq!(miss["top"], serde_json::json!([]));
+
+        // Only selected amounts accumulate, but each row must still be well typed.
+        let large = r#"{"name":"other","phase":"check","n":9223372036854775807}"#;
+        let more = format!("{data}\n{large}");
+        assert_eq!(run(src, &more).unwrap()["top"], hit["top"]);
+        assert!(run(&src.replace("a, b", "other"), &more).is_err());
+        for bad in [
+            r#"{"name":"other","phase":"check"}"#,
+            r#"{"name":"other","phase":"check","n":"3"}"#,
+            r#"{"name":"other","phase":"check","n":0,"n":1}"#,
+        ] {
+            assert!(run(src, bad).is_err(), "{bad}");
         }
     }
 

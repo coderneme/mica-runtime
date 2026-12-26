@@ -4,7 +4,7 @@
 
 Give Mica a stream of JSON objects and a few lines of typed code. It checks the script, reads the input once and prints a compact answer. A job that needs a later decision can save its progress and release its worker.
 
-**v0.20.0** · Experimental · Rust · Local CLI and MCP over stdio · No API key required
+**v0.21.0** · Experimental · Rust · Local CLI and MCP over stdio · No API key required
 
 **Which file type takes up the most space?** JavaScript has the most files in this [build inventory](examples/files.jsonl). These [two lines](examples/size-short.mica) keep files of at least 1 KiB, add the bytes by extension and return the top three.
 
@@ -59,7 +59,7 @@ Use this option with `run` reading data from stdin, with a script file or `-e`. 
 
 The caller supplies a finite stream. Mica keeps the same row, byte, time, group and summary limits as a stored scan. The home (default `.mica`) coordinates four scan slots. A new home gets four empty lock files. When reading stdin, `run` leaves no input copy, job or database and never opens a pre-existing job store. A producer that stalls can hold a slot because the deadline is checked between reads. Finish the input before calling when the producer might wait.
 
-**One stream, one final answer.** Write one `jsonl.` call per line. Use zero, one or both filters (`at_least` and `equals`), each once in either order. Finish with `count_by`, `count_value` or `sum_by`. A single call counts the tool whose name includes a comma.
+**One stream, one final answer.** Write one `jsonl.` call per line. Use zero, one or both filters (`at_least` and `equals`), each once in either order. For a ranking, finish with `count_by` or `sum_by`. For one known key, use `count_value` or `sum_value`. A single call counts the tool whose name includes a comma.
 
 ```sh
 ./target/release/mica --home "$FILES_HOME" run -e 'jsonl.count_value(.tool, "format, lint")' < examples/usage.jsonl
@@ -112,7 +112,7 @@ return report(run, tools)'
 
 Already have the file? `./target/release/mica --home "$FILES_HOME" run examples/slow-checks.mica < examples/usage.jsonl` prints the same JSON. Choose one source. Both forms use the same checker and the same 4,096-byte UTF-8 limit. Arguments may appear in shell history or process listings. Use a file for private scripts. The `--script` option on `submit` and `batch` still takes a path.
 
-`format, lint`, `lint` and `test` appear once each. Change the count to `jsonl.sum_by(slow, .tool, .units, 5)` to add units. Both conditions also work with `count_value`.
+`format, lint`, `lint` and `test` appear once each. Change the count to `jsonl.sum_by(slow, .tool, .units, 5)` to add units. Both conditions also work with `count_value` and `sum_value`.
 
 The [reader](src/stream/records.rs) checks every selected column, even when the first condition fails. It can use one text value for both a comparison and a group key, or one integer for both a lower bound and a sum. Reversing the filters gives the same plan and summary. A [stored retry](tests/acceptance.py) still requires the original script text.
 
@@ -130,7 +130,7 @@ Run `python3 examples/filters.py` to [compare both orders with Python](examples/
 
 ### Check your own answer
 
-**Try a question before looking at the answer.** This [exercise](examples/question.py) prints the short syntax, one question and its original JSONL. It needs only Python 3.10+ and loads neither the answer key nor a Mica binary.
+**Try a question before looking at the answer.** This [exercise](examples/question.py) prints the syntax needed for the 30 exercises, one question and its original JSONL. It needs only Python 3.10+ and loads neither the answer key nor a Mica binary.
 
 ```sh
 python3 examples/question.py tool-units
@@ -268,6 +268,33 @@ mica_files run examples/publish.mica < examples/six.jsonl
 ```
 
 The second result has `only_key: "publish"`, `matched: 1` and one group. On a miss the summary keeps `only_key`, with zero matches, zero groups and an empty `top`. With `await`, only a match for that key triggers a wait. The key must be a JSON string that meets the grouping rules above. For the build inventory, `jsonl.count_value(large, .extension, "css")` counts the one CSS file that reached 1 KiB.
+
+### How many units did `test` use during checks?
+
+**5 units.** The [log](examples/usage.jsonl) has two matching rows with 0 and 5 units. A later adjustment of −5 brings the overall total to 0. Keep the stage in the query to answer the original question.
+
+```text
+jsonl.equals(.stage, "check")
+jsonl.sum_value(.tool, .units, "test")
+```
+
+```sh
+mica_files run --top-only examples/test-units.mica < examples/usage.jsonl
+```
+
+The [full script](examples/test-units.mica) returns `[{"key":"test","sum":5}]` with this option. In `jsonl.sum_value(stream, .key, .amount, "name")`, the last argument names the one key to keep before accumulating. Use the same JSON string rules as `count_value`. Both filters are available. With no other text condition, `equals` on the key followed by `sum_by` with a limit of 1 also works.
+
+| Synthetic question | Across all rows for that key | Within the requested scope |
+| --- | ---: | ---: |
+| Bytes of `map` files in package `web` | 8,212 | 8,192 |
+| Units for `test` in stage `check` | 0 | 5 |
+| Time spent on failed `auth` attempts | 95 ms | 80 ms |
+
+**Zero and missing lead to different decisions.** The default summary keeps `only_key`. Three matching amounts of 0, 5 and −5 give one group with sum 0. A script with `await` waits for a reply. With no matches, `top` is empty and the job finishes locally. All selected columns still have to be valid on every row.
+
+A complete ranking also lets the caller look up the key. In two 41-row inventories, `map` ranks 21st within `web`, and `web` ranks 21st among packages with `map` files. Changing just one file from 7 to 8 bytes leaves both top-20 reports byte-for-byte unchanged. The exact query returns 7 and 8.
+
+Run `python3 examples/named_sum.py` to reproduce [seven examples](evidence/named-sum.json) with a [Python loop](examples/named_sum.py) as the reference. These cases are separate from the 30 exercises. Their shared syntax guide stays fixed for comparison.
 
 ### One script, several files
 
@@ -1101,7 +1128,7 @@ sh scripts/verify.sh source
 
 For extended measurement reports, the local runner takes `--extended source NEW_REPORT_DIR`. The [strict Linux runner](scripts/cloud.sh) takes `--extended NEW_REPORT_DIR source`. Both require the explicit flag before a report directory. The Linux runner requires Unix socket support, records the host and checksums, and [checks the measurements](scripts/summarize.py) against the executable. A daily pass provides no evidence for these trials.
 
-| Platform | Evidence available for v0.20.0 |
+| Platform | Evidence available for v0.21.0 |
 | --- | --- |
 | macOS arm64 · Rust 1.92 | Daily CLI, stdio and clean restart verified. Extended checks have not been repeated for this version. |
 | Linux x86_64 · musl | Native Linux and cloud verification are pending. |
@@ -1185,7 +1212,7 @@ To preview reclamation, run `mica_demo prune-input ci.jsonl` after every job usi
 
 [Inspect the storage code](src/storage.rs) · [Run the failure tests](tests/storage.py) · [Replay a full database](scripts/storage_trial.py)
 
-**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with a stored job command in v0.20.0 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.20.0 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
+**Upgrading from v0.1.0 or v0.2.0.** Stop all clients and back up the entire home. Opening a legacy database with a stored job command in v0.21.0 migrates it to format 3. Restoring the backup is required to return to an earlier database format. Versions from v0.3.0 through v0.21.0 share format 3. Old summaries keep their original fields. A new ranking requires a fresh job ID and access to the input. Older records lack an input digest, so those records alone cannot authorize file removal. See the [v0.2.0 to v0.3.1 upgrade check](evidence/upgrade-03.json) and [test driver](scripts/check_upgrade.py). To archive completed work, verify a full backup and start a new home.
 
 ## Roadmap
 

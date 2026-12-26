@@ -1,0 +1,4 @@
+rows = jsonl.read(run)
+checks = jsonl.equals(rows, .stage, "check")
+usage = jsonl.sum_value(checks, .tool, .units, "test")
+return report(run, usage)

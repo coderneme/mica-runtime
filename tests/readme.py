@@ -461,6 +461,29 @@ class Walkthrough(unittest.TestCase):
             for doc in docs:
                 self.assertIn(f"{peak:.3f} MiB", doc)
 
+    def test_named_sum(self):
+        from named_sum import report
+
+        expected = json.loads(read("evidence/named-sum.json"))
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(report(Path(tmp)), expected)
+        cases = expected["results"]
+        self.assertEqual([(r["all_scopes"], r["summary"]["top"][0]["sum"]) for r in cases[:3]],
+                         [(8212, 8192), (0, 5), (95, 80)])
+        self.assertEqual([(r["summary"]["matched"], r["summary"]["top"]) for r in cases[3:5]],
+                         [(3, [dict(key="test", sum=0)]), (0, [])])
+        seven, eight = cases[5:]
+        for side in ("by_key", "by_scope"):
+            self.assertEqual(seven[side], eight[side])
+            self.assertEqual((seven[side]["groups"], seven[side]["listed"]), (21, []))
+        self.assertEqual([r["summary"]["top"][0]["sum"] for r in (seven, eight)], [7, 8])
+        for name in DOCUMENTS[:2]:
+            doc = read(name)
+            self.assertIn(cases[1]["script"], doc)
+            self.assertIn('run --top-only examples/test-units.mica < examples/usage.jsonl', doc)
+            self.assertIn('python3 examples/named_sum.py', doc)
+            self.assertIn('[{"key":"test","sum":5}]', doc)
+
     def test_sum_cost(self):
         from hashlib import sha256
         from io import BytesIO

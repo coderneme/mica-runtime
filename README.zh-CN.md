@@ -4,7 +4,7 @@
 
 给 Mica 一份逐行排列的 JSON 数据和几行脚本。它先检查类型，再读一遍输入，输出一份简短的答案。任务需要等人或模型判断时，可以保存进度，释放执行槽。
 
-**v0.20.0** · 实验阶段 · 本地 CLI 和 MCP 标准输入输出 · 无需 API 密钥
+**v0.21.0** · 实验阶段 · 本地 CLI 和 MCP 标准输入输出 · 无需 API 密钥
 
 **哪类文件最占空间？** [构建清单](examples/files.jsonl)里，JavaScript 文件数量最多。用[两行 Mica](examples/size-short.mica) 先选出至少 1 KiB 的文件，再按扩展名累计字节数，取前三名。
 
@@ -59,7 +59,7 @@ return report(run, counts)
 
 调用方提供有结束点的数据流。每行大小、总字节、时间、行数、分组和摘要上限与持久化任务一致。工作目录默认为 `.mica`，用于协调四个扫描槽。新目录会留下四个空锁文件。从标准输入读取时，`run` 不复制输入、不保存任务，也不会创建或打开数据库。扫描器在两次读取之间检查时限，输入端停顿时仍可能占用一个槽。上游可能长时间等待时，建议先准备好输入。
 
-**一条数据流，最后一行给出答案。** 每行写一个 `jsonl.` 调用。可以省略筛选，也可以按任意顺序各写一次 `at_least` 和 `equals`。最后用 `count_by`、`count_value` 或 `sum_by` 结束。比如要数出工具名恰好是 `format, lint` 的记录，一行就够了。
+**一条数据流，最后一行给出答案。** 每行写一个 `jsonl.` 调用。可以省略筛选，也可以按任意顺序各写一次 `at_least` 和 `equals`。要排名，最后用 `count_by` 或 `sum_by`。要查指定键，用 `count_value` 或 `sum_value`。比如要数出工具名恰好是 `format, lint` 的记录，一行就够了。
 
 ```sh
 ./target/release/mica --home "$FILES_HOME" run -e 'jsonl.count_value(.tool, "format, lint")' < examples/usage.jsonl
@@ -112,7 +112,7 @@ return report(run, tools)'
 
 已保存脚本时，用 `./target/release/mica --home "$FILES_HOME" run examples/slow-checks.mica < examples/usage.jsonl` 得到相同的 JSON。两种写法共用检查器，脚本上限均为 4,096 个 UTF-8 字节。每次只选一种。命令行参数可能出现在历史记录或进程列表里，私有脚本请用文件。`submit` 和 `batch` 的 `--script` 仍接受文件路径。
 
-结果中 `format, lint`、`lint`、`test` 各出现一次。把计数调用改为 `jsonl.sum_by(slow, .tool, .units, 5)` 就能按工具累计用量。两种条件也能和 `count_value` 一起使用。
+结果中 `format, lint`、`lint`、`test` 各出现一次。把计数调用改为 `jsonl.sum_by(slow, .tool, .units, 5)` 就能按工具累计用量。两种条件也能和 `count_value` 或 `sum_value` 一起使用。
 
 即使第一个条件不匹配，[读取器](src/stream/records.rs)仍会检查所有选中字段。同一个文本值可以同时用于比较和分组，同一个整数可以同时用于筛选和求和。调换筛选顺序不影响执行计划和摘要。[重试已保存的任务](tests/acceptance.py)时仍需使用原脚本。
 
@@ -130,7 +130,7 @@ return report(run, tools)'
 
 ### 核对自己写的脚本
 
-**先自己试一题。** 这份[练习](examples/question.py)会打印简写语法、一道英文题和原始 JSONL。只需要 Python 3.10 及以上版本。程序不加载参考答案，也不运行 Mica。
+**先自己试一题。** 这份[练习](examples/question.py)会打印 30 道题用到的简写语法、一道英文题和原始 JSONL。只需要 Python 3.10 及以上版本。程序不加载参考答案，也不运行 Mica。
 
 ```sh
 python3 examples/question.py tool-units
@@ -268,6 +268,33 @@ mica_files run examples/publish.mica < examples/six.jsonl
 ```
 
 第二条命令返回 `only_key: "publish"`，`matched` 为 1，结果只有一组。没找到时仍保留 `only_key`，匹配行和分组均为零，`top` 为空。加上 `await` 后，只有指定值命中才会等待。目标值写成符合上述分组规则的 JSON 字符串。回到构建产物清单，`jsonl.count_value(large, .extension, "css")` 可以数出达到 1 KiB 的 CSS 文件，共一个。
+
+### 检查阶段的 test 用了多少额度？
+
+**5 个单位。** [工具日志](examples/usage.jsonl)里，`test` 在 `check` 阶段的两条记录分别是 0 和 5。后来还有一笔 −5 的调整。把所有阶段混在一起算，得到的就是 0。
+
+```text
+jsonl.equals(.stage, "check")
+jsonl.sum_value(.tool, .units, "test")
+```
+
+```sh
+mica_files run --top-only examples/test-units.mica < examples/usage.jsonl
+```
+
+这条命令执行[完整脚本](examples/test-units.mica)，返回 `[{"key":"test","sum":5}]`。在 `jsonl.sum_value(stream, .key, .amount, "name")` 中，最后一个参数指定要累计的键，沿用 `count_value` 的 JSON 字符串规则。两种筛选仍然可用。如果没有其他文本条件，先用 `equals` 选中这个键，再用 `sum_by` 取一组也能得到相同的数值。
+
+| 合成样例 | 该键的全部记录 | 限定范围后 |
+| --- | ---: | ---: |
+| `web` 包中 `map` 文件的总字节数 | 8,212 | 8,192 |
+| `check` 阶段 `test` 的用量 | 0 | 5 |
+| `auth` 测试失败时的总耗时 | 95 毫秒 | 80 毫秒 |
+
+**合计为零和没有记录需要区别处理。** 默认摘要会保留 `only_key`。如果命中的三笔用量为 0、5 和 −5，结果有一组，总和为 0，带 `await` 的脚本会等待回复。没有命中时，`top` 为空，任务直接在本地完成。每一行仍要通过所选字段的类型检查。
+
+排名列全时，调用方也可以从中查值。再看两份各有 41 行的清单。在 `web` 包内按扩展名排名，`map` 排第 21。在所有含 `map` 文件的包中，`web` 也排第 21。只把一个文件从 7 字节改成 8 字节，两个方向的前 20 名报告都逐字节不变。直接查询指定键能分别得到 7 和 8。
+
+运行 `python3 examples/named_sum.py` 可复现[七组结果](evidence/named-sum.json)，用一段 [Python 循环](examples/named_sum.py)独立核算。这些样例单独记录。原来 30 道练习的共同语法说明保持不变，便于前后对照。
 
 ### 同一段脚本，处理多份文件
 
@@ -1101,7 +1128,7 @@ sh scripts/verify.sh source
 
 保存专项验收报告时，本地脚本的参数为 `--extended source NEW_REPORT_DIR`，[Linux 严格验收脚本](scripts/cloud.sh)的参数为 `--extended NEW_REPORT_DIR source`。两者都要求显式选择专项模式并指定新目录。Linux 验收要求宿主机支持 Unix 套接字，会保留平台信息和校验清单，并[核对测量结果](scripts/summarize.py)与本次程序是否一致。日常检查通过时，专项结果仍须单独列出。
 
-| 平台 | v0.20.0 的验证状态 |
+| 平台 | v0.21.0 的验证状态 |
 | --- | --- |
 | macOS arm64 · Rust 1.92 | 已验证 CLI、MCP 标准输入输出和正常重启。本版未重跑专项验收。 |
 | Linux x86_64 · musl | Linux 原生运行及云端验收仍待完成。 |
@@ -1185,7 +1212,7 @@ mica_demo status
 
 [查看存储实现](src/storage.rs) · [故障测试](tests/storage.py) · [数据库写满实验](scripts/storage_trial.py)
 
-**从 v0.1.0 或 v0.2.0 升级。** 请先关闭所有客户端，备份整个目录。v0.20.0 的持久化命令首次打开旧库时会迁移到格式 3。若需退回旧格式，请恢复备份。从 v0.3.0 到 v0.20.0 都使用格式 3。已保存的摘要保留原有字段。若需更换排序，请保留或找回输入文件，并用新任务号提交。旧记录没有输入内容摘要，仅凭这类记录无法回收文件。详见[从 v0.2.0 升到 v0.3.1 的实测结果](evidence/upgrade-03.json)和[验证脚本](scripts/check_upgrade.py)。归档时建议先验证完整备份，再启用新的工作目录。
+**从 v0.1.0 或 v0.2.0 升级。** 请先关闭所有客户端，备份整个目录。v0.21.0 的持久化命令首次打开旧库时会迁移到格式 3。若需退回旧格式，请恢复备份。从 v0.3.0 到 v0.21.0 都使用格式 3。已保存的摘要保留原有字段。若需更换排序，请保留或找回输入文件，并用新任务号提交。旧记录没有输入内容摘要，仅凭这类记录无法回收文件。详见[从 v0.2.0 升到 v0.3.1 的实测结果](evidence/upgrade-03.json)和[验证脚本](scripts/check_upgrade.py)。归档时建议先验证完整备份，再启用新的工作目录。
 
 ## 路线图
 

@@ -431,6 +431,34 @@ class Acceptance(unittest.TestCase):
             self.assertEqual(saved["state"], "done")
             self.assertEqual(saved["summary"], job["summary"])
 
+    def test_named_sum_resume(self):
+        from independent import call, session
+        from named_sum import fixtures
+
+        path = ROOT / "examples/test-units.mica"
+        source = path.read_text().replace("return report(run, usage)",
+                                         "a = await llm.analyze(usage)\nreturn report(run, usage, a)")
+        log = ROOT / "examples/usage.jsonl"
+        result = sp.check_output([*self.args, "run", "--top-only", path], input=log.read_bytes())
+        self.assertEqual(result, b'[{"key":"test","sum":5}]\n')
+        calls = []
+        for name, _, rows in fixtures():
+            if name in ("net-zero", "absent"):
+                data = "".join(json.dumps(row) + "\n" for row in rows)
+                (self.inputs / f"{name}.jsonl").write_text(data)
+                calls.append(call("submit", id=name, input=f"{name}.jsonl", script=source))
+        _, (zero, absent), _ = session(self.args, calls)
+        self.assertEqual((zero["state"], zero["summary"]["top"]),
+                         ("waiting", [dict(key="test", sum=0)]))
+        self.assertEqual((absent["state"], absent["summary"]["top"]), ("done", []))
+        self.assertEqual(absent["summary"]["only_key"], "test")
+        reply = call("resolve", id=zero["id"], request=zero["request"], answer="Net zero")
+        for first in (True, False):
+            _, (result, saved), _ = session(self.args, [reply, call("show", id=zero["id"])])
+            self.assertEqual(result["committed"], first)
+            self.assertEqual(saved["summary"], zero["summary"])
+            self.assertEqual((saved["state"], saved["answer"]), ("done", "Net zero"))
+
     def test_named_count(self):
         from reuse import describe
 
