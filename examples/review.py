@@ -17,6 +17,10 @@ REVIEW = HERE / "review.mica"
 CASES = [("files", None), ("files-grown", "split"), ("files-grown", "allow")]
 
 
+def count_large_js(rows, minimum):
+    return sum(row["extension"] == "js" and row["bytes"] >= minimum for row in rows)
+
+
 def decide(hits, reply):
     if not hits:
         return "clear"
@@ -58,7 +62,7 @@ def compare(folder, name, reply, *, measure=False):
     # With an immediate answer, both paths can finish without a job.
     start = time.monotonic_ns() if measure else None
     with source.open("rb") as src:
-        hits = sum(row["extension"] == "js" and row["bytes"] >= 8192 for row in map(json.loads, src))
+        hits = count_large_js(map(json.loads, src), 8192)
     finish("function", start, decide(hits, reply))
 
     start = time.monotonic_ns() if measure else None

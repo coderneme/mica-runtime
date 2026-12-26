@@ -1,0 +1,229 @@
+{
+  "decisions": [
+    "clear",
+    "review",
+    "split"
+  ],
+  "ns": {
+    "matched_bytes": [
+      [
+        5375,
+        8917,
+        8500
+      ],
+      [
+        5041,
+        9709,
+        6000
+      ],
+      [
+        5041,
+        4791,
+        5375
+      ],
+      [
+        8042,
+        4833,
+        5666
+      ]
+    ],
+    "matched_records": [
+      [
+        7333,
+        6000,
+        6292
+      ],
+      [
+        5625,
+        5292,
+        5875
+      ],
+      [
+        5291,
+        4958,
+        5708
+      ],
+      [
+        5459,
+        5083,
+        5666
+      ]
+    ],
+    "report_bytes": [
+      [
+        8041,
+        6416,
+        17000
+      ],
+      [
+        6042,
+        5375,
+        6250
+      ],
+      [
+        5334,
+        5417,
+        6084
+      ],
+      [
+        5375,
+        5292,
+        5916
+      ]
+    ],
+    "report_records": [
+      [
+        219583,
+        10625,
+        9042
+      ],
+      [
+        6583,
+        5959,
+        6709
+      ],
+      [
+        5917,
+        5667,
+        6292
+      ],
+      [
+        5833,
+        5666,
+        6583
+      ]
+    ],
+    "rust_bytes": [
+      [
+        2334,
+        1583,
+        1291
+      ],
+      [
+        1625,
+        1209,
+        1042
+      ],
+      [
+        1250,
+        1084,
+        1042
+      ],
+      [
+        1208,
+        1041,
+        1042
+      ]
+    ],
+    "rust_records": [
+      [
+        208,
+        41,
+        42
+      ],
+      [
+        42,
+        42,
+        42
+      ],
+      [
+        42,
+        41,
+        42
+      ],
+      [
+        41,
+        42,
+        41
+      ]
+    ],
+    "python_records": [
+      [
+        11375,
+        3666,
+        1208
+      ],
+      [
+        1042,
+        833,
+        833
+      ],
+      [
+        916,
+        834,
+        834
+      ],
+      [
+        1209,
+        875,
+        834
+      ]
+    ],
+    "python_bytes": [
+      [
+        15791,
+        11125,
+        10917
+      ],
+      [
+        10542,
+        10625,
+        10625
+      ],
+      [
+        10583,
+        10583,
+        10458
+      ],
+      [
+        10541,
+        10625,
+        10417
+      ]
+    ]
+  },
+  "records_bytes": [
+    194,
+    194
+  ],
+  "stages": [
+    "first",
+    "reuse",
+    "change"
+  ],
+  "driver": "examples/decision.py",
+  "platform": [
+    "Darwin",
+    "arm64"
+  ],
+  "python": "3.14.4",
+  "mica": "mica 0.23.0",
+  "model_calls": 0,
+  "external_actions": 0,
+  "input_bytes": [
+    303,
+    303,
+    303
+  ],
+  "limits": [
+    8192,
+    8192,
+    2048
+  ],
+  "hits": [
+    0,
+    1,
+    2
+  ],
+  "scope": "In each host, from resident bytes or records to decision. Each round sums first use, reuse and a rule change. No process startup or file I/O. Mica encodes records on every call. Report mode also decodes the result.",
+  "median_total_us": {
+    "matched_bytes": 19.6455,
+    "matched_records": 16.5,
+    "report_bytes": 17.251,
+    "report_records": 18.6665,
+    "rust_bytes": 3.626,
+    "rust_records": 0.1255,
+    "python_records": 2.813,
+    "python_bytes": 31.708
+  }
+}

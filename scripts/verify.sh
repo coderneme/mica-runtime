@@ -38,8 +38,9 @@ case "$mode" in
         cargo test --locked --bin mica -- --ignored --exact protocol::tests::slow_client_does_not_block_other_sessions
     else
         # Name the daily cases so new integration tests cannot join by discovery.
-        cargo test --locked --lib --bin mica -- --exact --test-threads=4 \
-            tests::reuse_on_independent_inputs tests::reports_and_waits \
+        cargo test --locked --lib --bin mica --example decision -- --exact --test-threads=4 \
+            tests::reuse_on_independent_inputs tests::reports_and_waits rejected_change_keeps_previous_rule \
+            tests::matched_is_the_validated_report_count tests::a_later_pass_changes_the_decision \
             plan::tests::pipelines plan::tests::duration_filter plan::tests::rejects_unsafe_or_malformed_plans \
             plan::tests::field_locations plan::tests::field_spelling plan::tests::numeric_arguments \
             plan::tests::local_selection stream::select::tests::ordered_output stream::select::tests::check_every_row \
@@ -102,7 +103,7 @@ if [ "$extended" = false ]; then
     python3 tests/readme.py Walkthrough.test_combined_filters
     python3 tests/readme.py Walkthrough.test_short_plans
     python3 tests/readme.py Walkthrough.test_short_queries
-    python3 tests/readme.py Walkthrough.test_embedded Walkthrough.test_review
+    python3 tests/readme.py Walkthrough.test_embedded Walkthrough.test_decision Walkthrough.test_review
     python3 tests/readme.py Walkthrough.test_brief
     python3 tests/readme.py Walkthrough.test_questions
     python3 tests/readme.py Walkthrough.test_missing_fields

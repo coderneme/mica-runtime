@@ -304,7 +304,41 @@ class Walkthrough(unittest.TestCase):
                 doc = read(name)
                 self.assertIn("| " + " | ".join(values) + " |", doc)
                 self.assertIn("python3 examples/embedded.py", doc)
+                self.assertIn("\n# Mica\n", doc)
+                self.assertIn('mica = { package = "mica-runtime", path = "../mica-runtime" }', doc)
+                self.assertIn("use mica::Program;", doc)
                 self.assertIn("use mica_runtime::Program;", doc)
+
+    def test_decision(self):
+        from decision import action, stages
+        from review import count_large_js
+
+        samples = json.loads(read("evidence/decision.json"))
+        self.assertEqual((samples["model_calls"], samples["external_actions"]), (0, 0))
+        self.assertEqual(samples["stages"], ["first", "reuse", "change"])
+        self.assertEqual(samples["decisions"], ["clear", "review", "split"])
+        data = stages()
+        self.assertEqual(samples["limits"], [limit for _, limit, _ in data])
+        self.assertEqual(samples["input_bytes"], [len(raw) for raw, _, _ in data])
+        self.assertEqual(samples["hits"], [0, 1, 2])
+        for i, (raw, limit, expected) in enumerate(data):
+            hits = count_large_js(map(json.loads, raw.splitlines()), limit)
+            self.assertEqual((hits, expected), (samples["hits"][i],) * 2)
+            self.assertEqual(action(hits), samples["decisions"][i])
+        for origin in ("bytes", "records"):
+            values = []
+            for mode in ("rust", "python", "report", "matched"):
+                key = f"{mode}_{origin}"
+                rounds = samples["ns"][key]
+                self.assertEqual([len(row) for row in rounds], [3] * 4)
+                us = median(map(sum, rounds)) / 1000
+                self.assertEqual(samples["median_total_us"][key], us)
+                values.append(f"{us:.2f}")
+            for name in DOCUMENTS[:2]:
+                doc = read(name)
+                self.assertIn("| " + " | ".join(values) + " |", doc)
+                self.assertIn("python3 examples/decision.py", doc)
+                self.assertIn("Program::matched", doc)
 
     def test_review(self):
         from review import decide, review

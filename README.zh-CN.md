@@ -1,8 +1,8 @@
 [English](README.md) · **简体中文**　 / 　[快速上手](#快速上手) · [运行原理](#运行原理) · [接入 Agent](#接入-agent) · [性能实测](#性能实测) · [磁盘预算](#磁盘预算) · [路线图](#路线图)
 
-# Mica · 给 Agent 写的小型脚本语言
+# Mica
 
-给 Mica 一份逐行排列的 JSON 数据和几行脚本。它先检查类型，再读一遍输入，输出一份简短的答案。任务需要等人或模型判断时，可以保存进度，释放执行槽。
+Mica 是一门给 Agent 写的小型脚本语言。给它一份逐行排列的 JSON 数据和几行脚本。它先检查类型，再读一遍输入，输出一份简短的答案。任务需要等人或模型判断时，可以保存进度，释放执行槽。
 
 **v0.23.0** · 实验阶段 · [Rust 进程内调用](#在-rust-进程内运行) · 本地 CLI 和 MCP 标准输入输出 · 无需 API 密钥
 
@@ -182,10 +182,17 @@ python3 examples/select_rows.py --compare
 
 ### 在 Rust 进程内运行
 
-常驻 Rust 程序可以[编译一次脚本](src/lib.rs)，随后传入不同的数据。把 `mica-runtime = { path = "../mica-runtime" }` 加到宿主 Cargo.toml 的 `[dependencies]` 下，路径改为本地源码目录。
+常驻 Rust 程序可以[编译一次脚本](src/lib.rs)，随后多次调用。把依赖在宿主的 Cargo.toml 里命名为 `mica`，路径指向本地源码目录。
+
+```toml
+[dependencies]
+mica = { package = "mica-runtime", path = "../mica-runtime" }
+```
+
+包名仍是 `mica-runtime`。已有项目可保留原依赖和 `use mica_runtime::Program;`。
 
 ```rust
-use mica_runtime::Program;
+use mica::Program;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let program = Program::compile(
@@ -218,6 +225,38 @@ python3 examples/embedded.py
 ```
 
 这里不含启动进程、磁盘读写、跨语言调用、宿主核对和编写脚本的时间。较大输入把原文件重复 256 次。若每次要启动新命令，请看包含接收方核对的[逐行交付对照](#下游需要逐行清单时)。
+
+### 需要让 Agent 重写规则吗？
+
+如果已有函数支持调整大小门槛，传一个数字就够了。宿主需要接受不同的筛选条件时，可以让 Agent 写脚本，无需重新构建宿主。例如，统计单个文件达到 8 KiB 的 JavaScript 文件数。没有命中就通过，一个送审，两个及以上建议拆包。
+
+```rust
+let rule = Program::compile(
+    "jsonl.at_least(.bytes, 8192)\njsonl.count_value(.extension, \"js\")"
+)?;
+let decision = match rule.matched(&input[..])? {
+    0 => "clear",
+    1 => "review",
+    _ => "split",
+};
+```
+
+[Rust 宿主](examples/decision.rs)先放行[原始构建](examples/files.jsonl)，再用同一规则检查 [app.js 增大的构建](examples/files-grown.jsonl)，结果变为送审。在第二份清单上把门槛降到 2 KiB，vendor.js 也命中，宿主建议拆包。新规则运行成功后才替换旧规则。字段写错会返回错误，旧规则仍可用。
+
+`Program::matched` 直接返回分组排名截断之前的命中数，省去宿主解析 JSON 的步骤。Mica 仍校验和编码完整报告。即使只显示排名第一的组，也可能有多行命中。需要 `jsonl.select` 的逐行结果时用 `run`。
+
+| 宿主起点 | Rust 函数 | Python 函数 | Mica 再解析报告 | Mica matched |
+| --- | ---: | ---: | ---: | ---: |
+| JSONL 字节 | 3.63 | 31.71 | 17.25 | 19.65 |
+| 已解析记录 | 0.13 | 2.81 | 18.67 | 16.50 |
+
+数字是**三次决定合计耗时**，单位为微秒，取 macOS arm64 上四轮的中位数。每个进程从内存中的六行数据开始，计到宿主得到决定为止。直接函数接收数字，Mica 编译两次、复用一次。若记录已解析，宿主每次向 Mica 传入数据前都要把所需的两列转回 194 字节的 JSONL。两份原始清单各 303 字节。最小的 Rust 读数已接近时钟精度。[逐次数据](evidence/decision.json)没有显示直接取数能稳定提速。计时不含启动、Agent 编写或外部操作。[Python](examples/decision.py) 在自己的进程内计时。
+
+```sh
+cargo build --release --locked --bin mica
+cargo build --release --locked --example decision
+python3 examples/decision.py
+```
 
 ### 脚本更短，整次交接也更短吗？
 

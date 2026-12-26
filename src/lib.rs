@@ -35,6 +35,16 @@ impl Program {
         Ok(Self(local))
     }
 
+    /// Read a complete report and return its native `matched` count before ranking.
+    /// All rows, all sums and the encoded report must still pass validation.
+    /// Row selections have no report. Use `run` for `jsonl.select`.
+    pub fn matched(&self, mut input: impl Read) -> Result<u64> {
+        let plan::Local::Report(report) = &self.0 else {
+            anyhow::bail!("matched needs a report. Use run for jsonl.select");
+        };
+        stream::read_counted(&mut input, report).map(|(_, matched)| matched)
+    }
+
     /// Return the same bytes as a successful `mica run` on stdin.
     /// A rejected input yields an error without returning a partial result.
     pub fn run(&self, mut input: impl Read) -> Result<Vec<u8>> {
@@ -68,6 +78,57 @@ mod tests {
             .unwrap()
             .is_empty());
         assert_eq!(program.run(good).unwrap(), good);
+    }
+
+    #[test]
+    fn matched_is_the_validated_report_count() -> Result<()> {
+        let files = include_bytes!("../examples/files.jsonl");
+        let query = Program::compile(
+            "jsonl.at_least(.bytes, 2048)\njsonl.count_value(.extension, \"js\")",
+        )?;
+        assert_eq!(query.matched(files.as_slice())?, 2);
+        let one = Program::compile("jsonl.count_by(.extension, 1)")?;
+        assert_eq!(one.matched(files.as_slice())?, 6);
+        let sum = Program::compile("jsonl.sum_by(.k, .v, 1)")?;
+        let balanced = b"{\"k\":\"x\",\"v\":2}\n{\"k\":\"x\",\"v\":-2}\n";
+        assert_eq!(sum.matched(balanced.as_slice())?, 2);
+        let overflow = b"{\"k\":\"x\",\"v\":9223372036854775807}\n{\"k\":\"x\",\"v\":1}\n";
+        let incomplete = b"{\"k\":\"x\",\"v\":2}\n{\"k\":\"x\"}\n";
+        for data in [overflow.as_slice(), incomplete.as_slice(), b""] {
+            let err = sum.matched(data).unwrap_err();
+            assert_eq!(
+                format!("{err:#}"),
+                format!("{:#}", sum.run(data).unwrap_err())
+            );
+        }
+        let selection = Program::compile(include_str!("../examples/paths.mica"))?;
+        let mut input = files.as_slice();
+        assert!(selection
+            .matched(&mut input)
+            .unwrap_err()
+            .to_string()
+            .contains("jsonl.select"));
+        assert_eq!(input, files.as_slice());
+        Ok(())
+    }
+
+    #[test]
+    fn a_later_pass_changes_the_decision() -> Result<()> {
+        let program = Program::compile(
+            "rows = ci.read(run)\nopen = ci.failure_streaks(rows, 1)\nreturn report(run, open)",
+        )?;
+        let mut data = include_bytes!("../examples/auth-passed.jsonl").to_vec();
+        // A skip leaves the two cart failures open. Recheck the complete log.
+        assert_eq!(program.matched(data.as_slice())?, 2);
+        data.extend_from_slice(
+            b"{\"signature\":\"cart\",\"status\":\"passed\",\"duration_ms\":1}\n",
+        );
+        assert_eq!(program.matched(data.as_slice())?, 0);
+        assert_eq!(
+            Program::compile(include_str!("../examples/summary.mica"))?.matched(data.as_slice())?,
+            4
+        );
+        Ok(())
     }
 
     #[test]

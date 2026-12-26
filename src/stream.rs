@@ -165,6 +165,12 @@ pub fn scan(home: &Path, name: &str, plan: &Plan) -> Result<Evidence> {
 // Keep one scanner for managed files and caller-supplied standard input.
 // The reader abstraction sits below the buffer, outside the per-row loop.
 pub fn read_evidence(input: &mut dyn Read, plan: &Plan) -> Result<Evidence> {
+    read_counted(input, plan).map(|(evidence, _)| evidence)
+}
+
+// Keep the native count alongside the encoded report until the caller chooses
+// what it needs. The full validation path is identical for both consumers.
+pub(super) fn read_counted(input: &mut dyn Read, plan: &Plan) -> Result<(Evidence, u64)> {
     let reader = BufReader::with_capacity(32768, input);
     match &plan.query {
         Query::Ci(ranking) => fold_ci(reader, *ranking, plan.limit)?.encode(plan.wait),
@@ -173,14 +179,16 @@ pub fn read_evidence(input: &mut dyn Read, plan: &Plan) -> Result<Evidence> {
 }
 
 impl<T: Serialize, Q: Serialize> Analysis<T, Q> {
-    fn encode(self, wait: bool) -> Result<Evidence> {
+    fn encode(self, wait: bool) -> Result<(Evidence, u64)> {
         let summary = serde_json::to_string(&self.summary)?;
         ensure!(summary.len() <= 8192, "summary over 8 KiB");
-        Ok(Evidence {
+        let matched = self.summary.matched;
+        let evidence = Evidence {
             summary,
             input_digest: self.digest,
-            waiting: wait && self.summary.matched > 0,
-        })
+            waiting: wait && matched > 0,
+        };
+        Ok((evidence, matched))
     }
 }
 

@@ -1,8 +1,8 @@
 **English** · [简体中文](README.zh-CN.md)　 / 　[Quickstart](#quickstart) · [How it works](#how-it-works) · [MCP](#connect-an-agent) · [Benchmarks](#benchmarks) · [Storage](#storage-budgets) · [Roadmap](#roadmap)
 
-# Mica · A small scripting language for agents
+# Mica
 
-Give Mica a stream of JSON objects and a few lines of typed code. It checks the script, reads the input once and prints a compact answer. A job that needs a later decision can save its progress and release its worker.
+Mica is a small scripting language for agents. Give it a stream of JSON objects and a few lines of typed code. It checks the script, reads the input once and prints a compact answer. A job that needs a later decision can save its progress and release its worker.
 
 **v0.23.0** · Experimental · [Rust library](#run-inside-a-rust-process) · Local CLI and MCP over stdio · No API key required
 
@@ -182,10 +182,17 @@ The [driver](examples/select_rows.py) and [individual measurements](evidence/sel
 
 ### Run inside a Rust process
 
-A long-running Rust application can [compile a script once](src/lib.rs) and call it on successive inputs. Add `mica-runtime = { path = "../mica-runtime" }` under `[dependencies]` in the host's Cargo.toml, adjusting the path to your checkout.
+A long-running Rust application can [compile a script once](src/lib.rs) and reuse it. Name the dependency `mica` in the host's Cargo.toml and point it at your checkout.
+
+```toml
+[dependencies]
+mica = { package = "mica-runtime", path = "../mica-runtime" }
+```
+
+The package name remains `mica-runtime`. Existing projects can keep their dependency and `use mica_runtime::Program;`.
 
 ```rust
-use mica_runtime::Program;
+use mica::Program;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let program = Program::compile(
@@ -218,6 +225,38 @@ python3 examples/embedded.py
 ```
 
 These intervals exclude process startup, file I/O, calls across languages, the caller's checks and writing the script. The larger inputs repeat the originals 256 times. For a different measurement that starts a new command and includes the receiver, see [ordered delivery](#when-the-next-step-needs-individual-rows).
+
+### Should an agent write a new rule?
+
+If a function already takes the size limit, pass it a number. If the host accepts scripts, it can change the whole rule without a rebuild. For example, count JavaScript files of at least 8 KiB. Clear the build when none qualify, request review for one and suggest a split for two or more.
+
+```rust
+let rule = Program::compile(
+    "jsonl.at_least(.bytes, 8192)\njsonl.count_value(.extension, \"js\")"
+)?;
+let decision = match rule.matched(&input[..])? {
+    0 => "clear",
+    1 => "review",
+    _ => "split",
+};
+```
+
+The [Rust host](examples/decision.rs) clears the [original build](examples/files.jsonl), reuses the rule on a [larger app.js](examples/files-grown.jsonl) and requests review. Lower the limit to 2 KiB on that same build and vendor.js qualifies too. The host suggests a split. It installs a new rule only after a successful run. A bad field returns an error and leaves the last rule available.
+
+`Program::matched` gives the host the report's count before ranking. It saves the host a JSON decode. Mica still validates and encodes the complete report. A top-one report may match many rows. For `jsonl.select` use `run` to get the rows.
+
+| Starting input | Rust function | Python function | Mica + decode report | Mica matched |
+| --- | ---: | ---: | ---: | ---: |
+| JSONL bytes | 3.63 | 31.71 | 17.25 | 19.65 |
+| Parsed records | 0.13 | 2.81 | 18.67 | 16.50 |
+
+Median **µs for all three decisions** over four rounds on macOS arm64. Each process starts with six rows in memory and ends with the host's decisions. The functions take a number. Mica compiles twice and reuses once. On parsed records the host converts the two needed fields back to 194 bytes of JSONL on every call. The original files are 303 bytes each. The smallest Rust times approach clock resolution. The [samples](evidence/decision.json) show no consistent speedup from the count interface. No startup, agent writing time or external actions are included. [Python](examples/decision.py) runs in its own process.
+
+```sh
+cargo build --release --locked --bin mica
+cargo build --release --locked --example decision
+python3 examples/decision.py
+```
 
 ### Does a shorter script mean less text overall?
 
