@@ -39,6 +39,33 @@ class Walkthrough(unittest.TestCase):
             for block in re.findall(FENCE + "json\n(.*?)\n" + FENCE, doc, re.S):
                 json.loads(block)
 
+    def test_independent_reports(self):
+        data = json.loads(read("evidence/independent.json"))
+        checks = data["checks_per_mica_batch"]
+        self.assertEqual((data["inputs"], checks["verified"], checks["distinct_answers"]),
+                         (100, 100, 100))
+        self.assertEqual((checks["preserved"], checks["new_commits"], checks["duplicate_commits"]),
+                         (37, 63, 0))
+        samples = data["samples"]
+        peaks = [rss for mode in ("one", "four") for stage in samples[mode].values()
+                 for rss in stage["peak_rss_mib"]]
+        self.assertEqual(max(peaks), data["max_mica_process_rss_mib"])
+        self.assertLess(max(peaks), 256)
+        for name in DOCUMENTS[:2]:
+            doc = read(name)
+            self.assertIn(f'{max(peaks):.3f} MiB', doc)
+            for number in (data["rows"], data["input_bytes"], checks["summary_bytes"],
+                           checks["answer_bytes"]):
+                self.assertIn(f"{number:,}", doc)
+            self.assertIn(f'python3 {data["driver"]}', doc)
+            for mode in ("stream", "retain", "one", "four"):
+                for stage, metrics in samples[mode].items():
+                    if stage == "batch" or mode == "four":
+                        self.assertEqual(len(metrics["wall_ms"]), data["rounds"])
+                        row = (f'| {median(metrics["wall_ms"]):.2f} ms | '
+                               f'{median(metrics["peak_rss_mib"]):.3f} MiB |')
+                        self.assertIn(row, doc)
+
     def test_recorded_benchmark_and_script(self):
         data = json.loads(read("evidence/benchmark.json"))
         peak = json.loads(read("evidence/peak.json"))

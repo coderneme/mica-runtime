@@ -1,0 +1,282 @@
+{
+  "driver": "examples/independent.py",
+  "platform": "Darwin arm64",
+  "sha256": {
+    "mica": "175e12c30ff094862cd7d777753161e95be0960a50161efbe45fd0c19c5fb8df",
+    "control": "f386ad1d6c7d2a0a7faf3a307d3246d971b0593e9181cae324103d8f0ea4ce43"
+  },
+  "order": [
+    "stream",
+    "retain",
+    "one",
+    "four"
+  ],
+  "rounds": 4,
+  "rotation": "Rotate left one place after each round.",
+  "scope": "One process per stage, including startup and exit. MCP uses prepared stdio through EOF. Excludes setup, Python and model time. No model calls.",
+  "inputs": 100,
+  "rows": 2199,
+  "input_bytes": 143866,
+  "checks_per_mica_batch": {
+    "version": "0.7.3",
+    "verified": 100,
+    "distinct_answers": 100,
+    "preserved": 37,
+    "new_commits": 63,
+    "duplicate_commits": 0,
+    "summary_bytes": 39079,
+    "answer_bytes": 4350,
+    "receipts_sha256": "e8baccaa28c12455dbd910f4482ab4e3f995805b29e59abbde3e596191e99ea5"
+  },
+  "max_mica_process_rss_mib": 4.422,
+  "samples": {
+    "stream": {
+      "batch": {
+        "wall_ms": [
+          773.799,
+          11.773,
+          10.923,
+          11.326
+        ],
+        "cpu_ms": [
+          16.934,
+          9.747,
+          9.2,
+          9.489
+        ],
+        "peak_rss_mib": [
+          2.406,
+          2.406,
+          2.406,
+          2.422
+        ]
+      }
+    },
+    "retain": {
+      "batch": {
+        "wall_ms": [
+          13.886,
+          12.015,
+          11.543,
+          10.846
+        ],
+        "cpu_ms": [
+          11.54,
+          10.529,
+          9.941,
+          9.165
+        ],
+        "peak_rss_mib": [
+          2.562,
+          2.547,
+          2.562,
+          2.547
+        ]
+      }
+    },
+    "one": {
+      "batch": {
+        "wall_ms": [
+          65.629,
+          57.367,
+          54.387,
+          54.56
+        ],
+        "cpu_ms": [
+          61.783,
+          55.266,
+          51.982,
+          52.115
+        ],
+        "peak_rss_mib": [
+          4.391,
+          4.344,
+          4.359,
+          4.359
+        ]
+      },
+      "read": {
+        "wall_ms": [
+          15.995,
+          15.876,
+          14.395,
+          14.694
+        ],
+        "cpu_ms": [
+          14.021,
+          14.306,
+          12.78,
+          12.992
+        ],
+        "peak_rss_mib": [
+          3.891,
+          3.859,
+          3.906,
+          3.906
+        ]
+      },
+      "commit_37": {
+        "wall_ms": [
+          30.598,
+          32.454,
+          26.127,
+          25.51
+        ],
+        "cpu_ms": [
+          26.338,
+          28.685,
+          21.621,
+          21.59
+        ],
+        "peak_rss_mib": [
+          4.125,
+          4.062,
+          4.062,
+          4.0
+        ]
+      },
+      "replay_100": {
+        "wall_ms": [
+          45.296,
+          40.038,
+          36.366,
+          38.308
+        ],
+        "cpu_ms": [
+          39.771,
+          33.981,
+          31.27,
+          32.271
+        ],
+        "peak_rss_mib": [
+          4.141,
+          4.125,
+          4.203,
+          4.156
+        ]
+      },
+      "verify_100": {
+        "wall_ms": [
+          13.622,
+          14.265,
+          13.382,
+          14.2
+        ],
+        "cpu_ms": [
+          11.81,
+          12.455,
+          11.698,
+          12.382
+        ],
+        "peak_rss_mib": [
+          4.031,
+          4.016,
+          4.031,
+          4.016
+        ]
+      }
+    },
+    "four": {
+      "batch": {
+        "wall_ms": [
+          54.182,
+          57.63,
+          61.596,
+          57.456
+        ],
+        "cpu_ms": [
+          52.394,
+          55.911,
+          56.797,
+          55.504
+        ],
+        "peak_rss_mib": [
+          4.391,
+          4.422,
+          4.359,
+          4.391
+        ]
+      },
+      "read": {
+        "wall_ms": [
+          14.218,
+          15.006,
+          27.362,
+          14.951
+        ],
+        "cpu_ms": [
+          12.507,
+          13.358,
+          14.071,
+          13.202
+        ],
+        "peak_rss_mib": [
+          3.906,
+          3.922,
+          3.922,
+          3.922
+        ]
+      },
+      "commit_37": {
+        "wall_ms": [
+          29.815,
+          24.684,
+          28.251,
+          25.711
+        ],
+        "cpu_ms": [
+          25.758,
+          20.964,
+          23.979,
+          21.836
+        ],
+        "peak_rss_mib": [
+          4.047,
+          4.0,
+          4.125,
+          4.047
+        ]
+      },
+      "replay_100": {
+        "wall_ms": [
+          38.4,
+          37.046,
+          36.942,
+          35.13
+        ],
+        "cpu_ms": [
+          33.279,
+          30.54,
+          32.254,
+          30.408
+        ],
+        "peak_rss_mib": [
+          4.141,
+          4.125,
+          4.172,
+          4.156
+        ]
+      },
+      "verify_100": {
+        "wall_ms": [
+          13.466,
+          13.855,
+          14.751,
+          15.233
+        ],
+        "cpu_ms": [
+          11.655,
+          12.061,
+          12.905,
+          13.372
+        ],
+        "peak_rss_mib": [
+          3.984,
+          3.984,
+          4.031,
+          3.969
+        ]
+      }
+    }
+  }
+}

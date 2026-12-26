@@ -31,6 +31,8 @@ Finish    100 done  /  0 waiting
 
 The demo creates a temporary database and 100 job IDs from one tiny fixture. The four slots are the initial grant. One worker scans that single file. The demo removes its input copy, saves 37 replies and closes the server's standard input. After a clean exit, it starts a second process and checks **which IDs** commit on replay. The temporary directory is cleaned up on exit.
 
+See [100 independent reports](#100-independent-reports) to check that each reply reaches the right job.
+
 **What if the process exits unexpectedly?** A separate v0.3.1 [storage trial](scripts/storage_trial.py) tested a failed database write and an abrupt exit. The [recorded run](evidence/storage.json) recovered the 37 committed answers, retried the remaining 63 and verified every answer. The quickstart runs only the clean restart.
 
 The guarantee covers committed answers in one local database. Your caller still owns model requests, retries, billing and any side effects outside Mica.
@@ -217,6 +219,35 @@ In the v0.3.1 [regression test](src/protocol.rs), three clients stop in the midd
 
 ## Benchmarks
 
+### 100 independent reports
+
+**Could all 100 jobs finish with the right totals but the wrong answers?** The [experiment](examples/independent.py) deliberately orders job IDs, filenames and manifest entries differently. Each report has 21 to 23 rows, for **2,199 rows and 143,866 bytes** in total. Python independently computes the failure count and top five groups for each file and checks both Rust controls and Mica.
+
+The driver turns the leading test name, failure count and total duration in each saved summary into 100 distinct replies. The process exits normally after committing 37. A new process checks the 63 remaining job IDs and request keys, then replays all replies in reverse order. A final process checks each filename, request key, summary, answer and state. **37 preserved, 63 new commits, 0 duplicates.** Each batch retained 39,079 bytes of summaries and 4,350 bytes of answers.
+
+| Batch | Scan threads used | Resumable | Median elapsed | Median peak RSS |
+| --- | ---: | --- | ---: | ---: |
+| Rust streaming count | 1 | No | 11.55 ms | 2.406 MiB |
+| Rust retaining all inputs | 1 | No | 11.78 ms | 2.554 MiB |
+| Mica v0.7.3 | 1 | Yes | 55.96 ms | 4.359 MiB |
+| Mica v0.7.3 | 4 | Yes | 57.54 ms | 4.391 MiB |
+
+**For a single count, streaming was faster and used less memory.** Both [controls](examples/control.rs) only return counts and the top five groups. Mica also validates inputs, commits a separate SQLite record per job and returns receipts. Four scan threads showed no clear speed advantage on these small files.
+
+| MCP after the four-thread batch | Median elapsed | Median peak RSS |
+| --- | ---: | ---: |
+| Read 100 summaries individually | 14.98 ms | 3.922 MiB |
+| Commit the first 37 replies | 26.98 ms | 4.047 MiB |
+| Check pending jobs and replay 100 replies in reverse | 36.99 ms | 4.149 MiB |
+| Check status and read back 100 results | 14.30 ms | 3.984 MiB |
+
+[Four macOS arm64 rounds](evidence/independent.json) rotated the order and retained the first streaming run of 773.799 ms. The highest peak RSS across measured Mica processes was **4.422 MiB**. Each timing includes startup and normal exit. Each step used a fresh MCP process with prepared stdin. Setup, Python and external tools are excluded. Zero model calls were made. Diagnosis quality, model cost and interactive performance on a 16 GB laptop remain open questions.
+
+To reproduce, run `cargo build --offline --locked --release --bin mica --example control` and then `python3 examples/independent.py`. Every batch uses a fresh temporary directory and synthetic data derived from the repository fixtures.
+
+<details>
+<summary>Show component measurements and earlier results for retries, paging, scans and storage</summary>
+
 **v0.7.3 · When does resubmitting 100 jobs need a write?** [Submission](src/store.rs) still scans the input to detect changes. A single database snapshot tells Mica whether the request matches and whether any waiting job is due. A match with no pending expirations returns the stored receipt immediately. For a new ID or a pending expiration, Mica opens a write transaction, records expirations and checks the ID again.
 
 | 100 jobs per batch | Created | Write transactions · v0.7.2 → v0.7.3 | Elapsed | Peak RSS |
@@ -323,6 +354,8 @@ To reproduce, use this version of the driver and point `MICA_BIN` at the release
 - **Run-to-run variation.** The first streaming run took 754.13 ms. The table reports the median of all three, including that run. See the raw rounds before comparing machines.
 - **Eight clients.** A [separate test](evidence/contention.json) checked 100 summaries across eight processes sharing one home. Their individual peak RSS values sum to 34.156 MiB. The peaks could occur at different times.
 - **Open questions.** The benchmark made zero model calls. It leaves model costs, diagnosis quality and interactive performance on a 16 GB laptop unmeasured.
+
+</details>
 
 ### Reproduce the measurements
 

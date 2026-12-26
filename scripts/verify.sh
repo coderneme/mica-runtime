@@ -76,7 +76,7 @@ uname -sm
 "$MICA_BIN" --version
 "$MICA_BIN" check examples/triage.mica
 if [ "$extended" = false ]; then
-    python3 tests/readme.py Walkthrough.test_local_links_and_json \
+    python3 tests/readme.py Walkthrough.test_local_links_and_json Walkthrough.test_independent_reports \
         Walkthrough.test_recorded_benchmark_and_script Walkthrough.test_rare_failure \
         Walkthrough.test_replay_and_diagram
     python3 tests/scheduling.py Scheduling.test_deadline_persistence_replay_and_conflict \
